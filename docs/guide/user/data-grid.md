@@ -5,7 +5,7 @@ audience: user
 category: Product guides
 status: Supported
 last_verified: 2026-11-29
-product_version: 3.23.1
+product_version: 3.23.2
 ---
 
 # Data Grid and Result Exploration
