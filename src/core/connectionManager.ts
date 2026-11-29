@@ -13,6 +13,7 @@ import {
     getDatabaseCapabilities,
     resolveConnectionDatabaseKind
 } from './connectionFactory';
+import { isBusyConnectionError, probeConnectionLiveness } from './connectionProbe';
 import {
     databaseTunnelSecretChangeMessage,
     describeDatabaseTunnelSecret,
@@ -65,7 +66,6 @@ interface PersistedDocumentConnectionContextsState {
  */
 const PERSISTENT_CONNECTION_IDLE_VALIDATION_MS = 60_000;
 const PERSISTENT_CONNECTION_PROBE_TIMEOUT_SECONDS = 5;
-const PERSISTENT_CONNECTION_PROBE_SQL = 'SELECT CURRENT_SID';
 
 /**
  * Only persisted files get a durable tab context. Untitled documents and
@@ -1144,7 +1144,22 @@ export class ConnectionManager {
                     connectionKind,
                 );
                 if (usable) {
-                    return existing;
+                    // A concurrent close or reopen can land while the probe is
+                    // in flight. Never hand back a socket that is no longer the
+                    // cached one; prefer the replacement when it is compatible.
+                    const cached = this._documentPersistentConnections.get(normalizedUri);
+                    if (cached === existing) {
+                        return existing;
+                    }
+                    const cachedMeta = this._documentPersistentConnectionMeta.get(normalizedUri);
+                    if (
+                        cached
+                        && cachedMeta
+                        && cachedMeta.connectionName === targetName
+                        && cachedMeta.database === effectiveDatabase
+                    ) {
+                        return cached;
+                    }
                 }
                 // The idle probe found a dead session and dropped it; fall
                 // through so the caller receives a freshly opened connection.
@@ -1270,17 +1285,12 @@ export class ConnectionManager {
 
         const validation = (async (): Promise<boolean> => {
             try {
-                const command = connection.createCommand(PERSISTENT_CONNECTION_PROBE_SQL);
-                command.commandTimeout = PERSISTENT_CONNECTION_PROBE_TIMEOUT_SECONDS;
-                const reader = await command.executeReader();
-                try {
-                    await reader.read();
-                } finally {
-                    await reader.close();
-                }
+                await probeConnectionLiveness(connection, {
+                    timeoutSeconds: PERSISTENT_CONNECTION_PROBE_TIMEOUT_SECONDS,
+                });
                 return true;
             } catch (error: unknown) {
-                if (error instanceof Error && error.message.includes('Connection is already executing a command')) {
+                if (isBusyConnectionError(error)) {
                     return true;
                 }
                 const message = error instanceof Error ? error.message : String(error);

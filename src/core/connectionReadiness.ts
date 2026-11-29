@@ -1,5 +1,5 @@
 import { ConnectionManager } from './connectionManager';
-import { isBusyConnectionError } from './queryRunnerUtils';
+import { isBusyConnectionError, probeConnectionLiveness } from './connectionProbe';
 import { normalizeUriKey } from './uriUtils';
 import { logWithFallback } from '../utils/logger';
 import type { ExecutionCurrentCheck } from './executionGuard';
@@ -26,13 +26,7 @@ export function isConnectionRecoveryError(error: unknown): boolean {
 async function probeConnectionReady(
     connection: Awaited<ReturnType<ConnectionManager['getDocumentPersistentConnection']>>,
 ): Promise<void> {
-    const cmd = connection.createCommand('SELECT CURRENT_SID');
-    const reader = await cmd.executeReader();
-    try {
-        await reader.read();
-    } finally {
-        await reader.close();
-    }
+    await probeConnectionLiveness(connection);
 }
 
 /**

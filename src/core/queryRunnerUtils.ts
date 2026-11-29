@@ -12,6 +12,7 @@ import {
   isDatabaseSqlError,
   isEmptyBackendErrorResponse,
 } from '@justybase/database-runtime';
+export { isBusyConnectionError } from './connectionProbe';
 export { normalizeUriKey } from "./uriUtils";
 
 /**
@@ -192,11 +193,4 @@ export function resolveConnectionName(
   return resolvedConnectionName;
 }
 
-/**
- * Check if an error message indicates a busy connection.
- * Used to provide user-friendly error handling with recovery options.
- */
-export function isBusyConnectionError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  return error.message.includes("Connection is already executing a command");
-}
+

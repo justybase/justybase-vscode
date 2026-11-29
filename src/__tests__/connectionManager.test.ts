@@ -1510,6 +1510,46 @@ describe('ConnectionManager', () => {
                 jest.useRealTimers();
             }
         });
+
+        it('does not return a socket closed while its liveness probe was in flight', async () => {
+            await manager.saveConnection(sampleConnection);
+            const documentUri = 'file:///idle-close-race.sql';
+            const connection = await manager.getDocumentPersistentConnection(documentUri, sampleConnection.name);
+
+            let releaseProbe!: () => void;
+            let probeStarted!: () => void;
+            const probeGate = new Promise<void>(resolve => { releaseProbe = resolve; });
+            const started = new Promise<void>(resolve => { probeStarted = resolve; });
+            jest.spyOn(connection, 'createCommand').mockImplementationOnce(() => {
+                probeStarted();
+                return {
+                    commandTimeout: 0,
+                    executeReader: async () => {
+                        await probeGate;
+                        return { read: async () => true, close: async () => undefined };
+                    },
+                } as never;
+            });
+
+            // Move past the idle threshold and start the probe, then close the
+            // tab connection before the probe can report success.
+            jest.useFakeTimers();
+            try {
+                jest.advanceTimersByTime(61_000);
+                const pending = manager.getDocumentPersistentConnection(documentUri, sampleConnection.name);
+                await started;
+                await manager.closeDocumentPersistentConnection(documentUri);
+                releaseProbe();
+
+                const reopened = await pending;
+
+                expect(reopened).not.toBe(connection);
+                expect(manager.hasDocumentPersistentConnection(documentUri)).toBe(true);
+                await expect(manager.getDocumentPersistentConnection(documentUri, sampleConnection.name)).resolves.toBe(reopened);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
     });
 
     describe('Per-Document Database Override', () => {
