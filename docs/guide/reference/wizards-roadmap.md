@@ -5,7 +5,7 @@ audience: reference
 category: Reference
 status: In progress
 last_verified: 2026-10-02
-product_version: 3.23.1
+product_version: 3.23.2
 ---
 
 # Wizard and designer roadmap
