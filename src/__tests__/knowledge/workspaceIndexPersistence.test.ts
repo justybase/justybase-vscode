@@ -79,6 +79,53 @@ describe("FileWorkspaceIndexPersistence", () => {
     expect([first.savedAt, second.savedAt]).toContain(stored.savedAt);
   });
 
+  it("serializes concurrent saves so the last call wins", async () => {
+    const state = await persistence.load();
+    const first = { ...state, files: [], savedAt: "2026-10-25T10:00:00.000Z" };
+    const second = { ...state, files: [], savedAt: "2026-10-25T10:00:01.000Z" };
+
+    await Promise.all([persistence.save(first), persistence.save(second)]);
+
+    expect((await persistence.load()).savedAt).toBe(second.savedAt);
+  });
+
+  it("retries a transient rename rejection", async () => {
+    const realRename = fs.rename.bind(fs);
+    let attempts = 0;
+    const rename = jest.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw Object.assign(new Error("locked by antivirus"), { code: "EPERM" });
+      }
+      return realRename(from, to);
+    });
+    try {
+      const state = await persistence.load();
+      await expect(persistence.save({ ...state, savedAt: "2026-10-25T10:00:02.000Z" })).resolves.toBeUndefined();
+    } finally {
+      rename.mockRestore();
+    }
+
+    expect(attempts).toBe(2);
+    expect((await persistence.load()).savedAt).toBe("2026-10-25T10:00:02.000Z");
+  });
+
+  it("removes the temporary file when every rename attempt is rejected", async () => {
+    const rename = jest.spyOn(fs, "rename").mockRejectedValue(
+      Object.assign(new Error("still locked"), { code: "EBUSY" }),
+    );
+    try {
+      const state = await persistence.load();
+      await expect(persistence.save({ ...state, savedAt: "2026-10-25T10:00:03.000Z" }))
+        .rejects.toThrow("still locked");
+    } finally {
+      rename.mockRestore();
+    }
+
+    const leftovers = (await fs.readdir(directory)).filter((name) => name.endsWith(".tmp"));
+    expect(leftovers).toEqual([]);
+  });
+
   it("degrades corrupt and unknown versions to an empty index", async () => {
     await fs.writeFile(
       path.join(directory, "workspace-index.json"),
