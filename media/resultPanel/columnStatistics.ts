@@ -18,8 +18,12 @@ export interface SharedColumnStatistics {
     readonly count: number;
     readonly nullCount: number;
     readonly distinctCount: number;
-    /** Values that parsed as numbers; numeric aggregates cover only these. */
-    readonly numericCount: number;
+    /**
+     * Values that parsed as numbers; numeric aggregates cover only these.
+     * Absent on the database path when the column mixes storage types, because
+     * SQLite cannot report that count without scanning every value.
+     */
+    readonly numericCount?: number;
     readonly sum?: number;
     readonly avg?: number;
     readonly min?: number;
@@ -122,7 +126,7 @@ export function buildDatabaseColumnStatistics(input: DatabaseColumnStatisticInpu
     const count = finiteNumber(input.values.count) ?? 0;
     const sum = finiteNumber(input.values.sum);
     const avg = finiteNumber(input.values.avg);
-    const numericCount = finiteNumber(input.values.numericCount) ?? (avg === undefined ? 0 : count);
+    const numericCount = finiteNumber(input.values.numericCount);
     const stats: SharedColumnStatistics = {
         columnIndex: input.columnIndex,
         columnName: input.columnName,
@@ -133,7 +137,7 @@ export function buildDatabaseColumnStatistics(input: DatabaseColumnStatisticInpu
         count,
         nullCount: Math.max(0, input.rowCount - count),
         distinctCount: finiteNumber(input.values.countDistinct) ?? 0,
-        numericCount,
+        ...(numericCount === undefined ? {} : { numericCount }),
     };
 
     const min = finiteNumber(input.values.min);

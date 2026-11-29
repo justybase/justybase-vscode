@@ -17,6 +17,7 @@ import {
   ANALYTICAL_DEFAULT_MIN_GROUP_ROWS,
   ANALYTICAL_MAX_ANALYZED_COLUMNS,
   ANALYTICAL_MAX_GROUPS,
+  ANALYTICAL_MAX_IN_MEMORY_ROWS,
   ANALYTICAL_SCORE_ANOMALOUS,
   ANALYTICAL_TOP_VALUES,
   type AnalyticalColumnStats,
@@ -51,8 +52,6 @@ export interface SharedAnalyticalViewProps {
   readonly onClose: () => void;
 }
 
-/** The in-browser engine is synchronous; keep one click from freezing a huge result. */
-const ANALYTICAL_MAX_SHARED_ROWS = 50_000;
 const SENSITIVITY_OPTIONS: readonly AnalyticalSensitivity[] = ['low', 'normal', 'high'];
 const SENSITIVITY_LABELS: Record<AnalyticalSensitivity, string> = {
   low: 'Low — fewer alerts',
@@ -125,7 +124,8 @@ function selectedGroupNotice(dataset: AnalyticalDataset, resolved: ResolvedDetec
 /**
  * In-memory Analytical view: groups the loaded rows, scores them against the
  * selected baseline and explains every flag. Options re-score the cached
- * statistics; only the grouping and robust quartiles recompute the dataset.
+ * statistics; grouping columns, the detection mode's quartile requirement and
+ * robust quartiles recompute the dataset.
  */
 export function SharedAnalyticalView({ columns, rows, grouping, diskBacked = false, analyzeDisk, stateKey, onClose }: SharedAnalyticalViewProps): ReactNode {
   const schemaKey = useMemo(() => analyticalSchemaKey(columns), [columns]);
@@ -289,8 +289,8 @@ export function SharedAnalyticalView({ columns, rows, grouping, diskBacked = fal
       .filter(item => item.index >= 0);
     if (resolved.length === 0) return { error: 'Choose a column to group by.' };
     if (rows.length === 0) return { error: 'The result has no loaded rows to analyze.' };
-    if (rows.length > ANALYTICAL_MAX_SHARED_ROWS) {
-      return { error: `Analytical view supports up to ${ANALYTICAL_MAX_SHARED_ROWS.toLocaleString('en-US')} loaded rows; this result has ${rows.length.toLocaleString('en-US')}.` };
+    if (rows.length > ANALYTICAL_MAX_IN_MEMORY_ROWS) {
+      return { error: `Analytical view supports up to ${ANALYTICAL_MAX_IN_MEMORY_ROWS.toLocaleString('en-US')} loaded rows; this result has ${rows.length.toLocaleString('en-US')}.` };
     }
     try {
       const roles = classifyColumns(columns.map(column => ({ name: column.name, type: column.type })), rows);

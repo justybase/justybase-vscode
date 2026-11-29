@@ -82,6 +82,13 @@ describe('shared analytical view', () => {
         }));
     });
 
+    it('uses the shared 500k in-memory limit instead of a panel-specific cap', () => {
+        const hugeRows = new Array(500_001) as unknown[][];
+        render(<SharedAnalyticalView columns={columns} rows={hugeRows} grouping={['CATEGORY']} onClose={jest.fn()} />);
+
+        expect(screen.getByText(/supports up to 500,000 loaded rows/)).toBeInTheDocument();
+    });
+
     it('reports a disk analysis failure without falling back to the loaded page', async () => {
         const analyzeDisk = jest.fn().mockRejectedValue(new Error('Host read failed'));
         render(<SharedAnalyticalView

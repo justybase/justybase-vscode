@@ -4,7 +4,7 @@ description: Explore streamed, multi-result, memory-backed, and disk-backed resu
 audience: user
 category: Product guides
 status: Supported
-last_verified: 2026-11-20
+last_verified: 2026-11-29
 product_version: 3.23.1
 ---
 
@@ -149,6 +149,25 @@ or downloads it as XLSB.
   <img src="screenshots/row-view.png" alt="Row View showing a result row side by side with values">
   <figcaption>Row View and Value Viewer open long cells without leaving the result workspace.</figcaption>
 </figure>
+
+## Column statistics
+
+**Column statistics…** in a column header's context menu summarizes one whole
+column: rows, non-null and null counts (with the null share), distinct values,
+and sum, average, minimum, maximum and population standard deviation when the
+column has numeric values. Empty strings count as null-like, matching the
+Analytical view.
+
+- Results held in memory use every loaded row after the current grid filters and
+  sorting. The dialog says **Loaded rows**.
+- Disk-backed results ask SQLite and cover every spilled row after the same
+  filters. The dialog says **SQLite** and shows the filtered and total row
+  counts.
+- Numeric statistics only use values that parse as numbers. When some non-null
+  values are not numeric, a note reports how many values the numeric summary
+  covers. On disk the note is omitted when the column mixes storage types,
+  because the exact numeric count is not available without scanning every value.
+- **Copy** writes the visible statistics as two tab-separated columns.
 
 ## Three filtering modes
 

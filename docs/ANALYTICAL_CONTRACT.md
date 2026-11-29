@@ -13,7 +13,7 @@ The Analytical result view groups the rows of a result and scores each group aga
 ## Data boundaries
 
 - In memory, results up to 500,000 rows are analysed; larger results must be moved to disk first.
-- On disk, every spilled row is analysed exactly. Analysis is batched by column (eight per request) and never sampled. Quartiles for measure columns ride in the same batch request as the other statistics, so one batch is one host round trip and the host can be cancelled between batches.
+- On disk, every spilled row is analysed exactly. Analysis is batched by column (eight per request) and never sampled. Quartiles for measure columns ride in the same batch request as the other statistics, so one batch is one host round trip. The webview stops issuing further batches when the request is superseded and discards stale results; individual host reads already in flight are not cancelled.
 - Quartiles are computed only up to 500,000 rows on disk (`ANALYTICAL_QUANTILE_MAX_DISK_ROWS`), the measured budget for one numeric column (about 1.1 s of database time at that size). Above it, robust mode runs as the whole result and says so.
 - Grid filters and the global search are never applied.
 - At most 500 groups are listed. Rows in unlisted groups are counted and reported.
@@ -47,10 +47,11 @@ The Analytical result view groups the rows of a result and scores each group aga
 ## Execution and recovery
 
 - Computation runs in cooperative slices and stops when superseded; a superseded result is never painted.
-- Re-scoring (sensitivity, minimum size, rule switches, excluded columns, detection mode) reuses the cached raw result and starts no computation.
-- Only robust mode needs quartiles, so its cache key carries the quartile flag; switching other modes never starts a computation.
+- Re-scoring (sensitivity, minimum size, rule switches, excluded columns) reuses the cached raw result and starts no computation.
+- Only robust mode needs quartiles, so its cache key carries the quartile flag. Switching between robust and another mode recomputes the dataset; switching between the other modes never does.
+- Changing the grouping columns recomputes the dataset, because group keys and per-group statistics depend on them.
 - A failed or cancelled computation is not retried automatically; the user retries explicitly.
-- Streaming results recompute on a trailing debounce while rows arrive.
+- Streaming results recompute synchronously as rows arrive; there is no debounce.
 
 ## Verification
 

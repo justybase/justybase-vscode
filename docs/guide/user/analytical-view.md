@@ -4,7 +4,7 @@ description: Group result rows, compare each group with a baseline chosen for th
 audience: user
 category: Product guides
 status: Supported
-last_verified: 2026-10-16
+last_verified: 2026-11-29
 product_version: 3.23.1
 ---
 
@@ -25,19 +25,19 @@ Open it from **Analyze → Analytical** in the result toolbar's layout switcher.
 
 ## Choosing grouping columns
 
-Add up to three columns with the **Add column** menu, or accept one of the suggestions. Suggestions are low-cardinality columns, which give a readable number of groups. The groups update when you add or remove a column.
+Use the **Group by** dropdowns to add up to three columns. The first dropdown is required; the extra two are optional and show **—** when unused. The groups update when you add or remove a column.
 
 ## Reading the list and the detail pane
 
 Each group row shows its label, row count and share of the result, its anomaly score, and up to three flags. A group is **anomalous** from a score of 25.
 
-The detail pane lists the columns of the selected group, with anomalies first. Each column shows its statistics and the same statistic for the baseline. Expand **Why?** on a flag to see the evidence: the method, the baseline, the observed and expected values, the threshold, the effect size and the sample sizes.
+The detail pane lists the columns of the selected group, with anomalies first. Each column shows its statistics and the same statistic for the baseline. Expand a flag row to see its evidence: the method, the baseline, the observed and expected values, the threshold, the effect size and the sample sizes.
 
 A **Reference** badge marks the reference group in reference mode. It is the yardstick, so it is never scored.
 
 ## Detection mode
 
-The mode decides what each group is compared with. Open **Options** to change it. The header shows the mode that actually ran, for example `Mode: Peer groups · auto`. When a choice cannot run as asked, a notice says what was used instead.
+The mode decides what each group is compared with. Open **Options** to change it. The header shows the mode that actually ran, for example `Groups compared with Peer groups`, with `(auto)` when the choice was picked automatically. When a choice cannot run as asked, a notice says what was used instead.
 
 | Choice | Each group is compared with | Runs when |
 |---|---|---|
@@ -65,16 +65,17 @@ Options are saved per result, so each result remembers its own mode.
 
 ## Options
 
-The **Options** panel changes the analysis without recomputing the data:
+The **Options** panel changes the analysis:
 
-- **Detection mode**: see above.
+- **Detection mode**: see above. Switching between robust and the other modes recomputes the dataset, because robust mode needs quartiles. Switching between the remaining modes only re-scores the cached dataset.
 - **Reference group**: shown in reference mode. Choose the group every other group is compared with.
+- **Sensitivity**: scales the effect-size thresholds: low gives fewer alerts, high gives more.
 - **Minimum group size**: groups with fewer rows are listed but are not scored (default 5).
 - **Rules**: switch any rule off. A disabled rule removes its flags from every group.
 - **Columns to analyse**: leave a column out. It disappears from the scores and from the detail pane.
 - **Reset options** restores the defaults for all of the above.
 
-The sensitivity control in the toolbar scales the effect-size thresholds: low gives fewer alerts, high gives more. Changing any option re-scores the result that is already computed.
+Changing the grouping columns or the detection mode's quartile requirement recomputes the dataset; the other options re-score the result that is already computed.
 
 ## Rules
 

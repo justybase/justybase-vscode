@@ -97,7 +97,7 @@ import { clearExploreRowRequests, handleExploreRowWindow } from './explore/rows.
 import { clearExploreContext, setExploreContext } from './explore/context.js';
 import type { LogRow, ResultSet } from './types.js';
 
-const COLUMN_STATISTICS_FUNCTIONS = ['count', 'countDistinct', 'sum', 'avg', 'min', 'max', 'stdev'] as const;
+const COLUMN_STATISTICS_FUNCTIONS = ['count', 'countDistinct', 'numericCount', 'sum', 'avg', 'min', 'max', 'stdev'] as const;
 
 interface SharedColumn {
     readonly name: string;

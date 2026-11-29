@@ -50,7 +50,7 @@ describe('whole-column statistics', () => {
             columnType: 'INTEGER',
             rowCount: 100,
             totalRowCount: 1_000,
-            values: { count: 80, countDistinct: 12, sum: 400, avg: 5, min: 1, max: 9, stdev: 2 },
+            values: { count: 80, countDistinct: 12, numericCount: 80, sum: 400, avg: 5, min: 1, max: 9, stdev: 2 },
         });
 
         expect(stats).toMatchObject({
@@ -67,6 +67,40 @@ describe('whole-column statistics', () => {
             max: 9,
             stdev: 2,
         });
+    });
+
+    it('leaves numeric coverage unknown when the host cannot count it', () => {
+        const stats = buildDatabaseColumnStatistics({
+            columnIndex: 1,
+            columnName: 'MIXED',
+            rowCount: 10,
+            values: { count: 10, countDistinct: 4, sum: 12, avg: 1.2, min: 0, max: 3 },
+        });
+
+        expect(stats.numericCount).toBeUndefined();
+        expect(stats.avg).toBe(1.2);
+    });
+
+    it('does not claim numeric coverage for an unknown host count', () => {
+        render(<ColumnStatisticsDialog
+            columnName="MIXED"
+            loading={false}
+            statistics={{
+                columnIndex: 1,
+                columnName: 'MIXED',
+                scope: 'database',
+                rowCount: 10,
+                count: 10,
+                nullCount: 0,
+                distinctCount: 4,
+                sum: 12,
+                avg: 1.2,
+            }}
+            onClose={jest.fn()}
+            onCopy={jest.fn()}
+        />);
+
+        expect(screen.queryByText(/Numeric statistics cover/)).not.toBeInTheDocument();
     });
 
     it('renders the scope, counts and numeric aggregates', () => {

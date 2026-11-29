@@ -1,6 +1,8 @@
 // Persisted Analytical view state, validated against the current schema.
-// Stores stay in the webview host state under `_analyticalStates`, keyed by the
-// stable result identity. Pure module: no DOM.
+// Entries live in the webview host state under `_analyticalStates`, keyed by the
+// stable result identity. Keeping them in a dedicated holder means pruning the
+// analytical store can never delete grid or Explore state stored alongside it.
+// Pure module: no DOM.
 
 import { DETECTION_CHOICES } from './detectionConfig.js';
 import {
@@ -19,8 +21,32 @@ const SORT_KEYS: readonly AnalyticalSortKey[] = ['size', 'score', 'name'];
 const SENSITIVITIES: readonly AnalyticalSensitivity[] = ['low', 'normal', 'high'];
 const MAX_PERSISTED_STATES = 50;
 
+/** Host-state key that owns every persisted Analytical entry. */
+export const ANALYTICAL_STATES_KEY = '_analyticalStates';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function analyticalStatesOf(hostState: unknown): Record<string, unknown> | undefined {
+    if (!isRecord(hostState)) return undefined;
+    const holder = hostState[ANALYTICAL_STATES_KEY];
+    return isRecord(holder) ? holder : undefined;
+}
+
+/**
+ * Reads one entry, accepting the temporary flat layout that stored analytic
+ * options directly under the result identity. Keeping the fallback lets a user
+ * who saved options before the holder existed keep them after the upgrade.
+ */
+function analyticalEntry(hostState: unknown, stateKey: string): unknown {
+    const holder = analyticalStatesOf(hostState);
+    const fromHolder = holder?.[stateKey];
+    if (fromHolder !== undefined) return fromHolder;
+    if (!isRecord(hostState)) return undefined;
+    const legacy = hostState[stateKey];
+    if (isRecord(legacy) && (legacy.version === 1 || legacy.version === 2)) return legacy;
+    return undefined;
 }
 
 function isDetectionChoice(value: unknown): value is DetectionChoice {
@@ -51,7 +77,10 @@ export function sanitizeAnalyticalState(
     schemaKey: string,
 ): AnalyticalPersistedState {
     const fallback = { ...createDefaultAnalyticalState(), schemaKey };
-    if (!isRecord(value) || value.version !== 2) return fallback;
+    // Version 1 entries predate the detection choice, disabled rules and
+    // excluded columns. The field-level validation below fills those in with
+    // their defaults, and the next save writes the entry back as version 2.
+    if (!isRecord(value) || (value.version !== 1 && value.version !== 2)) return fallback;
     if (typeof value.schemaKey === 'string' && value.schemaKey !== schemaKey) return fallback;
 
     const groupColumns: AnalyticalGroupColumnRef[] = [];
@@ -110,34 +139,50 @@ export function sanitizeAnalyticalState(
     };
 }
 
-/** Loads one result's state; missing/mismatched entries fall back to defaults. */
+/** Loads one result's state from the host state; missing/mismatched entries fall back to defaults. */
 export function loadAnalyticalState(
-    states: unknown,
+    hostState: unknown,
     stateKey: string | undefined,
     columns: readonly { readonly name: string }[],
     schemaKey: string,
 ): AnalyticalPersistedState {
-    if (!stateKey || !isRecord(states)) return { ...createDefaultAnalyticalState(), schemaKey };
-    return sanitizeAnalyticalState(states[stateKey], columns, schemaKey);
+    if (!stateKey) return { ...createDefaultAnalyticalState(), schemaKey };
+    return sanitizeAnalyticalState(analyticalEntry(hostState, stateKey), columns, schemaKey);
 }
 
-/** Saves one result's state and keeps the store bounded without dropping the active entry. */
+/**
+ * Saves one result's state inside `_analyticalStates` and keeps that holder
+ * bounded without dropping the active entry. Every other top-level host-state
+ * key (grid view, Explore) is copied through untouched, so pruning analytical
+ * entries can never evict unrelated state.
+ */
 export function saveAnalyticalState(
-    states: unknown,
+    hostState: unknown,
     stateKey: string,
     state: AnalyticalPersistedState,
     maxStates = MAX_PERSISTED_STATES,
-): Record<string, AnalyticalPersistedState> {
-    const next: Record<string, AnalyticalPersistedState> = {};
-    if (isRecord(states)) {
-        for (const [key, value] of Object.entries(states)) {
-            if (key !== stateKey && isRecord(value)) next[key] = value as unknown as AnalyticalPersistedState;
+): Record<string, unknown> {
+    const next: Record<string, unknown> = isRecord(hostState) ? { ...hostState } : {};
+    const holder: Record<string, AnalyticalPersistedState> = {};
+    const existing = analyticalStatesOf(hostState);
+    if (existing) {
+        for (const [key, value] of Object.entries(existing)) {
+            if (key !== stateKey && isRecord(value)) holder[key] = value as unknown as AnalyticalPersistedState;
         }
     }
-    next[stateKey] = { ...state, version: 2 };
-    for (const key of Object.keys(next)) {
-        if (Object.keys(next).length <= maxStates) break;
-        if (key !== stateKey) delete next[key];
+    holder[stateKey] = { ...state, version: 2 };
+    for (const key of Object.keys(holder)) {
+        if (Object.keys(holder).length <= maxStates) break;
+        if (key !== stateKey) delete holder[key];
     }
+    // Move an entry written by the old flat layout into the holder so the
+    // next host-state write does not keep both copies alive.
+    if (stateKey !== ANALYTICAL_STATES_KEY) {
+        const legacy = next[stateKey];
+        if (isRecord(legacy) && (legacy.version === 1 || legacy.version === 2)) {
+            delete next[stateKey];
+        }
+    }
+    next[ANALYTICAL_STATES_KEY] = holder;
     return next;
 }

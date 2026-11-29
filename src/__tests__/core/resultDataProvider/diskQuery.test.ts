@@ -205,6 +205,42 @@ describeIfSqlite('SqliteResultStore disk queries', () => {
         expect(store.countRows(globalSpec)).toBe(1);
         expect(store.queryRows(globalSpec, { offset: 0, limit: 5 })).toEqual([[2, 'beta']]);
 
+        const emptyStringStore = SqliteResultStore.create(
+            [
+                { name: 'id', type: 'INTEGER' },
+                { name: 'label', type: 'VARCHAR' },
+            ],
+            1000,
+            (() => {
+                const dbPath = path.join(os.tmpdir(), `justybase-empty-agg-test-${Date.now()}.db`);
+                tempPaths.push(dbPath);
+                return dbPath;
+            })(),
+        );
+        emptyStringStore.insertRows([
+            [1, 'A'],
+            [2, ''],
+            [3, null],
+            [4, 'B'],
+        ]);
+        // The loaded path excludes '' from counts and distinct values; the disk
+        // path must agree for every whole-column statistic.
+        expect(emptyStringStore.aggregateRows(undefined, [
+            { columnIndex: 0, fn: 'count' },
+            { columnIndex: 0, fn: 'numericCount' },
+            { columnIndex: 1, fn: 'count' },
+            { columnIndex: 1, fn: 'countDistinct' },
+            { columnIndex: 1, fn: 'numericCount' },
+        ])).toEqual([
+            { columnIndex: 0, fn: 'count', value: 4 },
+            { columnIndex: 0, fn: 'numericCount', value: 4 },
+            { columnIndex: 1, fn: 'count', value: 2 },
+            { columnIndex: 1, fn: 'countDistinct', value: 2 },
+            // Text storage leaves the numeric coverage unknown instead of reporting 0.
+            { columnIndex: 1, fn: 'numericCount', value: null },
+        ]);
+        emptyStringStore.dispose();
+
         const conditionSpec: DiskQuerySpec = {
             columnFilters: [{
                 columnIndex: 0,

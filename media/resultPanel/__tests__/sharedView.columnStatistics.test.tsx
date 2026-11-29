@@ -43,6 +43,7 @@ describe('whole-column statistics', () => {
             aggregations: [
                 { columnIndex: 0, fn: 'count' },
                 { columnIndex: 0, fn: 'countDistinct' },
+                { columnIndex: 0, fn: 'numericCount' },
                 { columnIndex: 0, fn: 'sum' },
                 { columnIndex: 0, fn: 'avg' },
                 { columnIndex: 0, fn: 'min' },
@@ -62,6 +63,7 @@ describe('whole-column statistics', () => {
             aggregations: [
                 { columnIndex: 0, fn: 'count', value: 80 },
                 { columnIndex: 0, fn: 'countDistinct', value: 12 },
+                { columnIndex: 0, fn: 'numericCount', value: 80 },
                 { columnIndex: 0, fn: 'sum', value: 400 },
                 { columnIndex: 0, fn: 'avg', value: 5 },
                 { columnIndex: 0, fn: 'min', value: 1 },
@@ -78,6 +80,7 @@ describe('whole-column statistics', () => {
             count: 80,
             nullCount: 20,
             distinctCount: 12,
+            numericCount: 80,
             sum: 400,
             avg: 5,
             min: 1,

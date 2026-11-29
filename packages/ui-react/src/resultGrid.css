@@ -3522,7 +3522,7 @@ body.vscode-high-contrast-light .ui-result-grid .log-error-hint { color: var(--v
   color: var(--justybase-grid-muted);
 }
 
-/* Analytical options: the same engine, rescored without recomputing groups. */
+/* Analytical options: re-scored from the cached dataset; grouping and quartile changes recompute. */
 .ui-analytical-header,
 .ui-analytical-controls {
   flex-wrap: wrap;

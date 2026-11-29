@@ -80,7 +80,7 @@ export function ColumnStatisticsDialog({
                                 </>}
                             </tbody>
                         </table>
-                        {statistics.numericCount > 0 && statistics.numericCount < statistics.count && <p className="ui-column-stats-note">
+                        {statistics.numericCount !== undefined && statistics.numericCount > 0 && statistics.numericCount < statistics.count && <p className="ui-column-stats-note">
                             Numeric statistics cover {formatCount(statistics.numericCount)} of {formatCount(statistics.count)} non-null values.
                         </p>}
                         <footer className="ui-column-stats-footer">

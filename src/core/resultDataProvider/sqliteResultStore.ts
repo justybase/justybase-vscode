@@ -438,7 +438,9 @@ export class SqliteResultStore implements IResultRowSource {
         const whereClause = built.whereSql ? ` WHERE ${built.whereSql}` : '';
         const selectParts: string[] = [];
         for (const request of requests) {
-            const col = `"${sqliteColumnName(request.columnIndex)}"`;
+            // The in-memory path treats '' as null-like, so every aggregate must
+            // use the same NULLIF wrapper or the two scopes report different counts.
+            const col = nonNullValue(request.columnIndex);
             switch (request.fn) {
                 case 'sum':
                     selectParts.push(`SUM(${col}) AS agg_${request.columnIndex}_sum`);
@@ -467,6 +469,18 @@ export class SqliteResultStore implements IResultRowSource {
                     );
                     break;
                 }
+                case 'numericCount':
+                    // Exact only when every non-empty value is stored as a number.
+                    // Text columns stay unknown (NULL) instead of reporting a
+                    // misleading "0 of N" coverage for numeric-looking strings.
+                    selectParts.push(
+                        `CASE WHEN SUM(CASE WHEN ${quotedColumn(request.columnIndex)} IS NOT NULL `
+                        + `AND ${col} IS NOT NULL `
+                        + `AND typeof(${quotedColumn(request.columnIndex)}) NOT IN ('integer', 'real') `
+                        + `THEN 1 ELSE 0 END) = 0 `
+                        + `THEN COUNT(${col}) ELSE NULL END AS agg_${request.columnIndex}_numericCount`,
+                    );
+                    break;
                 case 'median':
                     break;
                 default:
