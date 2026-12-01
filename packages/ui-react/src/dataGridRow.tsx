@@ -38,7 +38,14 @@ interface PreparedCell {
 
 export interface DataGridRowProps {
   readonly resultSetId: string;
+  /**
+   * Row coordinate in the rendered tree, including group bands. Selection and
+   * keyboard navigation both use this system, so a click and an arrow key
+   * address the same row in a grouped result.
+   */
   readonly displayIndex: number;
+  /** 1-based ordinal shown in the row-number gutter (data rows only). */
+  readonly rowNumber: number;
   readonly sourceIndex: number;
   readonly values: readonly unknown[];
   readonly columns: readonly DataGridColumnLayout[];
@@ -141,6 +148,7 @@ function prepareCells(
 export const DataGridRow = memo(function DataGridRow({
   resultSetId,
   displayIndex,
+  rowNumber,
   sourceIndex,
   values,
   columns,
@@ -180,7 +188,7 @@ export const DataGridRow = memo(function DataGridRow({
     onClick={() => onRowClick(sourceIndex)}
   >
     <th scope="row" className="ui-data-grid-row-number" onMouseDown={event => onRowNumberMouseDown(displayIndex, event)} onMouseEnter={() => onRowNumberEnter(displayIndex)}>
-      <button type="button" aria-label={`Select row ${displayIndex + 1}`} onClick={event => { event.stopPropagation(); onRowNumberClick(sourceIndex); }}>{displayIndex + 1}</button>
+      <button type="button" aria-label={`Select row ${rowNumber}`} onClick={event => { event.stopPropagation(); onRowNumberClick(sourceIndex); }}>{rowNumber}</button>
     </th>
     {leftSpacer > 0 && <td aria-hidden="true" className="ui-data-grid-column-spacer" style={{ width: leftSpacer, minWidth: leftSpacer }} />}
     {cells.map(cell => {

@@ -340,7 +340,15 @@ interface IndexedRow {
   readonly sourceIndex: number;
 }
 
-interface RenderedGroup {
+/**
+ * A group band in the tree built by `groupRows`.
+ *
+ * `rowNumber` is the ordinal of the band's first result row over the whole
+ * tree, so a band followed by 522 rows keeps reading "523" even while the
+ * group is collapsed. Screen position is separate and only the visible list
+ * can assign it, because collapsing a group removes its descendants.
+ */
+interface TreeGroup {
   readonly kind: 'group';
   readonly id: string;
   readonly label: string;
@@ -351,19 +359,27 @@ interface RenderedGroup {
   readonly unloaded?: boolean;
   readonly ancestorIds: readonly string[];
   readonly level: number;
-  /**
-   * 1-based ordinal of the group's first result row. The band keeps the
-   * row-number gutter visible, so this number ties the band to the data it
-   * contains instead of leaving the gutter empty.
-   */
   readonly rowNumber: number;
 }
 
-interface RenderedDataRow extends IndexedRow {
+interface TreeDataRow extends IndexedRow {
   readonly kind: 'data';
-  readonly displayIndex: number;
+  /** 1-based ordinal among every result data row, matching the gutter. */
+  readonly rowNumber: number;
   readonly groupId?: string;
   readonly ancestorIds: readonly string[];
+}
+
+type TreeRow = TreeGroup | TreeDataRow;
+
+interface RenderedGroup extends TreeGroup {
+  /** Position in the rows currently on screen, including visible bands. */
+  readonly displayIndex: number;
+}
+
+interface RenderedDataRow extends TreeDataRow {
+  /** Position in the rows currently on screen, including visible bands. */
+  readonly displayIndex: number;
 }
 
 type RenderedRow = RenderedGroup | RenderedDataRow;
@@ -1103,10 +1119,10 @@ function groupRows(
   groupCounts?: ReadonlyMap<string, number>,
   extraGroups?: readonly DataGridExtraGroup[],
   groupCountsPartial = false,
-): readonly RenderedRow[] {
-  if (grouping.length === 0) return rows.map((row, displayIndex) => ({ ...row, kind: 'data', displayIndex, ancestorIds: [] }));
-  const rendered: RenderedRow[] = [];
-  let displayIndex = 0;
+): readonly TreeRow[] {
+  if (grouping.length === 0) return rows.map((row, index) => ({ ...row, kind: 'data' as const, rowNumber: index + 1, ancestorIds: [] }));
+  const rendered: TreeRow[] = [];
+  let dataRowCount = 0;
 
   const appendLevel = (
     level: number,
@@ -1117,8 +1133,8 @@ function groupRows(
     const groupingKey = grouping[level];
     if (groupingKey === undefined) {
       levelRows.forEach(row => {
-        rendered.push({ ...row, kind: 'data', displayIndex, groupId: ancestorIds[ancestorIds.length - 1], ancestorIds });
-        displayIndex += 1;
+        dataRowCount += 1;
+        rendered.push({ ...row, kind: 'data', rowNumber: dataRowCount, groupId: ancestorIds[ancestorIds.length - 1], ancestorIds });
       });
       return;
     }
@@ -1142,8 +1158,6 @@ function groupRows(
       emittedPaths.add(pathKey);
       const authoritativeCount = groupCounts?.get(pathKey);
       const label = `${column?.name ?? groupingKey}: ${group.value}`;
-      // Depth-first emission means the first data row of this group is the
-      // next one emitted, so its 1-based ordinal is the current count + 1.
       rendered.push({
         kind: 'group',
         id,
@@ -1152,7 +1166,7 @@ function groupRows(
         partial: authoritativeCount === undefined && groupCountsPartial,
         ancestorIds,
         level,
-        rowNumber: displayIndex + 1,
+        rowNumber: dataRowCount + 1,
       });
       appendLevel(level + 1, group.rows, [...ancestorIds, id], path);
     }
@@ -1174,7 +1188,7 @@ function groupRows(
         count: extra.count,
         ancestorIds: parentIds,
         level,
-        rowNumber: displayIndex + 1,
+        rowNumber: dataRowCount + 1,
         partial: groupCountsPartial,
         unloaded: true,
       });
@@ -1183,6 +1197,49 @@ function groupRows(
 
   appendLevel(0, rows, [], []);
   return rendered;
+}
+
+/**
+ * Projects a tree row target onto the nearest selectable data row.
+ *
+ * Grouped results render bands as full-width rows that have no cells to
+ * select. Without this projection an arrow key could move the current cell
+ * onto a band, which renders no `ui-data-grid-cell-current` at all and reads
+ * as "the selection disappeared". Movement keeps its direction: a downward
+ * key never jumps backwards past a band.
+ *
+ * Returns undefined when the tree holds no data row at all (every group is
+ * collapsed), so callers can leave the selection untouched instead of parking
+ * it on a band.
+ */
+function resolveSelectableDataRow(
+  targetRow: number,
+  direction: -1 | 0 | 1,
+  rows: readonly RenderedRow[] | undefined,
+  rowCount: number,
+): number | undefined {
+  if (rows === undefined || rows.length === 0) return targetRow;
+  const lastRow = Math.max(0, Math.min(rowCount, rows.length) - 1);
+  const start = Math.min(lastRow, Math.max(0, targetRow));
+  const isData = (index: number): boolean => rows[index]?.kind === 'data';
+  if (isData(start)) return start;
+  const step = direction === 0 ? 1 : direction;
+  for (let index = start; index >= 0 && index <= lastRow; index += step) {
+    if (isData(index)) return index;
+  }
+  // No data row in the movement direction (for example at the tail of a
+  // collapsed group): fall back to the nearest one in the other direction.
+  const fallbackStep = -step;
+  for (let index = start; index >= 0 && index <= lastRow; index += fallbackStep) {
+    if (isData(index)) return index;
+  }
+  return undefined;
+}
+
+function resolveDataGridNavigationDirection(key: string): -1 | 0 | 1 {
+  if (key === 'ArrowDown' || key === 'PageDown') return 1;
+  if (key === 'ArrowUp' || key === 'PageUp') return -1;
+  return 0;
 }
 
 export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataGrid({
@@ -1627,10 +1684,23 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     setExpandedGroups(previous => previous.size === 0 ? previous : new Set());
   }, [groupingSignature]);
   const visibleRowCount = groupedRows === undefined ? processedRows.length : groupedRows.length;
-  const visibleGroupedRows = useMemo(
-    () => groupedRows?.filter(row => !row.ancestorIds.some(groupId => !expandedGroups.has(groupId))),
-    [expandedGroups, groupedRows],
-  );
+  const visibleGroupedRows = useMemo(() => {
+    if (groupedRows === undefined) return undefined;
+    // Collapsed groups drop their descendants, so a tree position is not the
+    // row the user sees. Re-index what is actually on screen.
+    //
+    // `displayIndex` is the row coordinate that selection, keyboard navigation
+    // and copy address. It must be the index into THIS array, never a position
+    // in the full tree: a collapsed group of 522 rows sat between the clicked
+    // cell and its neighbour, so tree positions made ArrowRight jump 522 rows
+    // down and the current cell appeared to vanish.
+    //
+    // `rowNumber` is untouched and keeps reporting the result ordinal in the
+    // gutter, so a band still reads "523" while its group is collapsed.
+    return groupedRows
+      .filter(row => !row.ancestorIds.some(groupId => !expandedGroups.has(groupId)))
+      .map((row, displayIndex) => ({ ...row, displayIndex }));
+  }, [expandedGroups, groupedRows]);
   const columnAggregationRows = useMemo(() => {
     const definitions = activeView.columnAggregations;
     if (!definitions || visibleColumnIndexes.length === 0) return { top: [], bottom: [] } as const;
@@ -2295,6 +2365,15 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     else if (rowTop + ROW_HEIGHT > nextTop + element.clientHeight) nextTop = rowTop + ROW_HEIGHT - element.clientHeight;
     nextTop = Math.max(0, Math.min(maxTop, nextTop));
     const topChanged = nextTop !== element.scrollTop;
+    // A column outside the mounted window has no painted header, so the
+    // horizontal jump uses the estimated layout width. Remember the target so
+    // the layout effect below repeats the jump with real geometry; otherwise
+    // the current cell can end up clipped at the right edge and look lost.
+    const entry = layout.find(item => item.columnIndex === columnIndex);
+    if (entry !== undefined && !entry.pinned) {
+      const headerCell = columnHeaderRefs.current.get(`${entry.key}:${columnIndex}`);
+      pendingColumnScrollRef.current = headerCell?.isConnected ? undefined : columnIndex;
+    }
     const leftChanged = scrollColumnIntoView(element, layout, columnIndex);
     if (topChanged) element.scrollTop = nextTop;
     if (leftChanged) columnViewportSyncRef.current?.();
@@ -2484,8 +2563,6 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     // Legacy copies the bounding rectangle of a Ctrl+click selection, not just
     // the toggled cells, so copy/export stay identical between renderers.
     const selected = overallSelectionBounds(selection);
-    const minRow = selected?.minRow ?? 0;
-    const maxRow = selected?.maxRow ?? Math.max(0, processedRows.length - 1);
     const selectedRangeColumns = selection === undefined
       ? undefined
       : overallSelectionColumnRange(selection, visibleColumnIndexes);
@@ -2493,8 +2570,17 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
       selectedRangeColumns === undefined
       || (position >= selectedRangeColumns.minColumn && position <= selectedRangeColumns.maxColumn));
     const columnIndexes = selectedColumns.length > 0 ? selectedColumns : visibleColumnIndexes;
-    const selectedRows = processedRows.slice(minRow, maxRow + 1).map(row => row.values);
-    return { columns: columnIndexes.map(index => resolvedColumns[index]!), rows: selectedRows.map(row => columnIndexes.map(index => row[index])), selection, includeHeaders: true };
+    // Selection rows are display positions in the tree, which includes the
+    // group bands. Resolve them through the rendered rows so a grouped copy
+    // exports the data under the band instead of shifting by the band count.
+    const displayRows = visibleGroupedRows;
+    const picked: readonly (readonly unknown[])[] = displayRows === undefined
+      ? processedRows.slice(selected?.minRow ?? 0, (selected?.maxRow ?? Math.max(0, processedRows.length - 1)) + 1).map(row => row.values)
+      : displayRows
+        .slice(selected?.minRow ?? 0, (selected?.maxRow ?? Math.max(0, displayRows.length - 1)) + 1)
+        .filter(row => row.kind === 'data')
+        .map(row => row.values);
+    return { columns: columnIndexes.map(index => resolvedColumns[index]!), rows: picked.map(row => columnIndexes.map(index => row[index])), selection, includeHeaders: true };
   }
 
   function copySelection(): void {
@@ -2683,9 +2769,18 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
     const target = event.target;
-    // Inline filter inputs and other form controls keep their native keys.
-    if (target instanceof HTMLElement && target.closest('input, textarea, select, button, a, [contenteditable="true"]') !== null) return;
+    // Text entry keeps every native key: inline filters, the header filter row
+    // and the inline cell editor all own arrow/Home/End navigation.
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, a, [contenteditable="true"]') !== null) return;
     const key = event.key;
+    // Header actions and the group-band toggle are real buttons, so they keep
+    // Enter/Space (activation). Every other key still belongs to the grid:
+    // letting arrow keys fall through scrolled the surrounding webview instead
+    // of moving the current cell, which looked like a lost selection whenever
+    // the last click landed on a group band.
+    if (target instanceof HTMLElement
+      && target.closest('button') !== null
+      && (key === 'Enter' || key === ' ' || key === 'Spacebar')) return;
     const commandKey = event.ctrlKey || event.metaKey;
     if (commandKey && key.toLocaleLowerCase() === 'c') {
       event.preventDefault();
@@ -2697,6 +2792,8 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
       const rowCount = selectionMetricsRef.current.rowCount;
       if (columns.length === 0 || rowCount === 0) return;
       event.preventDefault();
+      // In a grouped tree the last rendered row can be a band. Select every
+      // rendered row so a select-all copy includes the data rows in order.
       setSelectionValue({ anchorRow: 0, anchorColumn: columns[0]!, focusRow: rowCount - 1, focusColumn: columns[columns.length - 1]! });
       return;
     }
@@ -2742,12 +2839,25 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     });
     if (navigation === undefined) return;
     event.preventDefault();
+    // Keyboard navigation moves the current cell, so the grid scroller must own
+    // the focus. Without this the keys keep going to the header button or the
+    // group-band toggle and the browser scrolls the page instead.
+    if (document.activeElement !== scroller.current) scroller.current?.focus({ preventScroll: true });
+    const targetRow = resolveSelectableDataRow(
+      navigation.row,
+      resolveDataGridNavigationDirection(key),
+      visibleGroupedRows,
+      rowCount,
+    );
+    // Every group can be collapsed, leaving bands with no data row to hold the
+    // current cell. Keep the existing selection instead of inventing one.
+    if (targetRow === undefined) return;
     const focusColumn = columns[Math.min(columns.length - 1, Math.max(0, navigation.column))]!;
-    const anchorRow = navigation.extend && current !== undefined ? current.anchorRow : navigation.row;
+    const anchorRow = navigation.extend && current !== undefined ? current.anchorRow : targetRow;
     const anchorColumn = navigation.extend && current !== undefined ? current.anchorColumn : focusColumn;
     dragSelectingRef.current = false;
-    setSelectionValue({ anchorRow, anchorColumn, focusRow: navigation.row, focusColumn });
-    scrollCellIntoView(navigation.row, focusColumn);
+    setSelectionValue({ anchorRow, anchorColumn, focusRow: targetRow, focusColumn });
+    scrollCellIntoView(targetRow, focusColumn);
     if (commandKey && (key === 'ArrowDown' || key === 'PageDown' || key === 'ArrowUp' || key === 'PageUp')) {
       const element = scroller.current;
       if (element) element.scrollTop = key === 'ArrowDown' || key === 'PageDown' ? element.scrollHeight : 0;
@@ -2894,7 +3004,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
           {virtualItems.map(item => {
             const flatRow = processedRows[item.index];
             const rendered: RenderedRow | undefined = visibleGroupedRows === undefined
-              ? flatRow === undefined ? undefined : { ...flatRow, kind: 'data' as const, displayIndex: item.index, ancestorIds: [] }
+              ? flatRow === undefined ? undefined : { ...flatRow, kind: 'data' as const, displayIndex: item.index, rowNumber: item.index + 1, ancestorIds: [] }
               : visibleGroupedRows[item.index];
             if (rendered === undefined) return null;
             if (rendered.kind === 'group') {
@@ -2931,6 +3041,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
               key={`${resultSetId}:${rendered.sourceIndex}`}
               resultSetId={resultSetId}
               displayIndex={rendered.displayIndex}
+              rowNumber={rendered.rowNumber}
               sourceIndex={rendered.sourceIndex}
               values={rendered.values}
               columns={mountedColumns}
