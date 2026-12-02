@@ -15,13 +15,15 @@ describe('getNetezzaTlsDriverOptions', () => {
 
     it('maps disable to a plaintext session', () => {
         expect(getNetezzaTlsDriverOptions({ netezzaSslMode: 'disable' })).toEqual({
-            securityLevel: 'OnlyUnsecuredSession'
+            securityLevel: 'OnlyUnsecuredSession',
+            sslMode: 'disable'
         });
     });
 
     it('maps require to encryption without certificate validation', () => {
         expect(getNetezzaTlsDriverOptions({ netezzaSslMode: 'require' })).toEqual({
             securityLevel: 'OnlySecuredSession',
+            sslMode: 'require',
             rejectUnauthorized: false
         });
     });
@@ -34,6 +36,21 @@ describe('getNetezzaTlsDriverOptions', () => {
             })
         ).toEqual({
             securityLevel: 'OnlySecuredSession',
+            sslMode: 'verify-full',
+            rejectUnauthorized: true,
+            sslCerFilePath: 'D:\\certs\\nz-ca.pem'
+        });
+    });
+
+    it('keeps verify-ca distinct from verify-full so the hostname is not checked', () => {
+        expect(
+            getNetezzaTlsDriverOptions({
+                netezzaSslMode: 'verify-ca',
+                netezzaSslRootCert: 'D:\\certs\\nz-ca.pem'
+            })
+        ).toEqual({
+            securityLevel: 'OnlySecuredSession',
+            sslMode: 'verify-ca',
             rejectUnauthorized: true,
             sslCerFilePath: 'D:\\certs\\nz-ca.pem'
         });
@@ -47,6 +64,7 @@ describe('getNetezzaTlsDriverOptions', () => {
             })
         ).toEqual({
             securityLevel: 'OnlySecuredSession',
+            sslMode: 'verify-full',
             rejectUnauthorized: true,
             sslCerFilePath: 'C:/certs/ca.pem'
         });

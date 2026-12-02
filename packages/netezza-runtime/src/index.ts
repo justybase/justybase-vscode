@@ -29,6 +29,7 @@ import {
   type NetezzaDriverConnection,
   type NetezzaDriverReader,
   type NetezzaSecurityLevel,
+  type NetezzaSslMode,
 } from './driver';
 
 export {
@@ -43,6 +44,7 @@ export type {
   NetezzaDriverReader,
   NetezzaDriverOptions,
   NetezzaSecurityLevel,
+  NetezzaSslMode,
 } from './driver';
 
 export interface NetezzaConnectionDetails {
@@ -56,6 +58,12 @@ export interface NetezzaConnectionDetails {
    * rejects unknown values, so the runtime profile mirrors that union.
    */
   securityLevel?: NetezzaSecurityLevel;
+  /**
+   * Certificate policy. Driver 4.0.0 derives `verifyHostname` from this and
+   * not from `securityLevel`; without it `verify-full` validates the chain
+   * only.
+   */
+  sslMode?: NetezzaSslMode;
   sslCerFilePath?: string;
   rejectUnauthorized?: boolean;
   connectionTimeout?: number;
@@ -278,6 +286,7 @@ function driverConfig(details: NetezzaConnectionDetails): NetezzaDriverConfig {
     user: details.user,
     password: details.password,
     ...(details.securityLevel === undefined ? {} : { securityLevel: details.securityLevel }),
+    ...(details.sslMode === undefined ? {} : { sslMode: details.sslMode }),
     ...(details.sslCerFilePath === undefined ? {} : { sslCerFilePath: details.sslCerFilePath }),
     ...(details.rejectUnauthorized === undefined ? {} : { rejectUnauthorized: details.rejectUnauthorized }),
     ...(details.connectionTimeout === undefined ? {} : { connectionTimeout: details.connectionTimeout }),

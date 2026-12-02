@@ -20,6 +20,15 @@ export type NetezzaDriverConfig = NzConnectionConfig;
  */
 export type NetezzaSecurityLevel = NonNullable<NzConnectionConfig['securityLevel']>;
 
+/**
+ * TLS mode accepted by the driver's certificate policy resolver.
+ *
+ * Driver 4.0.0 separated the handshake security level from the certificate
+ * policy. Sending only `securityLevel` leaves `verifyHostname` false, so a
+ * profile that promises hostname validation has to send `sslMode` as well.
+ */
+export type NetezzaSslMode = NonNullable<NzConnectionConfig['sslMode']>;
+
 export interface NetezzaDriverOptions {
   connectionTimeout?: number;
   clientType?: number;

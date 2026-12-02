@@ -7,7 +7,7 @@ import type {
   MetadataObject,
   MetadataSchema,
 } from '@justybase/contracts';
-import type { NetezzaSecurityLevel } from '@justybase/netezza-runtime';
+import type { NetezzaSecurityLevel, NetezzaSslMode } from '@justybase/netezza-runtime';
 
 export {
   extractDatabaseErrorDetails,
@@ -43,6 +43,8 @@ export interface NetezzaConnectionDetails {
   password: string;
   /** Closed handshake union introduced by driver 4.0.0. */
   securityLevel?: NetezzaSecurityLevel;
+  /** Certificate policy; `verify-full` only checks the hostname when set. */
+  sslMode?: NetezzaSslMode;
   sslCerFilePath?: string;
   rejectUnauthorized?: boolean;
   connectionTimeout?: number;
@@ -72,6 +74,7 @@ export type {
   NetezzaDriverReader,
   NetezzaDriverOptions,
   NetezzaSecurityLevel,
+  NetezzaSslMode,
 } from '@justybase/netezza-runtime';
 
 export type {
