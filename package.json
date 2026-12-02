@@ -5275,7 +5275,7 @@
     "@justybase/database-runtime": "*",
     "@justybase/duckdb-runtime": "*",
     "@justybase/metadata-core": "*",
-    "@justybase/netezza-driver": "^3.5.0",
+    "@justybase/netezza-driver": "^4.0.1",
     "@justybase/netezza-runtime": "*",
     "@justybase/result-core": "*",
     "@justybase/spreadsheet-tasks": "^3.2.0",

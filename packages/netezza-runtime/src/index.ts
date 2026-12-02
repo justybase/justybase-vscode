@@ -28,6 +28,7 @@ import {
   type NetezzaDriverConfig,
   type NetezzaDriverConnection,
   type NetezzaDriverReader,
+  type NetezzaSecurityLevel,
 } from './driver';
 
 export {
@@ -41,6 +42,7 @@ export type {
   NetezzaDriverConnection,
   NetezzaDriverReader,
   NetezzaDriverOptions,
+  NetezzaSecurityLevel,
 } from './driver';
 
 export interface NetezzaConnectionDetails {
@@ -49,7 +51,11 @@ export interface NetezzaConnectionDetails {
   database: string;
   user: string;
   password: string;
-  securityLevel?: string;
+  /**
+   * Handshake security policy. Driver 4.0.0 types this as a closed union and
+   * rejects unknown values, so the runtime profile mirrors that union.
+   */
+  securityLevel?: NetezzaSecurityLevel;
   sslCerFilePath?: string;
   rejectUnauthorized?: boolean;
   connectionTimeout?: number;

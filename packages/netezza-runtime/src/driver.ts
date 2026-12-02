@@ -10,6 +10,16 @@ export type NetezzaDriverCommand = NzCommand;
 export type NetezzaDriverReader = NzDataReader;
 export type NetezzaDriverConfig = NzConnectionConfig;
 
+/**
+ * Security level accepted by the driver's handshake.
+ *
+ * Derived from the driver config so a driver-side widening or rename cannot
+ * silently drift from the local profiles. Since driver 4.0.0 the value is a
+ * closed union and an unknown level throws in the constructor instead of
+ * degrading a secured session to plaintext.
+ */
+export type NetezzaSecurityLevel = NonNullable<NzConnectionConfig['securityLevel']>;
+
 export interface NetezzaDriverOptions {
   connectionTimeout?: number;
   clientType?: number;
