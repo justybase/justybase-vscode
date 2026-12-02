@@ -5,7 +5,7 @@ audience: user
 category: Product guides
 status: Supported
 last_verified: 2026-11-10
-product_version: 3.23.2
+product_version: 3.23.3
 ---
 
 # Schema Browser, DDL and metadata cache
