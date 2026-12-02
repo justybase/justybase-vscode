@@ -5,7 +5,7 @@ audience: user
 category: Product guides
 status: Preview
 last_verified: 2026-08-19
-product_version: 3.23.3
+product_version: 3.23.4
 ---
 
 # Data Workspace, DuckDB, SQLite and Access files

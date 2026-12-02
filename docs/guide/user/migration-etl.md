@@ -5,7 +5,7 @@ audience: user
 category: Product guides
 status: Partial
 last_verified: 2026-08-19
-product_version: 3.23.3
+product_version: 3.23.4
 ---
 
 # Migration Studio and ETL Designer

@@ -5,7 +5,7 @@ audience: reference
 category: Reference
 status: Supported
 last_verified: 2026-08-19
-product_version: 3.23.3
+product_version: 3.23.4
 ---
 
 # Settings reference

@@ -5,7 +5,7 @@ audience: user
 category: Product guides
 status: Supported
 last_verified: 2026-11-11
-product_version: 3.23.3
+product_version: 3.23.4
 ---
 
 # SQL completion: scope, settings, and verification
