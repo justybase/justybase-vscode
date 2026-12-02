@@ -5300,7 +5300,7 @@
     "vscode-languageclient": "^10.1.0",
     "vscode-languageserver": "^10.1.0",
     "vscode-languageserver-textdocument": "^1.0.13",
-    "ws": "^8.21.3"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",
@@ -5352,7 +5352,8 @@
     "qs": "^6.16.0",
     "undici": "^7.24.4",
     "yauzl": "^3.2.1",
-    "@azure/msal-node": "^7.1.1"
+    "@azure/msal-node": "^7.1.1",
+    "cross-spawn": "^7.1.2"
   },
   "allowScripts": {
     "esbuild@0.28.1": true,
