@@ -5,7 +5,7 @@ audience: developer
 category: Developers
 status: Supported
 last_verified: 2026-09-26
-product_version: 3.23.2
+product_version: 3.23.3
 ---
 
 # Architecture and contracts

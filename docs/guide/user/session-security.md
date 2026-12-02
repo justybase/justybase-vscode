@@ -5,7 +5,7 @@ audience: user
 category: Product guides
 status: Partial
 last_verified: 2026-10-21
-product_version: 3.23.2
+product_version: 3.23.3
 ---
 
 # Session Monitor and Security Panel
