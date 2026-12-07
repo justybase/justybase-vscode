@@ -168,7 +168,7 @@ var TableCore = (() => {
     let endCalcTime;
     let runCount = 0;
     let debug;
-    if (true) {
+    if (false) {
       const { debugAll } = table.options;
       const { parentName } = getFunctionNameInfo(fnName, ".");
       const debugByParent = table.options[`debug${(parentName != "table" ? parentName + "s" : parentName).replace(parentName, parentName.charAt(0).toUpperCase() + parentName.slice(1))}`];
@@ -192,7 +192,7 @@ var TableCore = (() => {
       const { schedule, untrack } = table._reactivity;
       schedule(() => untrack(() => onAfterUpdate()));
     } : void 0;
-    const debugOptions = true ? {
+    const debugOptions = false ? {
       onBeforeCompare: () => {
       },
       onAfterCompare: (depsChanged) => {
@@ -318,14 +318,14 @@ var TableCore = (() => {
           for (let i = 0; i < keys.length; i++) {
             const key = keys[i];
             result = result?.[key];
-            if (result === void 0) console.warn(`"${key}" in deeply nested key "${accessorKey}" returned undefined.`);
+            if (false) console.warn(`"${key}" in deeply nested key "${accessorKey}" returned undefined.`);
           }
           return result;
         };
       } else accessorFn = (originalRow) => originalRow[resolvedColumnDef.accessorKey];
     }
     if (!id) {
-      if (true) throw new Error(resolvedColumnDef.accessorFn ? `coreColumnsFeature require an id when using an accessorFn` : `coreColumnsFeature require an id when using a non-string header`);
+      if (false) throw new Error(resolvedColumnDef.accessorFn ? `coreColumnsFeature require an id when using an accessorFn` : `coreColumnsFeature require an id when using a non-string header`);
       throw new Error();
     }
     const columnPrototype = getColumnPrototype(table);
@@ -458,7 +458,7 @@ var TableCore = (() => {
   }
   function table_getColumn(table, columnId) {
     const column = table.getAllFlatColumnsById()[columnId];
-    if (!column) console.warn(`[Table] Column with id '${columnId}' does not exist.`);
+    if (false) console.warn(`[Table] Column with id '${columnId}' does not exist.`);
     return column;
   }
 
@@ -981,7 +981,7 @@ var TableCore = (() => {
     if (!row) {
       row = table.getCoreRowModel().rowsById[rowId];
       if (!row) {
-        if (true) throw new Error(`getRow could not find row with ID: ${rowId}`);
+        if (false) throw new Error(`getRow could not find row with ID: ${rowId}`);
         throw new Error();
       }
     }
@@ -1628,7 +1628,7 @@ var TableCore = (() => {
       if (feature.initRowInstanceData) table._rowInstanceInitFns.push(feature.initRowInstanceData.bind(feature));
       feature.constructTableAPIs?.(table);
     }
-    if (tableOptions.debugAll || tableOptions.debugTable) {
+    if (false) {
       const features2 = Object.keys(table._features);
       const rowModels = Object.entries({
         coreRowModel,
@@ -1704,14 +1704,14 @@ var TableCore = (() => {
     else if (value !== null && typeof value === "object") filterFnName = "equals";
     else filterFnName = "weakEquals";
     const filterFn = filterFns?.[filterFnName];
-    if (!filterFn) console.warn(`filterFn '${filterFnName}' (auto) for column '${column.id}' is not registered`);
+    if (false) console.warn(`filterFn '${filterFnName}' (auto) for column '${column.id}' is not registered`);
     return filterFn;
   }
   function column_getFilterFn(column) {
     let filterFn = null;
     const filterFns = column.table._rowModelFns.filterFns;
     filterFn = isFunction(column.columnDef.filterFn) ? column.columnDef.filterFn : column.columnDef.filterFn === "auto" ? column_getAutoFilterFn(column) : filterFns?.[column.columnDef.filterFn];
-    if (!filterFn && column.columnDef.filterFn !== "auto") console.warn(`filterFn '${String(column.columnDef.filterFn)}' for column '${column.id}' is not registered`);
+    if (false) console.warn(`filterFn '${String(column.columnDef.filterFn)}' for column '${column.id}' is not registered`);
     return filterFn ?? void 0;
   }
   function column_getCanFilter(column) {
@@ -3043,7 +3043,7 @@ var TableCore = (() => {
     const { globalFilterFn } = table.options;
     const filterFns = table._rowModelFns.filterFns;
     const filterFn = isFunction(globalFilterFn) ? globalFilterFn : globalFilterFn === "auto" ? table_getGlobalAutoFilterFn() : filterFns?.[globalFilterFn];
-    if (!filterFn && globalFilterFn != null) console.warn(`globalFilterFn '${String(globalFilterFn)}' is not registered`);
+    if (false) console.warn(`globalFilterFn '${String(globalFilterFn)}' is not registered`);
     return filterFn;
   }
   function table_setGlobalFilter(table, updater) {
@@ -3427,7 +3427,7 @@ var TableCore = (() => {
     if (sortFnName) {
       let sortFn = sortFns2?.[sortFnName];
       if (!sortFn) {
-        if (true) console.warn(`sortFn '${sortFnName}' (auto) for column '${column.id}' is not registered`);
+        if (false) console.warn(`sortFn '${sortFnName}' (auto) for column '${column.id}' is not registered`);
         if (sortFnName === "alphanumeric") sortFn = sortFns2?.text;
       }
       if (sortFn) return sortFn;
@@ -3448,7 +3448,7 @@ var TableCore = (() => {
     if (isFunction(column.columnDef.sortFn)) return column.columnDef.sortFn;
     if (column.columnDef.sortFn === "auto") return column_getAutoSortFn(column);
     const sortFn = sortFns2?.[column.columnDef.sortFn];
-    if (!sortFn) console.warn(`sortFn '${String(column.columnDef.sortFn)}' for column '${column.id}' is not registered`);
+    if (false) console.warn(`sortFn '${String(column.columnDef.sortFn)}' for column '${column.id}' is not registered`);
     return sortFn ?? sortFn_basic;
   }
   function column_toggleSorting(column, desc, multi) {

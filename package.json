@@ -5028,7 +5028,7 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "node scripts/clean-vsix.js && npm run build && node scripts/generate-third-party-notices.js .",
+    "vscode:prepublish": "node scripts/clean-vsix.js && npm run clean && npm run build && node scripts/generate-third-party-notices.js .",
     "build": "node scripts/workspace-build-graph.mjs desktop",
     "build:desktop-bundle": "node scripts/workspace-build-graph.mjs bundle",
     "build:minified": "node scripts/workspace-build-graph.mjs desktop --minify",

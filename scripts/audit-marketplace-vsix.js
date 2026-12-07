@@ -5,6 +5,9 @@
  * treats extension-owned code more strictly than traceable npm dependencies:
  * first-party JavaScript must be readable and mapped when it is a large bundle,
  * while packaged dependency code and native assets must have package metadata.
+ * It also rejects generated documentation, test artifacts, stale incremental
+ * build output and other development-only files that a local package run can
+ * otherwise pick up.
  */
 const { createHash } = require('node:crypto');
 const { mkdirSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
@@ -16,6 +19,7 @@ const [inputDir = 'artifacts', outputDir = 'marketplace-review'] = process.argv.
 const CORE_ID = 'krzysztof-d.justybaselite-netezza';
 const PUBLISHER = 'krzysztof-d';
 const PACKAGE_PREFIX = 'justybaselite-';
+const CORE_SIZE_BUDGET_BYTES = 32 * 1024 * 1024;
 const BINARY_SUFFIXES = [
   '.node', '.dll', '.so', '.dylib', '.exe', '.wasm', '.jar', '.pyd', '.a', '.lib',
 ];
@@ -40,6 +44,19 @@ const NONESSENTIAL_DEPENDENCY = [
   /\/(?:[^/]+\.)?(?:test|spec)\.[cm]?js$/i,
   /\/(?:tsconfig[^/]*\.json|\.eslintrc[^/]*|\.npmignore)$/i,
   /\/(?:readme|changelog|changes|migration_guide)[^/]*$/i,
+];
+// These paths are first-party only (dependency code is checked separately) and
+// must never appear in a release artifact, even if a developer ran a docs build
+// or test suite in the same working tree before packaging. The list is applied
+// to the path relative to `extension/`.
+const FORBIDDEN_FIRST_PARTY = [
+  /^(?:\.claude|\.freebuff|_site|artifacts|coverage|test-results)\//i,
+  /^dist\/test-harness\//i,
+  /^quality\//i,
+  /^(?:CLAUDE\.md|CURRRENT_LOOK\.png)$/i,
+  /\.log$/i,
+  /^dist\/media\/.*\.tmp\.js(?:\.map)?$/i,
+  /^dist\/media\/resultPanel(?:\.|\/)/i,
 ];
 const SECRET_PATTERNS = [
   { name: 'private key', pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ },
@@ -68,6 +85,14 @@ function readEntryText(zip, entryName) {
 
 function isNodeModule(file) {
   return file.startsWith('extension/node_modules/');
+}
+
+function firstPartyRelativePath(file) {
+  return file.startsWith('extension/') ? file.slice('extension/'.length) : file;
+}
+
+function formatMiB(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
 }
 
 function isProbablyMinified(source) {
@@ -257,6 +282,8 @@ function inspectVsix(filePath) {
   assert(manifest.publisher === PUBLISHER, `${filePath}: expected publisher ${PUBLISHER}, got ${manifest.publisher}`);
   assert(manifest.name?.startsWith(PACKAGE_PREFIX), `${filePath}: expected a ${PACKAGE_PREFIX} package name`);
   assert(typeof manifest.license === 'string' && manifest.license.length > 0, `${filePath}: license field is missing`);
+  const identity = `${manifest.publisher}.${manifest.name}`;
+  const sizeBytes = readFileSync(filePath).length;
 
   const hasRootLicense = files.some(file => /^extension\/licen[cs]e(?:\.[^/]+)?$/i.test(file));
   assert(hasRootLicense, `${filePath}: root license text is missing`);
@@ -282,12 +309,35 @@ function inspectVsix(filePath) {
     forbiddenFiles.length === 0,
     `${filePath}: non-runtime files were packaged: ${forbiddenFiles.join(', ')}`,
   );
+  const forbiddenGeneratedFiles = files.filter(file => {
+    if (isNodeModule(file)) {
+      return false;
+    }
+    const relative = firstPartyRelativePath(file);
+    return FORBIDDEN_FIRST_PARTY.some(pattern => pattern.test(relative));
+  });
+  assert(
+    forbiddenGeneratedFiles.length === 0,
+    `${filePath}: generated/development-only files were packaged: ${forbiddenGeneratedFiles.join(', ')}`,
+  );
   const forbiddenDependencyFiles = files.filter(file =>
     isNodeModule(file) && NONESSENTIAL_DEPENDENCY.some(pattern => pattern.test(`/${file}`)));
   assert(
     forbiddenDependencyFiles.length === 0,
     `${filePath}: non-runtime dependency files were packaged: ${forbiddenDependencyFiles.join(', ')}`,
   );
+
+  if (identity === CORE_ID) {
+    assert(
+      sizeBytes <= CORE_SIZE_BUDGET_BYTES,
+      `${filePath}: core VSIX is ${formatMiB(sizeBytes)}, above the ${formatMiB(CORE_SIZE_BUDGET_BYTES)} budget`,
+    );
+    const packagedNodeModules = files.filter(isNodeModule);
+    assert(
+      packagedNodeModules.length === 0,
+      `${filePath}: core VSIX must not ship node_modules (${packagedNodeModules.length} files)`,
+    );
+  }
 
   const environmentFiles = files.filter(file => /(^|\/)\.env(?:\.|$)/i.test(file));
   assert(environmentFiles.length === 0, `${filePath}: environment file(s) packaged: ${environmentFiles.join(', ')}`);
@@ -372,8 +422,9 @@ function inspectVsix(filePath) {
   return {
     file: path.basename(filePath),
     sha256: sha256(filePath),
-    sizeBytes: readFileSync(filePath).length,
-    identity: `${manifest.publisher}.${manifest.name}`,
+    sizeBytes,
+    sizeBudgetBytes: identity === CORE_ID ? CORE_SIZE_BUDGET_BYTES : undefined,
+    identity,
     version: manifest.version,
     fileCount: files.length,
     firstPartyScripts,

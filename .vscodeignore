@@ -95,6 +95,27 @@ out/
 package-lock.json
 test-results/
 
+# Generated documentation, local test artifacts and development-only data must
+# never be published. These paths can exist in a developer checkout after
+# `npm run docs:build`, tests or release dry-runs.
+_site/
+artifacts/
+dist/test-harness/
+quality/
+.claude/
+.freebuff/
+CLAUDE.md
+CURRRENT_LOOK.png
+*.log
+
+# Stale incremental-build outputs. `vscode:prepublish` cleans dist, but these
+# patterns keep an accidental local `vsce package` from shipping removed code.
+dist/media/resultPanel/
+dist/media/resultPanel.js
+dist/media/resultPanel.js.map
+dist/media/*.tmp.js
+dist/media/*.tmp.js.map
+
 # Build/diagnostic logs
 .validation-*
 build-check.log

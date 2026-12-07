@@ -5,6 +5,12 @@ const fs = require('fs');
 // intentionally not used by the packaging or release scripts.
 const minify = process.argv.includes('--minify');
 
+// esbuild defines process.env.NODE_ENV as "development" when minification is
+// disabled. That would ship the React development runtime in webviews. The
+// browser bundles are production UI even when they stay readable, so opt into
+// the production dependency branches explicitly without enabling minification.
+const browserDefine = { 'process.env.NODE_ENV': '"production"' };
+
 async function main() {
   // The ERD entrypoint was renamed when the React Flow renderer replaced the
   // DOM/SVG implementation. Remove only its generated leftovers so an
@@ -45,6 +51,7 @@ async function main() {
     format: 'iife',
     globalName: 'TableCore',
     minify,
+    define: browserDefine,
     sourcemap: true,
     sourcesContent: true,
     platform: 'browser',
@@ -58,6 +65,7 @@ async function main() {
     format: 'iife',
     globalName: 'VirtualCore',
     minify,
+    define: browserDefine,
     sourcemap: true,
     sourcesContent: true,
     platform: 'browser',
@@ -116,6 +124,7 @@ async function main() {
     bundle: true,
     format: 'iife',
     minify,
+    define: browserDefine,
     sourcemap: true,
     sourcesContent: true,
     platform: 'browser',

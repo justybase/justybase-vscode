@@ -79,7 +79,7 @@ var VirtualCore = (() => {
     let isInitial = true;
     function memoizedFunction() {
       var _a;
-      const debugEnabled = !!opts.key && !!((_a = opts.debug) == null ? void 0 : _a.call(opts));
+      const debugEnabled = false;
       let depTime = 0;
       if (debugEnabled) depTime = Date.now();
       const newDeps = getDeps();
@@ -859,7 +859,7 @@ var VirtualCore = (() => {
           this.notify(isScrolling);
         },
         {
-          key: "maybeNotify",
+          key: false,
           debug: () => this.options.debug,
           initialDeps: [
             this.isScrolling,
@@ -1348,7 +1348,7 @@ var VirtualCore = (() => {
           return measurements;
         },
         {
-          key: "getMeasurements",
+          key: false,
           debug: () => this.options.debug
         }
       );
@@ -1381,7 +1381,7 @@ var VirtualCore = (() => {
           return this.range;
         },
         {
-          key: "calculateRange",
+          key: false,
           debug: () => this.options.debug
         }
       );
@@ -1414,7 +1414,7 @@ var VirtualCore = (() => {
           });
         },
         {
-          key: "getVirtualIndexes",
+          key: false,
           debug: () => this.options.debug
         }
       );
@@ -1600,7 +1600,7 @@ var VirtualCore = (() => {
           return virtualItems;
         },
         {
-          key: "getVirtualItems",
+          key: false,
           debug: () => this.options.debug
         }
       );
@@ -1920,7 +1920,7 @@ var VirtualCore = (() => {
     // synchronous so the grown transforms commit in the same paint (#1227).
     applyScrollAdjustment(delta, behavior) {
       if (delta === 0) return false;
-      if (this.options.debug) {
+      if (false) {
         console.info("correction", delta);
       }
       this._followOffsetTarget(delta);
