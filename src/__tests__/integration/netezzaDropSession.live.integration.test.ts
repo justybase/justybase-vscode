@@ -7,8 +7,9 @@ import {
     netezzaLiveEnabled,
     readScalar,
 } from './netezzaLiveTestHarness';
+import { isLiveOptInEnabled } from './liveStrict';
 
-const sessionKillEnabled = netezzaLiveEnabled && process.env.NZ_DEV_ALLOW_SESSION_KILL === '1';
+const sessionKillEnabled = netezzaLiveEnabled && isLiveOptInEnabled('NZ_DEV_ALLOW_SESSION_KILL');
 const describeIfSessionKill = sessionKillEnabled ? describe : describe.skip;
 
 describeIfSessionKill('Netezza SqlDotnet DROP SESSION compatibility', () => {

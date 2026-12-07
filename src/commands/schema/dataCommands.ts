@@ -33,7 +33,9 @@ import {
     createIndexSql,
     createTableFromSql,
     createTableLikeSql,
+    deletedRowsSql,
     duplicateRowsSql,
+    fluidUsageSampleSql,
     isSafeSqlDataType,
     postgresTableStorageSql,
     quoteIdentifierListForKind,
@@ -619,6 +621,35 @@ export function registerDataCommands(deps: SchemaCommandsDependencies): vscode.D
             } catch (error) {
                 vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
             }
+        }),
+
+        // Netezza: rows that are deleted but not yet reclaimed by GROOM.
+        vscode.commands.registerCommand('netezza.showDeletedRows', async (item: SchemaItemData) => {
+            if (!isTableItem(item)) {
+                vscode.window.showErrorMessage('Select a table to inspect its deleted rows.');
+                return;
+            }
+            const qualifiedName = getFullName(item, connectionManager);
+            const sql = deletedRowsSql(qualifiedName);
+            await openSqlForItem(
+                deps,
+                item,
+                `-- Deleted rows still stored in ${qualifiedName} (reclaimed by GROOM).\n-- Review before running: show_deleted_records widens the session catalog reads.\n${sql}\n`,
+            );
+        }),
+
+        // Netezza: fluid query data sources are functions invoked with TABLE WITH FINAL.
+        vscode.commands.registerCommand('netezza.showFluidSample', async (item: SchemaItemData) => {
+            if (!item || !item.dbName || item.objType !== 'FLUID' || !getItemObjectName(item)) {
+                vscode.window.showErrorMessage('Select a fluid data source to show a usage sample.');
+                return;
+            }
+            const qualifiedName = getFullName(item, connectionManager);
+            await openSqlForItem(
+                deps,
+                item,
+                `-- Fluid data source usage sample for ${qualifiedName}.\n-- Replace the SQL argument with the query this fluid should read.\n${fluidUsageSampleSql(qualifiedName)}\n`,
+            );
         }),
     ];
 }

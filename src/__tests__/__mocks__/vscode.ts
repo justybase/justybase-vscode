@@ -85,7 +85,21 @@ export const Uri = {
     }
 
     const [, scheme, remainder] = match;
-    const path = remainder.startsWith("/") ? remainder : `/${remainder}`;
+    const decoded = (() => {
+      try {
+        return decodeURIComponent(remainder);
+      } catch {
+        return remainder;
+      }
+    })();
+    // Mirror VS Code's Windows file-URI handling: `file:///C:/dir` and
+    // `file://C:\dir` both address the `C:\dir` drive path. The previous
+    // always-prefix behaviour produced `/C:\dir`, which is not a valid
+    // Windows filesystem path and hid Windows-only path bugs from tests.
+    const withoutDriveSlash = /^\/[A-Za-z]:/.test(decoded) ? decoded.slice(1) : decoded;
+    const path = /^[A-Za-z]:/.test(withoutDriveSlash) || withoutDriveSlash.startsWith("/")
+      ? withoutDriveSlash
+      : `/${withoutDriveSlash}`;
     return {
       scheme: scheme.toLowerCase(),
       path,

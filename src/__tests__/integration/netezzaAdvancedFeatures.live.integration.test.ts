@@ -46,11 +46,12 @@ import {
     tryExecuteNetezza,
     uniqueNetezzaName
 } from './netezzaLiveTestHarness';
+import { isLiveOptInEnabled } from './liveStrict';
 
 registerDatabaseDialect(netezzaDialect);
 
 const describeIfFixture = netezzaFixtureEnabled ? describe : describe.skip;
-const netezzaSessionKillEnabled = netezzaFixtureEnabled && process.env.NZ_DEV_ALLOW_SESSION_KILL === '1';
+const netezzaSessionKillEnabled = netezzaFixtureEnabled && isLiveOptInEnabled('NZ_DEV_ALLOW_SESSION_KILL');
 const itIfSessionKill = netezzaSessionKillEnabled ? it : it.skip;
 
 interface FixtureObject {

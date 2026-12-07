@@ -1,9 +1,22 @@
 import { ClientTypeId, NzConnection } from '@justybase/netezza-driver';
 import type { ConnectionDetails, DatabaseDataReader } from '../../types';
 import { SqlParser } from '../../sql/sqlParser';
+import { failLiveConfiguration, isLiveOptInEnabled, isLiveStrict } from './liveStrict';
 
 export const netezzaLiveEnabled = Boolean(process.env.NZ_DEV_PASSWORD);
-export const netezzaFixtureEnabled = netezzaLiveEnabled && process.env.NZ_DEV_ALLOW_FIXTURE_DDL === '1';
+export const netezzaFixtureEnabled = netezzaLiveEnabled && isLiveOptInEnabled('NZ_DEV_ALLOW_FIXTURE_DDL');
+
+if (isLiveStrict()) {
+    if (!netezzaLiveEnabled) {
+        failLiveConfiguration('Netezza', 'NZ_DEV_PASSWORD is not set');
+    }
+    if (!process.env.NZ_DEV_DATABASE || process.env.NZ_DEV_DATABASE.trim().length === 0) {
+        failLiveConfiguration(
+            'Netezza',
+            'NZ_DEV_DATABASE is not set (a live run must not fall back to JUST_DATA)',
+        );
+    }
+}
 
 export const NETEZZA_LIVE_CONNECTION_NAME = 'netezza-live-test';
 

@@ -10,6 +10,7 @@ import {
   oracleHarness,
   postgresqlHarness,
 } from './optionalDialectIntegrationHarness';
+import { isLiveOptInEnabled } from './liveStrict';
 
 interface DdlSmokeCase {
   name: string;
@@ -23,9 +24,8 @@ interface DdlSmokeCase {
 }
 
 function mysqlConfig(): DatabaseConnectionConfig | undefined {
-  const explicitlyEnabled = ['1', 'true', 'yes'].includes(
-    (process.env.RUN_MYSQL_INTEGRATION || process.env.MYSQL_LIVE_TEST_ENABLED || '').trim().toLowerCase(),
-  );
+  const explicitlyEnabled = isLiveOptInEnabled('RUN_MYSQL_INTEGRATION')
+    || isLiveOptInEnabled('MYSQL_LIVE_TEST_ENABLED');
   if (!explicitlyEnabled) return undefined;
 
   const host = process.env.MYSQL_LIVE_TEST_HOST?.trim();

@@ -9,6 +9,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { pathToFileURL } from "url";
 
 import { describe, expect, it, jest } from "@jest/globals";
 
@@ -443,7 +444,7 @@ ORDER BY d.DATEKEY`;
           executedMacroSql.push(macroSql);
           return queryResult(connection, macroSql);
         },
-        createMacroFileReadContext(`file://${sourcePath}`),
+        createMacroFileReadContext(pathToFileURL(sourcePath).href),
       );
 
       expect(sql.trim()).toBe("");

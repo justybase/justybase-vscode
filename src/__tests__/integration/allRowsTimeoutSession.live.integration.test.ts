@@ -27,8 +27,9 @@ import {
     ALL_ROWS_APPLY_FILTER_TIMEOUT_SECONDS,
     ALL_ROWS_FILTER_VALUES_TIMEOUT_SECONDS,
 } from '../../results/allRowsOperationTimeouts';
+import { isLiveOptInEnabled } from './liveStrict';
 
-const skipTests = !process.env.NZ_DEV_PASSWORD || process.env.NZ_DEV_RUN_TIMEOUT_TESTS !== '1';
+const skipTests = !process.env.NZ_DEV_PASSWORD || !isLiveOptInEnabled('NZ_DEV_RUN_TIMEOUT_TESTS');
 const describeIfDb = skipTests ? describe.skip : describe;
 const itIfDb = skipTests ? it.skip : it;
 

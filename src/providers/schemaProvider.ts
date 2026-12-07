@@ -3477,6 +3477,8 @@ export class SchemaItem extends vscode.TreeItem {
                 return new vscode.ThemeIcon('gear');
             case 'FUNCTION':
                 return new vscode.ThemeIcon('symbol-function');
+            case 'FLUID':
+                return new vscode.ThemeIcon('symbol-function');
             case 'AGGREGATE':
                 return new vscode.ThemeIcon('symbol-operator');
             case 'EXTERNAL TABLE':

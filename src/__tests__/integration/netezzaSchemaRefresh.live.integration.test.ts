@@ -110,7 +110,9 @@ let monitorConnection: NzConnection | undefined;
 let monitorSessionId: string | undefined;
 let connectionManager: ConnectionManager;
 let targetDatabase: string;
+let targetDefaultSchema: string | undefined;
 let externalDatabase: string | undefined;
+let externalDefaultSchema: string | undefined;
 
 function text(value: unknown): string {
     return value === undefined || value === null ? '' : String(value);
@@ -387,7 +389,7 @@ async function runPrivateRefresh(
     }
 }
 
-function createCache(database?: string): MetadataCache {
+function createCache(database?: string, defaultSchema?: string): MetadataCache {
     const cache = new MetadataCache({} as vscode.ExtensionContext, connectionManager);
     if (database) {
         cache.setDatabases(CONNECTION_NAME, [
@@ -396,6 +398,7 @@ function createCache(database?: string): MetadataCache {
                 label: database,
                 kind: 9,
                 detail: 'Live Netezza database',
+                ...(defaultSchema ? { DEFSCHEMA: defaultSchema } : {}),
             },
         ]);
     }
@@ -561,9 +564,15 @@ async function waitForSessionIdsToDisappear(ids: ReadonlySet<string>): Promise<S
     }
 }
 
-function seedDatabase(cache: MetadataCache, database: string): void {
+function seedDatabase(cache: MetadataCache, database: string, defaultSchema?: string): void {
     cache.setDatabases(CONNECTION_NAME, [
-        { DATABASE: database, label: database, kind: 9, detail: 'Live Netezza database' },
+        {
+            DATABASE: database,
+            label: database,
+            kind: 9,
+            detail: 'Live Netezza database',
+            ...(defaultSchema ? { DEFSCHEMA: defaultSchema } : {}),
+        },
     ]);
 }
 
@@ -582,6 +591,21 @@ describeIfLive('Netezza schema refresh - live read-only integration', () => {
         monitorSessionId = await currentSessionId(monitorConnection);
         targetDatabase = await chooseRegularDatabase(monitorConnection);
         externalDatabase = await resolveExternalDatabase(monitorConnection);
+
+        // Seed DEFSCHEMA so the cache is authoritative for `DB..` completion.
+        // Without it the prefetcher intentionally re-reads `_V_DATABASE` and
+        // expands the refresh to every database.
+        const databaseRows = await queryRows<Row>(monitorConnection, NZ_QUERIES.LIST_DATABASES);
+        const defaultSchemaFor = (database: string | undefined): string | undefined => {
+            if (!database) {
+                return undefined;
+            }
+            const row = databaseRows.find(candidate =>
+                text(candidate.DATABASE).trim().toUpperCase() === database.trim().toUpperCase());
+            return text(row?.DEFSCHEMA).trim() || undefined;
+        };
+        targetDefaultSchema = defaultSchemaFor(targetDatabase);
+        externalDefaultSchema = defaultSchemaFor(externalDatabase);
     }, TEST_TIMEOUT_MS);
 
     afterAll(async () => {
@@ -593,7 +617,7 @@ describeIfLive('Netezza schema refresh - live read-only integration', () => {
     itIfLive(
         'refreshes a real database into a complete cache without duplicate catalog work',
         async () => {
-            const cache = createCache(targetDatabase);
+            const cache = createCache(targetDatabase, targetDefaultSchema);
             const trace = createRefreshTrace();
             const snapshot = await readCatalogSnapshot(monitorConnection!, targetDatabase);
             const runner = createRefreshRunner(trace);
@@ -622,7 +646,7 @@ describeIfLive('Netezza schema refresh - live read-only integration', () => {
     itIfLive(
         'does not repeat fresh work, but repeats it after local cache invalidation',
         async () => {
-            const cache = createCache(targetDatabase);
+            const cache = createCache(targetDatabase, targetDefaultSchema);
             try {
                 const firstTrace = createRefreshTrace();
                 await runPublicRefresh(cache, createRefreshRunner(firstTrace));
@@ -633,7 +657,7 @@ describeIfLive('Netezza schema refresh - live read-only integration', () => {
                 expect(skippedTrace.catalogCalls).toEqual([]);
 
                 cache.clearConnectionMetadata(CONNECTION_NAME);
-                seedDatabase(cache, targetDatabase);
+                seedDatabase(cache, targetDatabase, targetDefaultSchema);
                 const repeatedTrace = createRefreshTrace();
                 const repeatedDetails = await runPublicRefresh(cache, createRefreshRunner(repeatedTrace));
                 expect(repeatedDetails.stage).toBe('complete');
@@ -649,7 +673,7 @@ describeIfLive('Netezza schema refresh - live read-only integration', () => {
     itIfLive(
         'retries a failed object catalog query and advances freshness only after recovery',
         async () => {
-            const cache = createCache(targetDatabase);
+            const cache = createCache(targetDatabase, targetDefaultSchema);
             try {
                 const failedTrace = createRefreshTrace('objects');
                 const failedDetails = await runPublicRefresh(cache, createRefreshRunner(failedTrace));
@@ -674,7 +698,7 @@ describeIfLive('Netezza schema refresh - live read-only integration', () => {
     itIfLive(
         'does not skip a fresh-timestamp cache when a column layer is missing',
         async () => {
-            const cache = createCache(targetDatabase);
+            const cache = createCache(targetDatabase, targetDefaultSchema);
             try {
                 const firstTrace = createRefreshTrace();
                 await runPublicRefresh(cache, createRefreshRunner(firstTrace));
@@ -711,7 +735,7 @@ describeIfLive('Netezza schema refresh - live read-only integration', () => {
                 throw new Error('External database was not resolved despite NZ_DEV_PREFETCH_EXTERNAL_DB');
             }
 
-            const cache = createCache(externalDatabase);
+            const cache = createCache(externalDatabase, externalDefaultSchema);
             try {
                 const failedTrace = createRefreshTrace('external-columns');
                 const failedDetails = await runPublicRefresh(cache, createRefreshRunner(failedTrace));

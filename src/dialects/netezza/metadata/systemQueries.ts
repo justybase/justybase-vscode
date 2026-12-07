@@ -689,6 +689,7 @@ export const NZ_SYSTEM_VIEWS = {
     TABLE: '_V_TABLE',                        // Tables and views basic info, SELECT * FROM SAMPLE_DB.._V_TABLE returns objects from "SAMPLE_DB" + SYSTEM databases only
     VIEW: '_V_VIEW',                          // View definitions, SELECT * FROM SAMPLE_DB.._V_VIEW returns objects from "SAMPLE_DB" + SYSTEM databases only,IMPORTANT: DEFINITION column is only accessible when connected to the same database as the view
     PROCEDURE: '_V_PROCEDURE',                // Stored procedures, SELECT * FROM SAMPLE_DB.._V_PROCEDURE returns objects from "SAMPLE_DB" + SYSTEM databases only,IMPORTANT: PROCEDURESOURCE is accessible even when connected to a different database, but dont use without "SAMPLE_DB.." prefix
+    FUNCTION: '_V_FUNCTION',                  // User-defined functions; ENV identifies fluid query data sources, dont use without "SAMPLE_DB.." prefix
     SYNONYM: '_V_SYNONYM',                    // Synonyms, dont use without "SAMPLE_DB.." prefix
 
     // Column/structure related
@@ -710,6 +711,13 @@ export const NZ_SYSTEM_VIEWS = {
 /**
  * Object types used in OBJTYPE column
  */
+/**
+ * `_V_FUNCTION.ENV` marker for a fluid query data source. Fluid functions are
+ * ordinary UDFs whose environment is the fluid SQL read launcher, so the catalog
+ * cannot tell them apart from their `OBJTYPE` alone.
+ */
+export const NETEZZA_FLUID_FUNCTION_ENV_PATTERN = '%com.ibm.nz.fq.SqlReadLauncher%';
+
 export const NZ_OBJECT_TYPES = {
     TABLE: 'TABLE',
     VIEW: 'VIEW',

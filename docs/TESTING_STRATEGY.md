@@ -205,7 +205,15 @@ Live suites must be explicitly selected, fail when required environment
 variables are missing, create uniquely named fixtures, and drop them in
 `finally`. Unit Jest configurations install a network guard; live configurations
 replace it with their database setup. Tests must not call a real driver from a
-unit mock—inject a client/transport seam instead.
+unit test; mock-inject a client/transport seam instead.
+
+The explicit selection path is `scripts/live/run.mjs` (`npm run live:run`). It
+sets `JUSTYBASE_LIVE_STRICT=1`, so a missing environment or an all-skipped suite
+is a failure, never a green run; unconfigured dialects are excluded only with
+the explicit `--allow-missing` flag and are listed in the report. A direct
+`jest --config jest.live.config.js` run without the flag keeps the exploratory
+skip behaviour. See `docs/LIVE_TESTING.md` for the environment matrix, profiles,
+fixtures, and artifact layout.
 
 Conditional CI jobs may decide not to select a credentialed suite when secrets
 are unavailable. Once a user or workflow explicitly invokes that suite, missing

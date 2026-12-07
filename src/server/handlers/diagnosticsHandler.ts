@@ -124,30 +124,35 @@ export function createDiagnosticsHandler(
       diagnosticsGeneration,
       document.uri,
     );
-    const initialContext = await metadataBridge.getContext(document.uri);
-    const preparedForWarmup = prepareIncrementalValidation({
-      databaseKind: initialContext.databaseKind,
-      documentUri: document.uri,
-      sql,
-      validationSession: documentValidationSession,
-      expandScriptContext: true,
-    });
-    const validationState = preparedForWarmup.validationState;
-    const incrementalCandidate = !!preparedForWarmup.incrementalValidation;
-    const initialDirtyIndices =
-      preparedForWarmup.incrementalValidation?.dirtyIndices ??
-      validationState.nextIndex.statements.map((statement) => statement.index);
-    const dirtySqlFragments = incrementalCandidate
-      ? initialDirtyIndices
-          .map((index) => validationState.nextIndex.statements[index]?.sql)
-          .filter((statementSql): statementSql is string => !!statementSql)
-      : undefined;
-
     const timer = createPerformanceTimer("lsp.request.diagnostics", {
       payloadSize: sql.length,
     });
+    // The timer intentionally covers metadata context + cache warmup as well as
+    // validation: this is the end-to-end latency a user observes after typing.
+    // `duration_ms` in the performance event therefore includes those awaits.
 
     try {
+      // Metadata failures must be handled here: everything below this point is
+      // optional enrichment of a diagnostics result, never a reason to leak an
+      // unhandled rejection out of the debounced timer.
+      const initialContext = await metadataBridge.getContext(document.uri);
+      const preparedForWarmup = prepareIncrementalValidation({
+        databaseKind: initialContext.databaseKind,
+        documentUri: document.uri,
+        sql,
+        validationSession: documentValidationSession,
+        expandScriptContext: true,
+      });
+      const validationState = preparedForWarmup.validationState;
+      const incrementalCandidate = !!preparedForWarmup.incrementalValidation;
+      const initialDirtyIndices = preparedForWarmup.incrementalValidation?.dirtyIndices
+        ?? validationState.nextIndex.statements.map((statement) => statement.index);
+      const dirtySqlFragments = incrementalCandidate
+        ? initialDirtyIndices
+            .map((index) => validationState.nextIndex.statements[index]?.sql)
+            .filter((statementSql): statementSql is string => !!statementSql)
+        : undefined;
+
       const context = await metadataBridge.warmValidationCache(
         document.uri,
         sql,
@@ -157,19 +162,6 @@ export function createDiagnosticsHandler(
         document.uri,
       );
       documentValidationSession.syncMetadataEpoch(document.uri, metadataEpoch);
-
-      if (
-        isDiagnosticsSuperseded(
-          diagnosticsGeneration,
-          document.uri,
-          currentGen,
-          document.version,
-          versionAtStart,
-        )
-      ) {
-        logCancelledDiagnostics(connection.console, timer, document.uri);
-        return;
-      }
 
       if (
         isDiagnosticsSuperseded(

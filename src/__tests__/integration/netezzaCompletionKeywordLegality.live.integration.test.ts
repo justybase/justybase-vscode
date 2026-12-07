@@ -191,12 +191,17 @@ describeIfDb('Netezza Completion Keyword Legality (live audit)', () => {
     });
 
     itIfDb('SELECT * expanded with a generated alias and leading commas is accepted', async () => {
+        // Read the exact columns of the target relation from the reader metadata
+        // rather than the catalog: a NAME-only catalog query can mix columns
+        // from same-named tables in other schemas and produce invalid SQL.
         const columnReader = await connection.createCommand(
-            `SELECT ATTNAME FROM ${DATABASE}.._V_RELATION_COLUMN WHERE NAME = 'DIMACCOUNT' ORDER BY ATTNUM`,
+            `SELECT * FROM ${DATABASE}..DIMACCOUNT WHERE 1=0`,
         ).executeReader();
         const columns: string[] = [];
         try {
-            while (await columnReader.read()) columns.push(String(columnReader.getValue(0)));
+            for (let index = 0; index < columnReader.fieldCount; index += 1) {
+                columns.push(String(columnReader.getName(index)));
+            }
         } finally {
             await columnReader.close();
         }

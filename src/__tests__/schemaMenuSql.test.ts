@@ -6,7 +6,9 @@ import {
     createIndexSql,
     createTableFromSql,
     createTableLikeSql,
+    deletedRowsSql,
     duplicateRowsSql,
+    fluidUsageSampleSql,
     filterColumnByValueSql,
     isSafeSqlDataType,
     isSafeSqliteAddColumnDefault,
@@ -49,6 +51,15 @@ describe('schema menu SQL generators', () => {
             'SELECT "account_id", "order_no", COUNT(*) AS duplicate_count\nFROM "sales"."orders"\nGROUP BY "account_id", "order_no"\nHAVING COUNT(*) > 1\nORDER BY duplicate_count DESC;',
         );
         expect(() => duplicateRowsSql('t', '  ')).toThrow('Choose at least one column');
+    });
+
+    it('builds Netezza deleted-row and fluid usage SQL', () => {
+        expect(deletedRowsSql('SALES.ADMIN.ORDERS')).toBe(
+            'SET show_deleted_records = 1;\nSELECT T1.createxid, T1.deletexid, T1.* FROM SALES.ADMIN.ORDERS T1 WHERE T1.deletexid != 0;\nSET show_deleted_records = 0;',
+        );
+        expect(fluidUsageSampleSql('SALES.ADMIN.CSV_SOURCE')).toBe(
+            `SELECT * FROM TABLE WITH FINAL (SALES.ADMIN.CSV_SOURCE('', '', 'SELECT * FROM SOME_TABLE'));`,
+        );
     });
 
     it('builds PostgreSQL and Db2 column changes with dialect syntax', () => {

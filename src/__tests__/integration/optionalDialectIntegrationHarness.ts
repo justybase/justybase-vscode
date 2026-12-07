@@ -34,6 +34,7 @@ import {
     expectConnectionCloseIsIdempotent,
     expectReaderCloseAndReuse,
 } from './connectionLifecycleHelpers';
+import { failLiveConfiguration, isLiveStrict } from './liveStrict';
 import { expectStreamingQueryMetadata } from './streamingResultAssertions';
 
 registerDatabaseDialect(db2Dialect);
@@ -45,18 +46,14 @@ registerDatabaseDialect(verticaDialect);
 type LivePrefix = 'DB2' | 'MSSQL' | 'ORACLE' | 'POSTGRES' | 'PG' | 'VERTICA';
 type LiveDbType = 'db2' | 'mssql' | 'oracle' | 'postgresql' | 'vertica';
 
-function readRequiredEnv(name: string, allowEmpty = false): string | undefined {
+function readRequiredEnv(name: string): string | undefined {
     const rawValue = process.env[name];
     if (rawValue === undefined) {
         return undefined;
     }
 
     const value = rawValue.trim();
-    if (value.length > 0) {
-        return value;
-    }
-
-    return allowEmpty ? '' : undefined;
+    return value.length > 0 ? value : undefined;
 }
 
 function readRequiredEnvFromPrefixes(
@@ -65,13 +62,16 @@ function readRequiredEnvFromPrefixes(
     allowEmpty = false,
 ): string | undefined {
     for (const prefix of prefixes) {
-        const value = readRequiredEnv(`${prefix}_LIVE_TEST_${suffix}`, allowEmpty);
+        const value = readRequiredEnv(`${prefix}_LIVE_TEST_${suffix}`);
         if (value !== undefined) {
             return value;
         }
     }
 
-    return undefined;
+    // `allowEmpty` means "the variable is optional and absence maps to an empty
+    // value" (for example passwordless Vertica). Without it, a missing variable
+    // stays missing so the harness reports an incomplete configuration.
+    return allowEmpty ? '' : undefined;
 }
 
 function readOptionalEnv(name: string): string | undefined {
@@ -541,6 +541,9 @@ export const verticaHarness: LiveDialectHarness = {
 };
 
 export function registerLiveIntegrationSuite(harness: LiveDialectHarness): void {
+    if (!harness.config && isLiveStrict()) {
+        failLiveConfiguration(harness.name, 'its live environment is incomplete');
+    }
     const describeIfConfigured = harness.config ? describe : describe.skip;
     const itIfConfigured = harness.config ? it : it.skip;
     const itImportIfConfigured = harness.config && harness.runImportSmoke ? it : it.skip;
@@ -622,6 +625,12 @@ export function logSkippedHarnesses(
     message: string,
 ): void {
     if (harnesses.every(harness => !harness.config)) {
+        if (isLiveStrict()) {
+            failLiveConfiguration(
+                harnesses.map(harness => harness.name).join(', ') || 'live suite',
+                'none of its environments is configured',
+            );
+        }
         console.log(message);
     }
 }

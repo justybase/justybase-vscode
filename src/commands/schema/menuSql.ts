@@ -15,6 +15,26 @@ export function countRowsSql(qualifiedName: string): string {
     return `SELECT COUNT(*) AS row_count FROM ${qualifiedName};`;
 }
 
+/**
+ * Netezza deleted-row inspection. `show_deleted_records` exposes the create/delete
+ * transaction ids that the catalog hides by default.
+ */
+export function deletedRowsSql(qualifiedName: string): string {
+    return [
+        'SET show_deleted_records = 1;',
+        `SELECT T1.createxid, T1.deletexid, T1.* FROM ${qualifiedName} T1 WHERE T1.deletexid != 0;`,
+        'SET show_deleted_records = 0;',
+    ].join('\n');
+}
+
+/**
+ * Netezza fluid query data source usage sample: the fluid function takes the
+ * database, schema and a SQL statement as its three arguments.
+ */
+export function fluidUsageSampleSql(qualifiedName: string): string {
+    return `SELECT * FROM TABLE WITH FINAL (${qualifiedName}('', '', 'SELECT * FROM SOME_TABLE'));`;
+}
+
 export function duplicateRowsSql(qualifiedName: string, quotedColumns: string): string {
     const columns = quotedColumns.trim();
     if (!columns) throw new Error('Choose at least one column to find duplicate values.');

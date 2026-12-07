@@ -23,6 +23,7 @@ import {
 } from "./liveForeignKeyCompletionHelper";
 import { expectStreamingQueryMetadata } from "./streamingResultAssertions";
 import { expectReadOnlyViewDataQuery } from "./viewDataIntegrationAssertions";
+import { isLiveOptInEnabled } from "./liveStrict";
 
 function readEnv(name: string): string | undefined {
   const value = process.env[name]?.trim();
@@ -30,14 +31,7 @@ function readEnv(name: string): string | undefined {
 }
 
 function buildConfig(): DatabaseConnectionConfig | undefined {
-  const explicitRunFlag = (
-    process.env.RUN_MYSQL_INTEGRATION ||
-    process.env.MYSQL_LIVE_TEST_ENABLED ||
-    ""
-  )
-    .trim()
-    .toLowerCase();
-  if (!["1", "true", "yes"].includes(explicitRunFlag)) {
+  if (!isLiveOptInEnabled("RUN_MYSQL_INTEGRATION") && !isLiveOptInEnabled("MYSQL_LIVE_TEST_ENABLED")) {
     return undefined;
   }
 

@@ -3,6 +3,7 @@ import { db2Harness, mssqlHarness, oracleHarness, postgresqlHarness } from './op
 import { MysqlConnection } from '../../../extensions/mysql/src/mysqlConnection';
 import { mysqlMetadataProvider } from '../../../extensions/mysql/src/mysqlSchemaProvider';
 import * as menuSql from '../../commands/schema/menuSql';
+import { isLiveOptInEnabled } from './liveStrict';
 
 interface ProbeCase {
     kind: string;
@@ -96,7 +97,7 @@ const cases: ProbeCase[] = [
         },
     },
     {
-        kind: 'mysql', config: process.env.MYSQL_LIVE_TEST_HOST && ['1', 'true', 'yes'].includes((process.env.RUN_MYSQL_INTEGRATION || '').toLowerCase()) ? {
+        kind: 'mysql', config: process.env.MYSQL_LIVE_TEST_HOST && (isLiveOptInEnabled('RUN_MYSQL_INTEGRATION') || isLiveOptInEnabled('MYSQL_LIVE_TEST_ENABLED')) ? {
             host: process.env.MYSQL_LIVE_TEST_HOST, database: process.env.MYSQL_LIVE_TEST_DATABASE!, user: process.env.MYSQL_LIVE_TEST_USER!,
             password: process.env.MYSQL_LIVE_TEST_PASSWORD!, port: Number(process.env.MYSQL_LIVE_TEST_PORT || 3306),
         } as DatabaseConnectionConfig : undefined,

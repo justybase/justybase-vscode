@@ -29,9 +29,11 @@
       "src/export/",
       "src/import/",
       "src/migration/",
+      "src/server/",
       "src/state/",
       "src/views/",
       "media/",
+      "packages/sql-core/",
       "packages/ui-core/",
       "packages/ui-react/"
     ]

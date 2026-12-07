@@ -5,6 +5,7 @@ import { mysqlMetadataProvider } from '../../../extensions/mysql/src/mysqlSchema
 import { buildERDDataFromCatalogRows } from '../../schema/erdProvider';
 import { catalogDependencyEdges } from '../../services/analysis/databaseAnalysisService';
 import { DependencyIndex } from '../../services/analysis/dependencyIndex';
+import { isLiveOptInEnabled } from './liveStrict';
 
 interface ProbeCase { kind: string; config?: DatabaseConnectionConfig; create(c: DatabaseConnectionConfig): DatabaseConnection; provider: DatabaseMetadataProvider; setup: string[]; cleanup: string[] }
 const cases: ProbeCase[] = [
@@ -41,7 +42,7 @@ const cases: ProbeCase[] = [
         'CREATE TRIGGER ZZ_CLAUDE_TRG NO CASCADE BEFORE INSERT ON ZZ_CLAUDE_D REFERENCING NEW AS N FOR EACH ROW SET N.ID = NEXT VALUE FOR ZZ_CLAUDE_SEQ',
       ],
       cleanup: ['DROP VIEW ZZ_CLAUDE_V2', 'DROP VIEW ZZ_CLAUDE_V', 'DROP PROCEDURE ZZ_CLAUDE_P', 'DROP TABLE ZZ_CLAUDE_D', 'DROP SEQUENCE ZZ_CLAUDE_SEQ', 'DROP TABLE ZZ_CLAUDE_PARENT'] },
-    { kind: 'mysql', config: process.env.MYSQL_LIVE_TEST_HOST && ['1', 'true', 'yes'].includes((process.env.RUN_MYSQL_INTEGRATION || '').toLowerCase()) ? {
+    { kind: 'mysql', config: process.env.MYSQL_LIVE_TEST_HOST && (isLiveOptInEnabled('RUN_MYSQL_INTEGRATION') || isLiveOptInEnabled('MYSQL_LIVE_TEST_ENABLED')) ? {
         host: process.env.MYSQL_LIVE_TEST_HOST, database: process.env.MYSQL_LIVE_TEST_DATABASE!, user: process.env.MYSQL_LIVE_TEST_USER!,
         password: process.env.MYSQL_LIVE_TEST_PASSWORD!, port: Number(process.env.MYSQL_LIVE_TEST_PORT || 3306) } as DatabaseConnectionConfig : undefined,
       create: c => new MysqlConnection(c), provider: mysqlMetadataProvider,

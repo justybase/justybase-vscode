@@ -34,7 +34,7 @@ Right-clicking a table, view, procedure or other object opens the same menu layo
 | --- | --- |
 | Top | Object Details, Select Top 1000, Edit Data, Count Rows, Call Routine, Refresh Materialized View |
 | Copy | Copy Name, Create DDL Code |
-| **Data ▸** | Export Table Data, Migration Studio, Search Values, Find Duplicate Rows, Create Table From This, Create Table Like (Structure Only), Create View in Another Database, Generate Test Data |
+| **Data ▸** | Export Table Data, Migration Studio, Search Values, Find Duplicate Rows, Show Deleted Rows (Netezza), Create Table From This, Create Table Like (Structure Only), Create View in Another Database, Generate Test Data |
 | **Structure ▸** | Object Designer, columns, keys and constraints, indexes and partitions (Db2, PostgreSQL and MySQL add their designers here) |
 | **Maintenance ▸** | Show Maintenance Status, statistics, space reclaim (Groom / Vacuum / Reorganize (REORG) / Optimize / Move — named after what the database runs), reindex, storage, data skew, Recreate Table |
 | **Analysis ▸** | Compare With, Show Dependencies, Show Used By, Impact Analysis, Show Size & Row Count, Show Privileges |
@@ -43,6 +43,8 @@ Right-clicking a table, view, procedure or other object opens the same menu layo
 | Last | Truncate, Drop, Drop Constraint |
 
 Destructive actions always sit in the last group, separated from everyday entries. A database node also offers **Lock waits** and **Invalid objects** where the dialect provides them. The per-dialect list is in the [database support matrix](guide/reference/database-support/).
+
+Netezza fluid query data sources get their own **FLUID** object group; it is listed only when the database contains one. **Show Fluid Usage Sample** opens the `TABLE WITH FINAL (…)` call for that fluid in a new SQL editor, and **Show Deleted Rows** on a table opens the `show_deleted_records` query that lists rows still awaiting GROOM. Both actions open SQL for review instead of running it.
 
 ## Object details
 

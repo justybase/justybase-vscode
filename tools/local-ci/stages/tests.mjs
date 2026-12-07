@@ -69,6 +69,12 @@ export const testsStage = {
         });
 
         await runStep(ctx, {
+            name: 'Run LSP protocol end-to-end checks',
+            command: 'npm',
+            args: ['run', 'test:lsp:protocol'],
+        });
+
+        await runStep(ctx, {
             name: 'Run real VS Code result-panel scenario',
             command: 'xvfb-run',
             args: ['-a', 'npm', 'run', 'test:extension-host'],

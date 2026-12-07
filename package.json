@@ -1124,6 +1124,14 @@
         "title": "Show Privileges"
       },
       {
+        "command": "netezza.showDeletedRows",
+        "title": "Show Deleted Rows"
+      },
+      {
+        "command": "netezza.showFluidSample",
+        "title": "Show Fluid Usage Sample"
+      },
+      {
         "command": "netezza.showTableMaintenanceStatus",
         "title": "Show Maintenance Status"
       },
@@ -2759,6 +2767,16 @@
           "command": "netezza.openTestDataGenerator",
           "when": "view == netezza.schema && viewItem =~ /netezza:TABLE/",
           "group": "4_generate@1"
+        },
+        {
+          "command": "netezza.showDeletedRows",
+          "when": "view == netezza.schema && viewItem =~ /^(netezza|favoritesObject):TABLE(:[a-z]+)?$/ && justybase.schemaDatabaseKind == netezza",
+          "group": "3_inspect@3"
+        },
+        {
+          "command": "netezza.showFluidSample",
+          "when": "view == netezza.schema && viewItem == netezza:FLUID && justybase.schemaDatabaseKind == netezza",
+          "group": "0_query@1"
         }
       ],
       "justybase.schema.structure": [
@@ -5162,6 +5180,7 @@
     "test:extension-host:authoring": "npm run build && node scripts/extensionHost/extensionHost.js --suite=authoring --engine=sqlite",
     "test:extension-host:knowledge-index": "npm run build && node scripts/extensionHost/extensionHost.js --suite=knowledge-index --engine=sqlite",
     "test:lsp:columns": "npm run build && node scripts/lspColumnAuthoringE2E.mjs",
+    "test:lsp:protocol": "npm run build && node scripts/lspProtocolE2E.mjs",
     "test:extension-host:screenshots": "npm run build && node scripts/extensionHost/extensionHost.js --engine=sqlite --screenshots",
     "test:extension-host:authoring:screenshots": "npm run build && node scripts/extensionHost/extensionHost.js --suite=authoring --engine=sqlite --screenshots",
     "test:extension-host:netezza": "npm run build && node scripts/extensionHost/extensionHost.js --engine=netezza",
@@ -5170,7 +5189,7 @@
     "test:completion-parity": "cross-env NODE_ENV=test NODE_OPTIONS=--max-old-space-size=4096 jest --testPathPatterns=\"completionEngine.test.ts\"",
     "test:quickfix-regression": "cross-env NODE_ENV=test NODE_OPTIONS=--max-old-space-size=4096 jest --testPathPatterns=\"linterCodeActions.test.ts\"",
     "test:parser-perf": "cross-env NODE_ENV=test JEST_SILENT=1 NODE_OPTIONS=--max-old-space-size=4096 jest --runInBand --testPathPatterns=\"mssqlParserPerf.test.ts|oracleParserPerf.test.ts\"",
-    "test:quality-tools": "node --test scripts/quality-tools.test.mjs scripts/architecture-check.test.mjs scripts/access-index-codes.test.cjs scripts/third-party-notices.test.cjs scripts/verify-release-ci.test.mjs scripts/access-file-source-runtime.test.cjs scripts/extensionHost/vscodeTestRuntime.test.cjs",
+    "test:quality-tools": "node --test scripts/quality-tools.test.mjs scripts/architecture-check.test.mjs scripts/access-index-codes.test.cjs scripts/third-party-notices.test.cjs scripts/verify-release-ci.test.mjs scripts/access-file-source-runtime.test.cjs scripts/extensionHost/vscodeTestRuntime.test.cjs scripts/live/live.test.mjs scripts/conformance/conformance.test.mjs",
     "test:metadata-core": "npm run test --workspace @justybase/metadata-core",
     "test:sql-core": "npm run build:metadata-core && npm run build:sql-core && node --test scripts/sql-core-exports.test.cjs && npm run test --workspace @justybase/sql-core",
     "test:coverage:changed": "node scripts/quality-changed-coverage.mjs --base=origin/master",
@@ -5195,7 +5214,7 @@
     "lint:fix": "eslint src --fix",
     "validate": "npm run check-types && npm run lint",
     "quality:report": "node scripts/run-quality-report.mjs",
-    "verify:pr": "npm run check:architecture && npm run check-types && npm run check-types:shared && npm run lint && npm run lint:extended:check && npm run test:quality-tools && npm run test:metadata-core && npm run test:designer-core && npm run test:result-core && npm run test:ui-core && npm run test:ui-react && npm run test:sql-core && npm run test:sqlite-runtime && npm run test:duckdb-runtime && npm run test:netezza-runtime && npm run test:coverage && npm run test:coverage:ui && npm run test:coverage:changed && npm run build",
+    "verify:pr": "npm run check:architecture && npm run check-types && npm run check-types:shared && npm run lint && npm run lint:extended:check && npm run test:quality-tools && npm run test:metadata-core && npm run test:designer-core && npm run test:result-core && npm run test:ui-core && npm run test:ui-react && npm run test:sql-core && npm run test:sqlite-runtime && npm run test:duckdb-runtime && npm run test:netezza-runtime && npm run test:coverage && npm run test:coverage:ui && npm run test:coverage:changed && npm run build && node scripts/lspProtocolE2E.mjs",
     "check-types": "npm run build:access-file && npm run check-types:metadata-core && npm run check-types:result-core && npm run check-types:ui-core && npm run check-types:ui-react && npm run check-types:sql-core && npm run check-types:database-utils && npm run check-types:file-runtime && npm run check-types:tabular-import-runtime && npm run check-types:dialect-utils && npm run check-types:vscode-companion-adapter && npm run build:duckdb-runtime && npm run build:netezza-runtime && npm run build:sqlite-runtime && npm run build:database-runtime && node ./node_modules/@typescript/native/bin/tsc --noEmit --skipLibCheck && node ./node_modules/@typescript/native/bin/tsc --project tsconfig.media.json --noEmit",
     "check-types:metadata-core": "npm run check-types --workspace @justybase/metadata-core",
     "check-types:result-core": "npm run build:contracts && npm run check-types --workspace @justybase/result-core",
@@ -5261,6 +5280,12 @@
     "test:postgresql:conformance:live": "cross-env NODE_ENV=test jest --config jest.live.config.js --runInBand src/__tests__/integration/postgresqlConformance.live.integration.test.ts",
     "test:lsp:postgresql": "npm run build && node scripts/postgresqlLspSmoke.mjs",
     "test:conformance": "cross-env NODE_ENV=test jest --config jest.conformance.config.js --runInBand",
+    "live:doctor": "node scripts/live/run.mjs doctor",
+    "live:plan": "node scripts/live/run.mjs plan",
+    "live:run": "node scripts/live/run.mjs run",
+    "live:netezza": "node scripts/live/run.mjs run --dialect netezza",
+    "conformance:full": "node scripts/conformance/run.mjs",
+    "conformance:baseline": "node scripts/conformance/run.mjs --update-baseline",
     "test:postgresql:conformance": "cross-env NODE_ENV=test jest --config jest.conformance.config.js --runInBand --testPathPatterns=\"postgresql(Conformance|EditorConformance)\\.test\\.ts$\""
   },
   "lint-staged": {

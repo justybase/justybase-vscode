@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-07T18:21:19.515Z",
+  "corpus": {
+    "path": "../JustyBase.SqlConformance",
+    "caseCount": 2568
+  },
+  "revision": "working-tree",
+  "totals": {
+    "P0": {
+      "pass": 880,
+      "fail": 0,
+      "not-applicable": 0,
+      "needs-verification": 0
+    },
+    "P1": {
+      "pass": 1369,
+      "fail": 0,
+      "not-applicable": 4,
+      "needs-verification": 1
+    },
+    "P2": {
+      "pass": 314,
+      "fail": 0,
+      "not-applicable": 0,
+      "needs-verification": 0
+    }
+  },
+  "dialects": {
+    "common": {
+      "P0": {
+        "pass": 15,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 0,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 0,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "db2": {
+      "P0": {
+        "pass": 3,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 9,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 2,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "duckdb": {
+      "P0": {
+        "pass": 0,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 27,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 1
+      },
+      "P2": {
+        "pass": 0,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "mssql": {
+      "P0": {
+        "pass": 10,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 8,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 3,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "mysql": {
+      "P0": {
+        "pass": 0,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 8,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 0,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "netezza": {
+      "P0": {
+        "pass": 701,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 1278,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 299,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "oracle": {
+      "P0": {
+        "pass": 5,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 16,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 6,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "postgresql": {
+      "P0": {
+        "pass": 109,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 15,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 2,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    },
+    "sqlite": {
+      "P0": {
+        "pass": 37,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      },
+      "P1": {
+        "pass": 8,
+        "fail": 0,
+        "not-applicable": 4,
+        "needs-verification": 0
+      },
+      "P2": {
+        "pass": 2,
+        "fail": 0,
+        "not-applicable": 0,
+        "needs-verification": 0
+      }
+    }
+  }
+}

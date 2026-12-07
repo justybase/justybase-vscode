@@ -31,10 +31,11 @@ import {
   tryExecuteNetezza,
   uniqueNetezzaName,
 } from "./netezzaLiveTestHarness";
+import { isLiveOptInEnabled } from "./liveStrict";
 
 const fixtureDdlEnabled =
   Boolean(process.env.NZ_DEV_PASSWORD)
-  && process.env.NZ_DEV_ALLOW_FIXTURE_DDL === "1";
+  && isLiveOptInEnabled("NZ_DEV_ALLOW_FIXTURE_DDL");
 const describeIfFixture = fixtureDdlEnabled ? describe : describe.skip;
 const itIfFixture = fixtureDdlEnabled ? it : it.skip;
 

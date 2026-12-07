@@ -258,7 +258,7 @@ Optional extensions expose corresponding `package:<dialect>` and `package:<diale
 ### Activation Flow
 
 - `src/extension.ts` is the composition root
-- Deferred features in `src/activation/deferredFeatureRegistration.ts` load after activation
+- Deferred features are scheduled by `src/activation/DeferredFeatureScheduler.ts` after activation
 - Deferred init is skipped when `NODE_ENV=test`
 
 ### Dialect Registry
@@ -391,6 +391,16 @@ Tests: `validator.test.ts`, `typeComparisonUtils.test.ts`, `lspSchemaProvider.te
 ### Live Netezza (optional)
 
 For ambiguous syntax or implicit-cast behavior, a dev Netezza instance can confirm runtime acceptance vs linter warnings. Do **not** hardcode credentials in the repo; use env vars (`NZ_DEV_PASSWORD`, etc.) as in `linterLiveValidation.test.ts`.
+
+GitHub Actions has no database, so live suites are local-only. Use the fail-loud runner and the full-corpus conformance gate described in `docs/LIVE_TESTING.md`:
+
+```bash
+npm run live:doctor
+npm run live:run -- --dialect netezza
+npm run conformance:full
+```
+
+The runner exits non-zero when an explicitly selected dialect is unconfigured, and a suite that silently skips is reported as `not-executed`. Do not add database-backed gates to `.github/workflows/`.
 
 ## Code Style
 

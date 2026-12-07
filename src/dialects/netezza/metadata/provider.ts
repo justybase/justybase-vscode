@@ -5,6 +5,7 @@ import {
     DatabaseSourceSearchQueryOptions
 } from '../../../contracts/database';
 import {
+    NETEZZA_FLUID_FUNCTION_ENV_PATTERN,
     NZ_DEFAULT_OBJECT_TYPES,
     NZ_QUERIES,
     NZ_SYSTEM_VIEWS,
@@ -242,6 +243,41 @@ export const netezzaMetadataProvider: NetezzaMetadataProvider = {
                 ORDER BY O.OBJNAME
             `.trim();
         }
+        if (objectType === 'FLUID') {
+            // Fluid query data sources are functions whose environment is the
+            // fluid SQL read launcher; they get their own schema group.
+            return `
+                SELECT
+                    O.OBJNAME,
+                    O.SCHEMA,
+                    O.OBJID,
+                    COALESCE(O.DESCRIPTION, '') AS DESCRIPTION,
+                    O.OWNER
+                FROM ${qualifySystemView(database, NZ_SYSTEM_VIEWS.OBJECT_DATA)} O
+                INNER JOIN ${qualifySystemView(database, NZ_SYSTEM_VIEWS.FUNCTION)} F ON F.OBJID = O.OBJID
+                WHERE ${buildNetezzaIdentifierEquality('O.DBNAME', database)}
+                    AND F.ENV LIKE '${NETEZZA_FLUID_FUNCTION_ENV_PATTERN}'
+                ORDER BY O.OBJNAME
+            `.trim();
+        }
+        if (objectType === 'FUNCTION') {
+            // Keep fluids out of the plain FUNCTION group so every object has
+            // exactly one group.
+            return `
+                SELECT
+                    O.OBJNAME,
+                    O.SCHEMA,
+                    O.OBJID,
+                    COALESCE(O.DESCRIPTION, '') AS DESCRIPTION,
+                    O.OWNER
+                FROM ${qualifySystemView(database, NZ_SYSTEM_VIEWS.OBJECT_DATA)} O
+                LEFT JOIN ${qualifySystemView(database, NZ_SYSTEM_VIEWS.FUNCTION)} F ON F.OBJID = O.OBJID
+                WHERE ${buildNetezzaIdentifierEquality('O.DBNAME', database)}
+                    AND O.OBJTYPE = 'FUNCTION'
+                    AND COALESCE(F.ENV, '') NOT LIKE '${NETEZZA_FLUID_FUNCTION_ENV_PATTERN}'
+                ORDER BY O.OBJNAME
+            `.trim();
+        }
         return `
             SELECT
                 O.OBJNAME,
@@ -279,7 +315,14 @@ export const netezzaMetadataProvider: NetezzaMetadataProvider = {
         `.trim();
     },
     buildTypeGroupsQuery(database: string): string {
-        return `SELECT DISTINCT OBJTYPE FROM ${qualifySystemView(database, NZ_SYSTEM_VIEWS.OBJECT_DATA)} WHERE ${buildNetezzaIdentifierEquality('DBNAME', database)} ORDER BY OBJTYPE`;
+        // `FLUID` is not an OBJTYPE: it is synthesised from the fluid launcher
+        // environment so the group only appears when the database has one.
+        return `
+            SELECT DISTINCT OBJTYPE FROM ${qualifySystemView(database, NZ_SYSTEM_VIEWS.OBJECT_DATA)} WHERE ${buildNetezzaIdentifierEquality('DBNAME', database)}
+            UNION
+            SELECT 'FLUID' FROM ${qualifySystemView(database, NZ_SYSTEM_VIEWS.FUNCTION)} WHERE ENV LIKE '${NETEZZA_FLUID_FUNCTION_ENV_PATTERN}'
+            ORDER BY OBJTYPE
+        `.trim();
     },
     buildColumnsWithKeysQuery(database: string, options?: DatabaseColumnQueryOptions): string {
         return NZ_QUERIES.listColumnsWithKeys(database, options);
