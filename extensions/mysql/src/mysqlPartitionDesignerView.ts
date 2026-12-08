@@ -224,12 +224,12 @@ export class MysqlPartitionDesignerView {
             <html lang="en">
             <head>
                 <meta charset="UTF-8">
-                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${this.panel.webview.cspSource}; script-src 'nonce-${nonce}';">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${this.panel.webview.cspSource}; script-src ${this.panel.webview.cspSource} 'nonce-${nonce}';">
                 <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <link href="${styleUri}" rel="stylesheet">
                 <title>MySQL Partition Manager</title>
                 <script nonce="${nonce}">window.initialContext = ${initialContext};</script>
-                <script nonce="${nonce}" src="${scriptUri}"></script>
+                <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
             </head>
             <body>
                 <div id="statusBanner" class="status-banner hidden" role="alert" aria-live="polite"></div>

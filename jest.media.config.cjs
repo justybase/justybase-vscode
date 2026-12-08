@@ -38,6 +38,7 @@ module.exports = {
     'media/resultPanel/sqlQueueLogs.ts',
     'media/resultPanel/logRunGroups.ts',
     'media/sharedResultPanel.ts',
+    'media/diagram/elkLayout.ts',
     'media/databaseAnalysis.ts',
     'media/snippets.ts',
     'media/snippets/model.ts',

@@ -893,7 +893,7 @@ export class QueryHistoryView implements vscode.WebviewViewProvider {
 
     <script src="${tanstackTableUri}"></script>
     <script src="${tanstackVirtualUri}"></script>
-    <script src="${scriptUri}"></script>
+    <script type="module" src="${scriptUri}"></script>
 </body>
 </html>`;
     }
@@ -933,7 +933,7 @@ export class QueryHistoryView implements vscode.WebviewViewProvider {
     </div>
     <div id="loadingIndicator" class="loading-indicator" style="display:none;">Loading more...</div>
 
-    <script src="${scriptUri}"></script>
+    <script type="module" src="${scriptUri}"></script>
 </body>
 </html>`;
     }

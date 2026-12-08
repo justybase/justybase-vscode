@@ -1619,7 +1619,7 @@ describe('shared React presentation', () => {
     const onChange = jest.fn();
     const callbacks = { onRefresh: jest.fn(), onCopy: jest.fn(), onExport: jest.fn() };
     const onClose = jest.fn();
-    render(<><ResultViewToolbar columns={[{ name: 'ID' }]} view={{ globalFilter: '', sorting: [], grouping: [], aggregation: undefined, pivotColumn: undefined }} onChange={onChange} {...callbacks} /><RowDetail columns={[{ name: 'ID' }]} row={[7]} onClose={onClose} /></>);
+    render(<><ResultViewToolbar columns={[{ name: 'ID' }]} view={{ globalFilter: '', sorting: [], grouping: [], aggregation: undefined, pivotColumn: undefined }} onChange={onChange} globalFilterDebounceMs={0} {...callbacks} /><RowDetail columns={[{ name: 'ID' }]} row={[7]} onClose={onClose} /></>);
     await user.type(screen.getByRole('textbox', { name: 'Filter results' }), 'orders');
     expect(onChange).toHaveBeenCalledWith({ globalFilter: 'o' });
     await user.click(screen.getByRole('button', { name: 'Group' }));
@@ -1639,6 +1639,47 @@ describe('shared React presentation', () => {
     expect(callbacks.onCopy).toHaveBeenCalledTimes(1);
     expect(callbacks.onExport).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies the global filter only after the quiet period', () => {
+    jest.useFakeTimers();
+    try {
+      const onChange = jest.fn();
+      render(<ResultViewToolbar
+        columns={[{ name: 'ID' }]}
+        view={{ globalFilter: '', sorting: [], grouping: [], aggregation: undefined, pivotColumn: undefined }}
+        onChange={onChange}
+      />);
+      const input = screen.getByRole('textbox', { name: 'Filter results' });
+      fireEvent.change(input, { target: { value: 'o' } });
+      fireEvent.change(input, { target: { value: 'or' } });
+      expect(onChange).not.toHaveBeenCalled();
+
+      act(() => { jest.advanceTimersByTime(199); });
+      expect(onChange).not.toHaveBeenCalled();
+
+      act(() => { jest.advanceTimersByTime(1); });
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith({ globalFilter: 'or' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('applies or clears the global filter immediately on Enter and Escape', () => {
+    const onChange = jest.fn();
+    render(<ResultViewToolbar
+      columns={[{ name: 'ID' }]}
+      view={{ globalFilter: '', sorting: [], grouping: [], aggregation: undefined, pivotColumn: undefined }}
+      onChange={onChange}
+    />);
+    const input = screen.getByRole('textbox', { name: 'Filter results' });
+    fireEvent.change(input, { target: { value: 'orders' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith({ globalFilter: 'orders' });
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onChange).toHaveBeenCalledWith({ globalFilter: '' });
   });
 
   it('routes analysis actions to the adapter and renders the analysis table with the shared grid', async () => {

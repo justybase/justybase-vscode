@@ -397,7 +397,7 @@ export class Db2PartitionDesignerView {
             <html lang="en">
             <head>
                 <meta charset="UTF-8">
-                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${this.panel.webview.cspSource}; script-src 'nonce-${nonce}';">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${this.panel.webview.cspSource}; script-src ${this.panel.webview.cspSource} 'nonce-${nonce}';">
                 <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <link href="${styleUri}" rel="stylesheet">
                 <title>Db2 Partition Manager</title>
@@ -431,7 +431,7 @@ export class Db2PartitionDesignerView {
                      <datalist id="tablespaces"></datalist><datalist id="sourceTables">${this.initialContext.sourceTables.map(escapeHtml).map(table => `<option value="${table}"></option>`).join('')}</datalist>
                     <section class="designer-card ddl-card"><div class="card-heading"><h2>Generated DDL</h2><span class="field-hint">Review before execution.</span></div><textarea id="ddlPreview" readonly spellcheck="false"></textarea></section>
                 </main>
-                <script nonce="${nonce}" src="${scriptUri}"></script>
+                <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
             </body>
             </html>`;
     }

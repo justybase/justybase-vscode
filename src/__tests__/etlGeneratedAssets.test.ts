@@ -67,9 +67,21 @@ describe('views/etl generated assets', () => {
         expect(html).toContain("script-src 'nonce-abc123'");
         expect(html).toContain('name="justybase-elk-uri"');
         expect(html).toContain('webview-uri:///test/dist/media/elk.bundled.js');
+        expect(html).toContain('type="module" src=');
         expect(html).toContain('id="canvas"');
         expect(html).toContain('id="container-editor-overlay"');
         expect(html).toContain('Load Data');
+    });
+
+    it('should use packaged asset defaults when the host omits URIs', () => {
+        const html = generateEtlDesignerHtml({
+            project,
+            nonce: 'abc123',
+        });
+
+        expect(html).toContain('dist/media/elk.bundled.js');
+        expect(html).toContain('dist/media/etlDiagram.css');
+        expect(html).toContain('dist/media/etlDiagram.js');
     });
 });
 

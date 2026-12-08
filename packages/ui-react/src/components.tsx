@@ -514,10 +514,90 @@ export interface ResultViewToolbarProps {
   readonly showSort?: boolean;
   /** Hides the toolbar group shortcut; header actions and the grouping panel remain. */
   readonly showGroup?: boolean;
+  /** Quiet period before the global text filter is applied. */
+  readonly globalFilterDebounceMs?: number;
+}
+
+function GlobalFilterInput({
+  value,
+  debounceMs,
+  onChange,
+}: {
+  readonly value: string;
+  readonly debounceMs: number;
+  readonly onChange: (value: string) => void;
+}): ReactNode {
+  const [draft, setDraft] = useState(value);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const committedRef = useRef(value);
+
+  useEffect(() => {
+    committedRef.current = value;
+    setDraft(value);
+    if (timerRef.current !== undefined) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+  }, [value]);
+
+  useEffect(() => () => {
+    if (timerRef.current !== undefined) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+  }, []);
+
+  const commit = (next: string): void => {
+    if (next !== committedRef.current) {
+      committedRef.current = next;
+      onChange(next);
+    }
+  };
+
+  const schedule = (next: string): void => {
+    setDraft(next);
+    if (timerRef.current !== undefined) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+    if (debounceMs <= 0) {
+      commit(next);
+      return;
+    }
+    timerRef.current = setTimeout(() => {
+      timerRef.current = undefined;
+      commit(next);
+    }, debounceMs);
+  };
+
+  const commitNow = (next: string): void => {
+    if (timerRef.current !== undefined) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+    setDraft(next);
+    commit(next);
+  };
+
+  return <input
+    aria-label="Filter results"
+    placeholder="Search all columns…"
+    value={draft}
+    onChange={event => schedule(event.target.value)}
+    onBlur={() => commitNow(draft)}
+    onKeyDown={event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        commitNow('');
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        commitNow(draft);
+      }
+    }} />;
 }
 
 /** Product-neutral controls for the common result view state. */
-export function ResultViewToolbar({ columns, view, onChange, onRefresh, onCopy, onCopyAll, copyingAll = false, copyAllLabel, onExport, onAggregate, onGroup, onPivot, onRowView, rowViewActive = false, activeAnalysis, analysisBusy = false, leading, actions, rowCount, showAnalysis = true, showTableControls = true, showSort = true, showGroup = true }: ResultViewToolbarProps): ReactNode {
+export function ResultViewToolbar({ columns, view, onChange, onRefresh, onCopy, onCopyAll, copyingAll = false, copyAllLabel, onExport, onAggregate, onGroup, onPivot, onRowView, rowViewActive = false, activeAnalysis, analysisBusy = false, leading, actions, rowCount, showAnalysis = true, showTableControls = true, showSort = true, showGroup = true, globalFilterDebounceMs = 200 }: ResultViewToolbarProps): ReactNode {
   const firstColumn = columns[0]?.name;
   const canSelectColumn = firstColumn !== undefined;
   const aggregateActive = activeAnalysis === 'aggregate' || (activeAnalysis === undefined && view.aggregation !== undefined);
@@ -528,7 +608,11 @@ export function ResultViewToolbar({ columns, view, onChange, onRefresh, onCopy, 
     {leading}
     {showTableControls && <div className="ui-result-toolbar-search">
       <span className="ui-result-toolbar-search-icon" aria-hidden="true"><MenuIcon name="search" /></span>
-      <input aria-label="Filter results" placeholder="Search all columns…" value={view.globalFilter} onChange={event => onChange({ globalFilter: event.target.value })} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); onChange({ globalFilter: '' }); } }} />
+      <GlobalFilterInput
+        value={view.globalFilter}
+        debounceMs={globalFilterDebounceMs}
+        onChange={value => onChange({ globalFilter: value })}
+      />
     </div>}
     {showTableControls && showSort && <button type="button" className="ui-result-toolbar-icon" aria-label="Sort" title={view.sorting.length > 0 ? (sortDescending ? 'Sort ascending' : 'Sort descending') : 'Sort ascending'} aria-pressed={view.sorting.length > 0} disabled={!canSelectColumn && view.sorting.length === 0} onClick={() => onChange({ sorting: view.sorting.length > 0 ? (sortDescending ? [] : [{ column: view.sorting[0]?.column ?? firstColumn ?? '', descending: true }]) : firstColumn === undefined ? [] : [{ column: firstColumn, descending: false }] })}><MenuIcon name={view.sorting.length > 0 && sortDescending ? 'arrow-down' : 'arrow-up'} /></button>}
     {showAnalysis && showGroup && <button type="button" className="ui-result-toolbar-icon" aria-label="Group" title="Group" aria-pressed={groupActive} disabled={analysisBusy || (!canSelectColumn && view.grouping.length === 0)} onClick={() => onGroup ? onGroup() : onChange({ grouping: view.grouping.length > 0 ? [] : firstColumn === undefined ? [] : [firstColumn] })}><MenuIcon name="layers" /></button>}

@@ -80,7 +80,7 @@ export class ResultsHtmlGenerator {
         </head>
         <body class="shared-ui-mode">
             <div id="shared-ui-root" aria-live="polite"></div>
-            <script src="${uris.sharedScriptUri}"></script>
+            <script type="module" src="${uris.sharedScriptUri}"></script>
         </body>
         </html>`;
   }

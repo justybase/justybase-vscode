@@ -27,6 +27,7 @@ export {
   MYSQL_SQL_PARSING_RUNTIME,
   ORACLE_SQL_PARSING_RUNTIME,
   parseSqlStatements,
+  prewarmSqlParsingRuntime,
   resolveSqlParsingRuntime,
   runWithSqlParserSession,
   registerSqlParsingRuntime,

@@ -172,6 +172,43 @@ function isTypeOnlySource(file) {
   }
 }
 
+/**
+ * A template interpolation that only reads an identifier or a property chain
+ * (`${uris.sharedScriptUri}`, `${webview.cspSource}`) is markup text to
+ * Istanbul: the counter belongs to the enclosing return statement. Calls and
+ * assignments keep the line executable so the changed-coverage gate still
+ * requires them to be tested.
+ */
+function isPureTemplateInterpolation(expression) {
+  if (ts.isIdentifier(expression)) return true;
+  if (expression.kind === ts.SyntaxKind.ThisKeyword) return true;
+  if (
+    ts.isStringLiteralLike(expression)
+    || ts.isNumericLiteral(expression)
+    || expression.kind === ts.SyntaxKind.TrueKeyword
+    || expression.kind === ts.SyntaxKind.FalseKeyword
+    || expression.kind === ts.SyntaxKind.NullKeyword
+  ) {
+    return true;
+  }
+  if (ts.isPropertyAccessExpression(expression)) {
+    return isPureTemplateInterpolation(expression.expression);
+  }
+  if (ts.isElementAccessExpression(expression)) {
+    return isPureTemplateInterpolation(expression.expression)
+      && isPureTemplateInterpolation(expression.argumentExpression);
+  }
+  if (
+    ts.isParenthesizedExpression(expression)
+    || ts.isNonNullExpression(expression)
+    || ts.isAsExpression(expression)
+    || ts.isTypeAssertionExpression(expression)
+  ) {
+    return isPureTemplateInterpolation(expression.expression);
+  }
+  return false;
+}
+
 function isNonExecutableAstLine(file, lineNumber) {
   try {
     const source = fs.readFileSync(file, 'utf8');
@@ -205,7 +242,7 @@ function isNonExecutableAstLine(file, lineNumber) {
           const expressionStartLine = ts.getLineAndCharacterOfPosition(sourceFile, span.expression.getStart(sourceFile)).line + 1;
           const expressionEndLine = ts.getLineAndCharacterOfPosition(sourceFile, span.expression.end).line + 1;
           if (lineNumber >= expressionStartLine && lineNumber <= expressionEndLine) {
-            if (ts.isIdentifier(span.expression)) {
+            if (isPureTemplateInterpolation(span.expression)) {
               hasPureTemplateInterpolation = true;
             } else {
               hasExecutableExpressionOnLine = true;
@@ -247,6 +284,7 @@ function isNonExecutableAstLine(file, lineNumber) {
           || ((ts.isStringLiteral(node) || ts.isNumericLiteral(node))
             && ts.isArrayLiteralExpression(node.parent))
           || (ts.isVariableDeclaration(node) && node.initializer === undefined)
+          || ts.isBindingElement(node)
           || (ts.isPropertyDeclaration(node) && node.initializer === undefined)
           || (ts.isFunctionDeclaration(node) && node.body === undefined)
           || ts.isJsxAttribute(node)

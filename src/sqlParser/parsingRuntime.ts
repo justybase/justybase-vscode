@@ -750,9 +750,31 @@ const runtimeByKind = new Map<DatabaseKind, SqlParsingRuntime>();
 const runtimeByAuthoring = new WeakMap<object, SqlParsingRuntime>();
 const runtimeByValidationProfile = new WeakMap<object, SqlParsingRuntime>();
 const activeParserSessionsByRuntimeId = new Map<string, number>();
+const MAX_IDLE_ISOLATED_PARSERS_PER_RUNTIME = 2;
+const idleIsolatedParsersByRuntimeId = new Map<string, SqlParserInstance[]>();
 
 export function clearActiveParserSessions(): void {
   activeParserSessionsByRuntimeId.clear();
+  idleIsolatedParsersByRuntimeId.clear();
+}
+
+function acquireIsolatedParser(runtime: SqlParsingRuntime): SqlParserInstance {
+  return idleIsolatedParsersByRuntimeId.get(runtime.id)?.pop()
+    ?? runtime.createSqlParserInstance();
+}
+
+function releaseIsolatedParser(runtime: SqlParsingRuntime, parser: SqlParserInstance): void {
+  // Drop token/CST references before the parser waits for its next session.
+  parser.input = [];
+  parser.errors = [];
+  let idle = idleIsolatedParsersByRuntimeId.get(runtime.id);
+  if (!idle) {
+    idle = [];
+    idleIsolatedParsersByRuntimeId.set(runtime.id, idle);
+  }
+  if (idle.length < MAX_IDLE_ISOLATED_PARSERS_PER_RUNTIME) {
+    idle.push(parser);
+  }
 }
 
 export function registerSqlParsingRuntime({
@@ -898,10 +920,11 @@ export function runWithSqlParserSession<TResult>(
   const entrySessionCount = activeSessionCount + 1;
   activeParserSessionsByRuntimeId.set(runtime.id, entrySessionCount);
 
+  const usedIsolatedParser = activeSessionCount > 0;
+  let parser: SqlParserInstance | undefined;
   try {
-    const usedIsolatedParser = activeSessionCount > 0;
-    const parser = usedIsolatedParser
-      ? runtime.createSqlParserInstance()
+    parser = usedIsolatedParser
+      ? acquireIsolatedParser(runtime)
       : runtime.getSqlParserInstance();
 
     return callback({
@@ -910,6 +933,9 @@ export function runWithSqlParserSession<TResult>(
       usedIsolatedParser,
     });
   } finally {
+    if (parser && usedIsolatedParser) {
+      releaseIsolatedParser(runtime, parser);
+    }
     const nextSessionCount = entrySessionCount - 1;
     if (nextSessionCount <= 0) {
       activeParserSessionsByRuntimeId.delete(runtime.id);
@@ -917,6 +943,19 @@ export function runWithSqlParserSession<TResult>(
       activeParserSessionsByRuntimeId.set(runtime.id, nextSessionCount);
     }
   }
+}
+
+/**
+ * Constructs the parser for the requested runtime ahead of the first parse.
+ * Prewarming is intentionally opt-in: it is useful when a SQL editor is open,
+ * but it would spend startup CPU in workspaces that never author SQL.
+ */
+export function prewarmSqlParsingRuntime(
+  options: SqlParsingRuntimeOptions = {},
+): SqlParsingRuntime {
+  const runtime = resolveSqlParsingRuntime(options);
+  runtime.getSqlParserInstance();
+  return runtime;
 }
 
 export function parseSqlStatements(

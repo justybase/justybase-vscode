@@ -1,4 +1,4 @@
 /**
- * Esbuild IIFE entry for the Snippets sidebar webview.
+ * Esbuild ES module entry for the Snippets sidebar webview.
  */
 import './snippets/panel';

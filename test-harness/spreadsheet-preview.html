@@ -39,6 +39,6 @@
     window.__posted = [];
     window.acquireVsCodeApi = () => ({ postMessage(message) { window.__posted.push(message); } });
 </script>
-<script src="/dist/media/spreadsheetPreview.js"></script>
+<script type="module" src="/dist/media/spreadsheetPreview.js"></script>
 </body>
 </html>

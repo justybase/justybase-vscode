@@ -272,6 +272,7 @@ export class VisualQueryBuilderView {
         const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'visualQueryBuilder.js'));
         const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'visualQueryBuilder.css'));
         const elkUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'elk.bundled.js'));
+        const elkUriAttribute = escapeHtmlAttribute(elkUri.toString());
 
         const bootstrapState: VisualQueryBuilderBootstrapState = {
             connectionName: this._connectionName,
@@ -287,7 +288,7 @@ export class VisualQueryBuilderView {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; style-src-attr 'unsafe-inline'; script-src ${webview.cspSource} 'nonce-${nonce}';">
-    <meta name="justybase-elk-uri" content="${escapeHtmlAttribute(elkUri.toString())}">
+    <meta name="justybase-elk-uri" content="${elkUriAttribute}">
     <link href="${styleUri}" rel="stylesheet">
     <title>Visual Query Builder</title>
 </head>
@@ -295,7 +296,7 @@ export class VisualQueryBuilderView {
     <div id="visual-query-builder-root" class="diagram-root" aria-label="Visual query builder">
         <script id="visual-query-builder-payload" type="application/json" nonce="${nonce}">${bootstrapStateJson}</script>
     </div>
-    <script nonce="${nonce}" src="${scriptUri}"></script>
+    <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
 </body>
 </html>`;
     }

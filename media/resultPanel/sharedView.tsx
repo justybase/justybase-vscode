@@ -4983,6 +4983,7 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                     isBusy={result => controller.isLogResult(result) ? controller.isSourceExecuting(result.sourceId) : undefined}
                 />
                 <ResultViewToolbar
+                    key={activeResult?.resultSetId ?? 'no-result'}
                     columns={activeResult?.columns ?? []}
                     view={view}
                     onChange={updateView}

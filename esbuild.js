@@ -12,6 +12,16 @@ const minify = process.argv.includes('--minify');
 const browserDefine = { 'process.env.NODE_ENV': '"production"' };
 
 async function main() {
+  // Splitting changes chunk hashes. Remove previous chunks so an incremental
+  // build cannot leave obsolete files for a later package run.
+  if (fs.existsSync('dist/media')) {
+    for (const entry of fs.readdirSync('dist/media')) {
+      if (/^chunk-.*\.js(?:\.map)?$/u.test(entry)) {
+        fs.rmSync(`dist/media/${entry}`, { force: true });
+      }
+    }
+  }
+
   // The ERD entrypoint was renamed when the React Flow renderer replaced the
   // DOM/SVG implementation. Remove only its generated leftovers so an
   // incremental build cannot package an obsolete renderer.
@@ -108,10 +118,11 @@ async function main() {
     logLevel: 'info',
   });
 
-  // Webview scripts bundle (IIFE — these do NOT need to export)
+  // Webview app entrypoints share ES module chunks. This keeps ECharts out of
+  // the initial Result Panel parse and deduplicates vendor code (React,
+  // Chevrotain/shared validation) across the designer and panel webviews.
   const webviewEntryPoints = [
     './media/sharedResultPanel.ts',
-    './media/searchWorker.ts',
     './media/spreadsheetPreview.ts',
     './media/editDataPanel.ts',
     './media/queryHistory.ts',
@@ -142,15 +153,34 @@ async function main() {
   const webviewCtx = await esbuild.context({
     entryPoints: webviewEntryPoints,
     bundle: true,
-    format: 'iife',
+    format: 'esm',
+    splitting: true,
     minify,
     define: browserDefine,
     sourcemap: true,
     sourcesContent: true,
     platform: 'browser',
     outdir: 'dist/media',
+    entryNames: '[name]',
+    chunkNames: 'chunk-[hash]',
     jsx: 'automatic',
     lineLimit: 120,
+    logLevel: 'info',
+  });
+
+  // The search worker is not an app entrypoint and is loaded outside a module
+  // graph, so it stays a classic IIFE asset.
+  const searchWorkerEntryPoints = ['./media/searchWorker.ts'].filter(f => fs.existsSync(f));
+  const searchWorkerCtx = await esbuild.context({
+    entryPoints: searchWorkerEntryPoints,
+    bundle: true,
+    format: 'iife',
+    minify,
+    define: browserDefine,
+    sourcemap: true,
+    sourcesContent: true,
+    platform: 'browser',
+    outfile: 'dist/media/searchWorker.js',
     logLevel: 'info',
   });
 
@@ -207,6 +237,7 @@ async function main() {
       elkAssetCtx.watch(),
       extensionCtx.watch(),
       webviewCtx.watch(),
+      searchWorkerCtx.watch(),
       serverCtx.watch(),
       metadataWorkerCtx.watch(),
       mcpServerCtx.watch(),
@@ -218,6 +249,7 @@ async function main() {
       elkAssetCtx.rebuild(),
       extensionCtx.rebuild(),
       webviewCtx.rebuild(),
+      searchWorkerCtx.rebuild(),
       serverCtx.rebuild(),
       metadataWorkerCtx.rebuild(),
       mcpServerCtx.rebuild(),
@@ -228,6 +260,7 @@ async function main() {
       elkAssetCtx.dispose(),
       extensionCtx.dispose(),
       webviewCtx.dispose(),
+      searchWorkerCtx.dispose(),
       serverCtx.dispose(),
       metadataWorkerCtx.dispose(),
       mcpServerCtx.dispose(),

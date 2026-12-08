@@ -28,6 +28,7 @@ export function generateEtlDesignerHtml(options: HtmlGeneratorOptions): string {
         .replace(/&/g, '\\u0026')
         .replace(/\u2028/g, '\\u2028')
         .replace(/\u2029/g, '\\u2029');
+    const elkUriAttribute = escapeHtml(elkUri);
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -35,7 +36,7 @@ export function generateEtlDesignerHtml(options: HtmlGeneratorOptions): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data: ${resourceSource}; style-src ${resourceSource}; style-src-attr 'unsafe-inline'; script-src ${scriptSource}'nonce-${nonce}';">
-    <meta name="justybase-elk-uri" content="${escapeHtml(elkUri)}">
+    <meta name="justybase-elk-uri" content="${elkUriAttribute}">
     <link rel="stylesheet" href="${styleUri}">
     <title>ETL Designer - ${escapeHtml(project.name)}</title>
 </head>
@@ -45,7 +46,7 @@ export function generateEtlDesignerHtml(options: HtmlGeneratorOptions): string {
     </div>
     <!-- React Flow mounts the interactive canvas and task details inspector here. -->
     <!-- Legacy compatibility anchors retained for integrations: id="canvas" and id="container-editor-overlay". -->
-    <script nonce="${nonce}" src="${scriptUri}"></script>
+    <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
 </body>
 </html>`;
 }

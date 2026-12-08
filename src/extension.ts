@@ -23,15 +23,15 @@ import { registerSchemaCommands } from './commands/schemaCommands';
 import { registerExportCommands } from './commands/exportCommands';
 import { registerExportToMdCommand } from './commands/exportToMdCommand';
 import { registerImportCommands } from './commands/importCommands';
-import { removeAbandonedClipboardImportSources } from './import/clipboardImportSource';
-import { removeAbandonedDroppedImportSources } from './import/droppedImportSource';
 import { registerMigrationCommands } from './commands/migrationCommands';
 import { registerFileConnectionCommands } from './commands/fileConnectionCommands';
 import { registerQueryCommands } from './commands/queryCommands';
 import { registerCopilotFeatures } from './activation/copilotRegistration';
 import { registerSqlLanguageFeatures } from './activation/sqlLanguageRegistration';
 import { getExtensionDocumentParseSession } from './core/extensionDocumentParseSession';
-import { startSqlLanguageClient, stopSqlLanguageClient } from './activation/lspRegistration';
+import { stopSqlLanguageClient } from './activation/lspRegistration';
+import { scheduleSqlLanguageClientStart } from './activation/lazyLspStart';
+import { scheduleParserPrewarm } from './activation/parserPrewarm';
 import { activateJoinKnowledge } from './activation/joinKnowledgeRegistration';
 import { activateCoreServices } from './activation/activateCoreServices';
 import { activateConnectionEvents } from './activation/activateConnectionEvents';
@@ -39,6 +39,7 @@ import { MetadataPrefetchCoordinator } from './activation/MetadataPrefetchCoordi
 import { DatabaseUsageHistory } from './metadata/databaseUsageHistory';
 import { QueryHistoryManager } from './core/queryHistoryManager';
 import { DeferredFeatureScheduler } from './activation/DeferredFeatureScheduler';
+import { scheduleBackgroundMaintenance } from './activation/backgroundMaintenance';
 import { activateExplorerViews } from './activation/activateExplorerViews';
 import { activateEditorSync } from './activation/activateEditorSync';
 import { activateNotebookRegistration } from './activation/activateNotebookRegistration';
@@ -113,16 +114,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<JustyB
     const logger = Logger.getInstance();
 
     logger.info('Netezza extension: Activating...');
-    try {
-        await removeAbandonedClipboardImportSources(context.globalStorageUri.fsPath);
-    } catch (error) {
-        logger.warn(`Netezza extension: Could not remove abandoned clipboard import snapshots: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    try {
-        await removeAbandonedDroppedImportSources(context.globalStorageUri.fsPath);
-    } catch (error) {
-        logger.warn(`Netezza extension: Could not remove abandoned dropped import files: ${error instanceof Error ? error.message : String(error)}`);
-    }
     try {
         await runCompatibilityMigrations(context, logger);
     } catch (error) {
@@ -432,13 +423,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<JustyB
     );
 
     registerSqlLanguageFeatures({ context, metadataCache, connectionManager });
+    scheduleParserPrewarm(context, connectionManager);
     await activateJoinKnowledge(context, {
         getConnectionDatabaseKind: (name) => connectionManager.getConnectionDatabaseKind(name),
     });
-    void startSqlLanguageClient(context, metadataCache, connectionManager).catch((error: unknown) => {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.warn(`Netezza extension: SQL language server failed to start: ${errorMessage}`);
-    });
+    scheduleSqlLanguageClientStart(context, metadataCache, connectionManager);
 
     activateNotebookRegistration(context, connectionManager, logger);
 
@@ -462,12 +451,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<JustyB
     logger.info(formatPerformanceEvent(activationEvent));
     logger.info(`[perf] === Total activate(): ${activationEvent.duration_ms.toFixed(1)}ms ===`);
     logWithFallback('info', 'Netezza extension: Activation complete.');
-    try {
-        const { tempFileRegistry } = await import('./core/tempFileRegistry');
-        tempFileRegistry.cleanupOrphanedFiles();
-    } catch (e) {
-        logWithFallback('warn', 'Failed to cleanup orphaned disk-backed result files:', e);
-    }
+    scheduleBackgroundMaintenance(
+        context,
+        context.globalStorageUri?.fsPath,
+        () => isExtensionShuttingDown,
+    );
     return createJustyBaseLiteApi(context, connectionManager);
 }
 

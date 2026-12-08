@@ -116,6 +116,7 @@ describe('Db2 designer webview hosts', () => {
         } as never);
 
         expect(panel.webview.html).toContain('availableColumns');
+        expect(panel.webview.html).toContain('type="module" src=');
         expect(panel.webview.html).toContain('Storage and Performance');
         expect(panel.webview.html).toContain('Expert Options');
         expect(panel.webview.html).not.toContain('Enter column names (comma-separated)');
@@ -276,6 +277,7 @@ describe('Db2 designer webview hosts', () => {
         } as never);
 
         expect(panel.webview.html).toContain('sourceTables');
+        expect(panel.webview.html).toContain('type="module" src=');
         expect(panel.webview.html).toContain('ORDERS_ARCHIVE');
 
         const request: Db2PartitionOperationRequest = {

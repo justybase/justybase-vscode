@@ -377,7 +377,15 @@ async function main() {
                 } catch (error) {
                     iterationError ??= error;
                 }
-                fs.rmSync(userDataDirectory, { recursive: true, force: true });
+                // Windows can briefly keep the profile locked after the host
+                // exits (crashpad/agent helper shutdown). Retry instead of
+                // failing an otherwise passing scenario on cleanup.
+                fs.rmSync(userDataDirectory, {
+                    recursive: true,
+                    force: true,
+                    maxRetries: 20,
+                    retryDelay: 250,
+                });
             }
 
             const report = readIterationReport(iterationReportPath);
@@ -425,7 +433,14 @@ async function main() {
         const preserve = process.env.JUSTYBASE_EXTENSION_HOST_KEEP_ARTIFACTS === '1'
             || captureScreenshots
             || !passed;
-        if (!preserve) fs.rmSync(workDirectory, { recursive: true, force: true });
+        if (!preserve) {
+            fs.rmSync(workDirectory, {
+                recursive: true,
+                force: true,
+                maxRetries: 20,
+                retryDelay: 250,
+            });
+        }
         else console.log(`Extension Host artifacts retained at ${artifactDirectory}`);
     }
 }

@@ -83,6 +83,7 @@ export class ERDView {
             vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'elk.bundled.js')
         );
         const cspSource = webview.cspSource || "'self'";
+        const elkUriAttribute = escapeHtml(elkUri.toString());
         const nonce = getNonce();
         const payload = JSON.stringify(erdData)
             .replace(/</g, '\\u003c')
@@ -97,7 +98,7 @@ export class ERDView {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data: ${cspSource}; style-src ${cspSource}; style-src-attr 'unsafe-inline'; script-src ${cspSource} 'nonce-${nonce}';">
-    <meta name="justybase-elk-uri" content="${escapeHtml(elkUri.toString())}">
+    <meta name="justybase-elk-uri" content="${elkUriAttribute}">
     <link href="${styleUri}" rel="stylesheet">
     <title>Entity Relationship Diagram</title>
 </head>
@@ -113,7 +114,7 @@ export class ERDView {
         </div>
     </div>
     <!-- The old DOM/SVG renderer is not loaded. These metadata aliases keep the host contract discoverable during migration. ${legacyStyleUri} ${legacyScriptUri} window.__NETEZZA_ERD_DATA__ -->
-    <script nonce="${nonce}" src="${scriptUri}"></script>
+    <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
 </body>
 </html>`;
     }

@@ -1,5 +1,5 @@
 /**
- * Esbuild IIFE entry for the Excel-like file preview (XLSX, XLSB, CSV, TSV).
+ * Esbuild ES module entry for the Excel-like file preview (XLSX, XLSB, CSV, TSV).
  *
  * This is deliberately separate from the SQL result grid: it renders its own fixed-height
  * virtual table, owns selection and keyboard handling, and copies through the host so that

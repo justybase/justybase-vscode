@@ -116,24 +116,48 @@ export async function activateJoinKnowledge(
       })
     : undefined;
   setWorkspaceIndexCoordinator(index);
+  let indexStartPromise: Promise<void> | undefined;
+  const ensureIndexStarted = (): Promise<void> => {
+    if (!index) {
+      return Promise.resolve();
+    }
+    if (!indexStartPromise) {
+      indexStartPromise = index.start().catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        tryGetLogger()?.warn(`JOIN knowledge workspace index could not start: ${message}`);
+      });
+    }
+    return indexStartPromise;
+  };
   if (index) {
-    await index.start();
     context.subscriptions.push(index);
   }
 
   const ghostStats = new JoinGhostStats(context.globalState);
   context.subscriptions.push(...registerJoinKnowledgeCommands(service, {
     getGhostStats: () => ghostStats.snapshot(),
-    getIndexStatus: () => index?.getStatus(),
-    rebuildIndex: index ? () => index.rebuild() : undefined,
-    getJoinSuggestions: (documentUri, position) =>
-      lspRegistration.requestJoinKnowledgeSuggestions(documentUri, position),
+    getIndexStatus: () => {
+      void ensureIndexStarted();
+      return index?.getStatus();
+    },
+    rebuildIndex: index
+      ? async () => {
+        await ensureIndexStarted();
+        return index.rebuild();
+      }
+      : undefined,
+    getJoinSuggestions: async (documentUri, position) => {
+      void ensureIndexStarted();
+      return lspRegistration.requestJoinKnowledgeSuggestions(documentUri, position);
+    },
     learnFromHistory,
   }));
   context.subscriptions.push(service.onDidChange(() => lspRegistration.notifyJoinKnowledgeChanged?.()));
   const ghostTextProvider = new JoinGhostTextProvider(
-    (documentUri, position, mode, groupBy) =>
-      lspRegistration.requestJoinGhostSuggestion(documentUri, position, mode, groupBy),
+    (documentUri, position, mode, groupBy) => {
+      void ensureIndexStarted();
+      return lspRegistration.requestJoinGhostSuggestion(documentUri, position, mode, groupBy);
+    },
     readGhostTextSettings,
     ghostStats,
   );
@@ -175,6 +199,12 @@ export async function activateJoinKnowledge(
       }
       if (event.affectsConfiguration("justybase.sql.learnFromExecutedQueries")) {
         backfillOnce();
+      }
+      if (
+        event.affectsConfiguration("justybase.sql.joinKnowledgeIndex")
+        && vscode.workspace.getConfiguration("justybase.sql").get<boolean>("joinKnowledgeIndex", false)
+      ) {
+        void ensureIndexStarted();
       }
     }),
   );

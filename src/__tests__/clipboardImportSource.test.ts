@@ -30,6 +30,16 @@ describe('clipboard import source cleanup', () => {
             .rejects.toMatchObject({ code: 'ENOENT' });
     });
 
+    it('keeps fresh snapshots when deferred cleanup requests a minimum age', async () => {
+        const snapshot = await createClipboardImportSource(storageDirectory, 'id\tname\n1\tAda');
+
+        await removeAbandonedClipboardImportSources(storageDirectory, {
+            minAgeMs: 24 * 60 * 60 * 1000,
+        });
+
+        await expect(fs.readFile(snapshot.filePath, 'utf8')).resolves.toContain('Ada');
+    });
+
     it('is a no-op when no previous clipboard snapshots exist', async () => {
         await expect(removeAbandonedClipboardImportSources(storageDirectory)).resolves.toBeUndefined();
     });

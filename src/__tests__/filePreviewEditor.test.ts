@@ -410,6 +410,7 @@ describe('FilePreviewEditor spreadsheet presentation', () => {
             const csvHtml = build(csvFile);
             expect(csvHtml).toContain('spreadsheetPreview.js');
             expect(csvHtml).toContain('spreadsheetPreview.css');
+            expect(csvHtml).toContain('<script type="module" src=');
             expect(csvHtml).not.toContain('resultPanel.js');
             expect(csvHtml).toContain('<script id="sheet-data" type="application/json">');
             expect(csvHtml).toContain('"sheets"');
@@ -417,6 +418,8 @@ describe('FilePreviewEditor spreadsheet presentation', () => {
             const parquetHtml = build(parquetFile);
             expect(parquetHtml).toContain('sharedResultPanel.js');
             expect(parquetHtml).toContain('sharedResultGrid.css');
+            expect(parquetHtml).toContain('<script type="module" src=');
+            expect(parquetHtml).toContain("window.addEventListener('DOMContentLoaded'");
             expect(parquetHtml).not.toContain('resultPanel.js');
             expect(parquetHtml).not.toContain('spreadsheetPreview.js');
         } finally {

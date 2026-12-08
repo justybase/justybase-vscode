@@ -1772,7 +1772,7 @@ export class SettingsView {
     </div>
 
     <script id="settingsConfig" type="application/json">${settingsConfigJson}</script>
-    <script nonce="${nonce}" src="${scriptUri}"></script>
+    <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
 </body>
 </html>`;
     }

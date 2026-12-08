@@ -412,6 +412,77 @@ test('ignores pure identifier interpolation lines inside HTML template strings',
   }
 });
 
+test('ignores property interpolation lines inside HTML template strings', () => {
+  const fixturePath = path.resolve(process.cwd(), 'src/__quality_template_member_fixture__.ts');
+  const fixture = [
+    'export function render(webview: { cspSource: string }, uris: { script: string }) {',
+    '  return `<div>',
+    '    <meta content="${webview.cspSource}">',
+    '    <script src="${uris.script}"></script>',
+    '  </div>`;',
+    '}',
+  ].join('\n');
+  fs.writeFileSync(fixturePath, fixture);
+  try {
+    const result = checkChangedCoverage({
+      diff: '+++ b/src/__quality_template_member_fixture__.ts\n@@ -3,2 +3,2 @@\n',
+      lcov: 'SF:src/__quality_template_member_fixture__.ts\nDA:2,1\nDA:5,1\nend_of_record\n',
+      baseline: { changedHighRiskCoverage: { lines: 80, branches: 70, roots: ['src/'] } },
+    });
+    assert.deepEqual(result.failures, []);
+    assert.equal(result.files[0]?.executableLines, 0);
+  } finally {
+    fs.rmSync(fixturePath, { force: true });
+  }
+});
+
+test('keeps code outside a template literal on the same line executable', () => {
+  const fixturePath = path.resolve(process.cwd(), 'src/__quality_template_code_fixture__.ts');
+  const fixture = [
+    'export function render(value: string) {',
+    '  const text = `value`; format(value);',
+    '  return text;',
+    '}',
+    'function format(value: string) { return value.trim(); }',
+  ].join('\n');
+  fs.writeFileSync(fixturePath, fixture);
+  try {
+    const result = checkChangedCoverage({
+      diff: '+++ b/src/__quality_template_code_fixture__.ts\n@@ -2 +2 @@\n',
+      lcov: 'SF:src/__quality_template_code_fixture__.ts\nDA:1,1\nDA:3,1\nDA:5,1\nend_of_record\n',
+      baseline: { changedHighRiskCoverage: { lines: 80, branches: 70, roots: ['src/'] } },
+    });
+    assert.match(result.failures[0], /changed executable line\(s\) missing from LCOV: 2/);
+  } finally {
+    fs.rmSync(fixturePath, { force: true });
+  }
+});
+
+test('ignores destructuring default lines covered by the declaration statement', () => {
+  const fixturePath = path.resolve(process.cwd(), 'src/__quality_destructuring_fixture__.ts');
+  const fixture = [
+    'export function render(options: { first?: string; second?: string }) {',
+    '  const {',
+    "    first = 'a',",
+    "    second = 'b',",
+    '  } = options;',
+    '  return first + second;',
+    '}',
+  ].join('\n');
+  fs.writeFileSync(fixturePath, fixture);
+  try {
+    const result = checkChangedCoverage({
+      diff: '+++ b/src/__quality_destructuring_fixture__.ts\n@@ -3,2 +3,2 @@\n',
+      lcov: 'SF:src/__quality_destructuring_fixture__.ts\nDA:2,1\nDA:6,1\nend_of_record\n',
+      baseline: { changedHighRiskCoverage: { lines: 80, branches: 70, roots: ['src/'] } },
+    });
+    assert.deepEqual(result.failures, []);
+    assert.equal(result.files[0]?.executableLines, 0);
+  } finally {
+    fs.rmSync(fixturePath, { force: true });
+  }
+});
+
 test('ignores pure JSX expression child lines inside components', () => {
   const fixturePath = path.resolve(process.cwd(), 'src/__quality_jsx_fixture__.tsx');
   const fixture = [

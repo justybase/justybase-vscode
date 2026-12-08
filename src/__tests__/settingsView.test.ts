@@ -29,7 +29,7 @@ describe('SettingsView webview shell', () => {
         expect(panel.webview.html).toContain("id=\"settingsConfig\"");
         expect(panel.webview.html).toMatch(/script-src mock-csp-source 'nonce-[A-Za-z0-9]+'/);
         expect(panel.webview.html).not.toContain('<style>');
-        expect(panel.webview.html).toContain('src="webview-uri:///extension/media/settingsView.js"');
+        expect(panel.webview.html).toContain('type="module" src="webview-uri:///extension/media/settingsView.js"');
         expect(panel.webview.html).toContain('"id":"mcp-connection-name"');
         expect(panel.webview.html).toContain('"type":"select"');
 

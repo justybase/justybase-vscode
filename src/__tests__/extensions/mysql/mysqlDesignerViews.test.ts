@@ -102,6 +102,7 @@ describe('MySQL designer webview hosts', () => {
         } as never);
 
         expect(panel.webview.html).toContain('mysqlIndexDesigner.js');
+        expect(panel.webview.html).toContain('type="module" src=');
         expect(panel.webview.html).toContain('Existing indexes');
 
         const design: MysqlIndexDesign = {
@@ -138,6 +139,7 @@ describe('MySQL designer webview hosts', () => {
         } as never);
 
         expect(panel.webview.html).toContain('mysqlPartitionDesigner.js');
+        expect(panel.webview.html).toContain('type="module" src=');
         expect(panel.webview.html).toContain('rangeListForm');
 
         const request: MysqlPartitionOperationRequest = {
@@ -171,6 +173,7 @@ describe('MySQL designer webview hosts', () => {
         } as never);
 
         expect(panel.webview.html).toContain('mysqlAlterTableDesigner.js');
+        expect(panel.webview.html).toContain('type="module" src=');
         expect(panel.webview.html).toContain('Alter Table Designer');
 
         const design: MysqlAlterTableDesign = {

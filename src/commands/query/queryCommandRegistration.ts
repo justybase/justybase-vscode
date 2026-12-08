@@ -30,6 +30,7 @@ import {
 import { createQueryExecutionRecovery } from './queryExecutionRecovery';
 import { isSqlAuthoringLanguageId } from '../../utils/sqlLanguage';
 import { describeQueryError } from '../../core/errorPresentation';
+import { requestSqlLanguageClientStart } from '../../activation/lazyLspStart';
 
 const VIEW_DATA_ROW_LIMIT = 100;
 
@@ -328,16 +329,19 @@ export function registerQueryCommands(
         }),
         // Run Query (Smart/Sequential Execution)
         vscode.commands.registerCommand('netezza.runQuery', async () => {
+            requestSqlLanguageClientStart();
             await runSmartSequentialQuery(deps);
         }),
 
         // Run Query (Smart/Sequential, continue after statement errors)
         vscode.commands.registerCommand('netezza.runQueryContinueOnError', async () => {
+            requestSqlLanguageClientStart();
             await runSmartSequentialQuery(deps, { continueOnError: true });
         }),
 
         // Execute & Load to DuckDB directly
         vscode.commands.registerCommand('netezza.executeAndLoadToDuckDb', async (_uriOrArgs?: vscode.Uri | unknown, passedSql?: string) => {
+            requestSqlLanguageClientStart();
             const editor = vscode.window.activeTextEditor;
             const documentUri = editor?.document.uri.toString();
             let query = passedSql;
@@ -431,11 +435,13 @@ export function registerQueryCommands(
 
         // Run Query Batch
         vscode.commands.registerCommand('netezza.runQueryBatch', async () => {
+            requestSqlLanguageClientStart();
             await runSmartSequentialQuery(deps, { wholeDocument: true });
         }),
 
         // Explain Query
         vscode.commands.registerCommand('netezza.explainQuery', async () => {
+            requestSqlLanguageClientStart();
             const documentUri = vscode.window.activeTextEditor?.document.uri.toString();
             if (
                 documentUri
@@ -453,6 +459,7 @@ export function registerQueryCommands(
 
         // Explain Query Verbose
         vscode.commands.registerCommand('netezza.explainQueryVerbose', async () => {
+            requestSqlLanguageClientStart();
             const documentUri = vscode.window.activeTextEditor?.document.uri.toString();
             if (
                 documentUri
@@ -470,6 +477,7 @@ export function registerQueryCommands(
 
         // Tuning Advisor
         vscode.commands.registerCommand('netezza.tuningAdvisor', async () => {
+            requestSqlLanguageClientStart();
             const documentUri = vscode.window.activeTextEditor?.document.uri.toString();
             if (
                 documentUri

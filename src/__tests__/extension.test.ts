@@ -386,6 +386,15 @@ jest.mock('../activation/lspRegistration', () => ({
     requestSqlColumnCatalogTarget: jest.fn().mockResolvedValue(undefined)
 }));
 
+jest.mock('../activation/lazyLspStart', () => ({
+    scheduleSqlLanguageClientStart: jest.fn(),
+    requestSqlLanguageClientStart: jest.fn()
+}));
+
+jest.mock('../activation/parserPrewarm', () => ({
+    scheduleParserPrewarm: jest.fn()
+}));
+
 jest.mock('../compatibility/migrationService', () => ({
     runCompatibilityMigrations: jest.fn().mockResolvedValue(undefined)
 }));
@@ -485,11 +494,17 @@ describe('extension.ts', () => {
             expect(languages.registerRenameProvider).toHaveBeenCalled();
         });
 
-        it('starts LSP language client', async () => {
+        it('schedules the LSP language client instead of starting it eagerly', async () => {
             await activate(mockContext);
 
-            const { startSqlLanguageClient } = jest.requireMock('../activation/lspRegistration');
-            expect(startSqlLanguageClient).toHaveBeenCalled();
+            const { scheduleSqlLanguageClientStart } = jest.requireMock('../activation/lazyLspStart');
+            expect(scheduleSqlLanguageClientStart).toHaveBeenCalledWith(
+                mockContext,
+                expect.anything(),
+                expect.anything(),
+            );
+            const { scheduleParserPrewarm } = jest.requireMock('../activation/parserPrewarm');
+            expect(scheduleParserPrewarm).toHaveBeenCalledWith(mockContext, expect.anything());
         });
 
         it('does not register Copilot tools by default', async () => {

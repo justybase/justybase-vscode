@@ -781,18 +781,22 @@ export class FilePreviewEditor implements vscode.CustomReadonlyEditorProvider {
         window.defaultCopyFormat = 'markdown';
         window.defaultExcelFormat = 'xlsb';
     </script>
-    <script src="${mainScriptUri}"></script>
+    <script type="module" src="${mainScriptUri}"></script>
     <script>
-        window.postMessage({
-            command: 'hydrate',
-            data: {
-                resultSetsJson: ${JSON.stringify(resultSetsPayload)},
-                activeSourceJson: ${JSON.stringify(JSON.stringify('file-preview'))},
-                activeResultSetIndex: 0,
-                executingSourcesJson: '[]',
-                pinnedResultsJson: '[]',
-            },
-        }, '*');
+        // Module scripts execute after parsing, so wait for them before sending
+        // the initial hydrate payload to the shared panel.
+        window.addEventListener('DOMContentLoaded', () => {
+            window.postMessage({
+                command: 'hydrate',
+                data: {
+                    resultSetsJson: ${JSON.stringify(resultSetsPayload)},
+                    activeSourceJson: ${JSON.stringify(JSON.stringify('file-preview'))},
+                    activeResultSetIndex: 0,
+                    executingSourcesJson: '[]',
+                    pinnedResultsJson: '[]',
+                },
+            }, '*');
+        });
     </script>
 </body>
 </html>`;
@@ -851,7 +855,7 @@ export class FilePreviewEditor implements vscode.CustomReadonlyEditorProvider {
 <body>
     <div id="app"></div>
     <script id="sheet-data" type="application/json">${payload}</script>
-    <script src="${scriptUri}"></script>
+    <script type="module" src="${scriptUri}"></script>
 </body>
 </html>`;
     }

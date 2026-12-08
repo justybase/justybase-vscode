@@ -14,7 +14,7 @@ describe('ResultsHtmlGenerator', () => {
 
         expect(html).toContain('id="shared-ui-root"');
         expect(html).toContain('href="shared-grid.css"');
-        expect(html).toContain('src="shared-panel.js"');
+        expect(html).toContain('type="module" src="shared-panel.js"');
         expect(html).toContain('body class="shared-ui-mode"');
         expect(html).not.toContain('id="layoutWrapper"');
         expect(html).not.toContain('toolbar-group--search');

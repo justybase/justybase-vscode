@@ -231,7 +231,16 @@ function validateSourceMap(zip, files, scriptName, source) {
   }
 
   const map = JSON.parse(readEntryText(zip, mapName));
-  assert(Array.isArray(map.sources) && map.sources.length > 0, `${mapName}: sources are missing`);
+  assert(Array.isArray(map.sources), `${mapName}: sources are missing`);
+  if (map.sources.length === 0) {
+    // esbuild emits a source map for shared helper chunks it generates itself.
+    // They have no original source to embed, so only accept a fully empty map.
+    assert(
+      map.mappings === '' && Array.isArray(map.sourcesContent) && map.sourcesContent.length === 0,
+      `${mapName}: empty source map is not empty`,
+    );
+    return mapName;
+  }
   assert(
     Array.isArray(map.sourcesContent) && map.sourcesContent.length === map.sources.length,
     `${mapName}: sourcesContent is incomplete`,

@@ -8,9 +8,15 @@ export interface ClipboardImportSource {
     directoryPath: string;
 }
 
+export interface ClipboardCleanupOptions {
+    /** Keep snapshots newer than this age, protecting other live windows. */
+    minAgeMs?: number;
+}
+
 /** Delete clipboard snapshots left behind by a previous extension host process. */
 export async function removeAbandonedClipboardImportSources(
     storageDirectory: string,
+    options: ClipboardCleanupOptions = {},
 ): Promise<void> {
     const importsDirectory = path.join(storageDirectory, 'clipboard-imports');
     let entries: Dirent[];
@@ -23,13 +29,30 @@ export async function removeAbandonedClipboardImportSources(
         throw error;
     }
 
+    const minAgeMs = options.minAgeMs ?? 0;
+    let keptFreshEntry = false;
     for (const entry of entries) {
-        await fs.rm(path.join(importsDirectory, entry.name), {
+        const entryPath = path.join(importsDirectory, entry.name);
+        if (minAgeMs > 0) {
+            try {
+                const stat = await fs.stat(entryPath);
+                if (Date.now() - stat.mtimeMs < minAgeMs) {
+                    keptFreshEntry = true;
+                    continue;
+                }
+            } catch {
+                // A concurrent import may have removed the entry already.
+                continue;
+            }
+        }
+        await fs.rm(entryPath, {
             recursive: true,
             force: true,
         });
     }
-    await fs.rm(importsDirectory, { recursive: true, force: true });
+    if (!keptFreshEntry) {
+        await fs.rm(importsDirectory, { recursive: true, force: true });
+    }
 }
 
 function isMissingDirectoryError(error: unknown): boolean {

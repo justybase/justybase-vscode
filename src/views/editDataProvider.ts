@@ -1134,7 +1134,7 @@ export class EditDataProvider {
         <html lang="en">
         <head>
             <meta charset="UTF-8">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src ${webview.cspSource} 'nonce-${nonce}';">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <style>
                 @font-face { font-family: 'JetBrains Mono'; src: url('${fontRegular}') format('woff2'); font-weight: 400; }
@@ -1147,7 +1147,7 @@ export class EditDataProvider {
         </head>
         <body>
             ${renderEditDataShell(target)}
-            <script nonce="${nonce}" src="${mainScriptUri}"></script>
+            <script nonce="${nonce}" type="module" src="${mainScriptUri}"></script>
         </body>
         </html>`;
     }

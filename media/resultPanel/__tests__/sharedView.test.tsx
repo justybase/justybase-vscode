@@ -56,6 +56,15 @@ afterEach(() => {
 });
 
 describe('shared VS Code Result Panel adapter', () => {
+    it('renders the empty panel with a stable toolbar identity', () => {
+        const controller = new SharedResultPanelController();
+        controller.handleHostMessage(hydrateMessage([]));
+
+        render(<SharedResultPanelApp controller={controller} />);
+
+        expect(screen.getByRole('toolbar', { name: 'Result view controls' })).toBeInTheDocument();
+    });
+
     it('normalizes host payloads and applies filtering and sorting without leaking buffers to ui-core', () => {
         expect(normalizeSharedColumns(undefined)).toEqual([]);
         expect(normalizeSharedColumns([{ name: 'id', type: 'INTEGER' }, { name: 'amount', type: 'NUMERIC', scale: 2 }, { header: 'name' }, null, { name: '' }])).toEqual([
@@ -763,9 +772,12 @@ describe('shared VS Code Result Panel adapter', () => {
         expect(screen.getByRole('tablist', { name: 'Result sets' })).toBeInTheDocument();
         expect(screen.getByRole('table')).toBeInTheDocument();
         expect(screen.getByText('one')).toBeInTheDocument();
-        fireEvent.change(screen.getByRole('textbox', { name: 'Filter results' }), { target: { value: 'two' } });
+        const globalFilter = screen.getByRole('textbox', { name: 'Filter results' });
+        fireEvent.change(globalFilter, { target: { value: 'two' } });
+        fireEvent.keyDown(globalFilter, { key: 'Enter' });
         expect(screen.queryByText('one')).not.toBeInTheDocument();
-        fireEvent.change(screen.getByRole('textbox', { name: 'Filter results' }), { target: { value: '' } });
+        fireEvent.change(globalFilter, { target: { value: '' } });
+        fireEvent.keyDown(globalFilter, { key: 'Enter' });
         fireEvent.click(screen.getByRole('button', { name: 'Open filter for label' }));
         fireEvent.change(screen.getByRole('combobox', { name: 'Filter condition for label' }), { target: { value: 'contains' } });
         fireEvent.change(screen.getByRole('textbox', { name: 'Filter value for label' }), { target: { value: 'one' } });

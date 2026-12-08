@@ -6,7 +6,9 @@ jest.unmock("chevrotain");
 import {
   BASE_SQL_PARSING_RUNTIME,
   NETEZZA_SQL_PARSING_RUNTIME,
+  clearActiveParserSessions,
   parseSqlStatements,
+  prewarmSqlParsingRuntime,
   runWithSqlParserSession,
 } from "../../sqlParser";
 import { isIgnorableTrailingDotParserError } from "../../sqlParser/parserErrorUtils";
@@ -32,6 +34,33 @@ describe("sqlParser/parsingRuntime", () => {
     expect(outerParser).toBe(sharedParser);
     expect(innerUsedIsolatedParser).toBe(true);
     expect(innerParser).not.toBe(sharedParser);
+  });
+
+  it("reuses an isolated parser between sequential nested sessions", () => {
+    const runtime = NETEZZA_SQL_PARSING_RUNTIME;
+    clearActiveParserSessions();
+
+    let firstInner = runtime.getSqlParserInstance();
+    let secondInner = runtime.getSqlParserInstance();
+    runWithSqlParserSession(runtime, () =>
+      runWithSqlParserSession(runtime, session => {
+        firstInner = session.parser;
+      }),
+    );
+    runWithSqlParserSession(runtime, () =>
+      runWithSqlParserSession(runtime, session => {
+        secondInner = session.parser;
+      }),
+    );
+
+    expect(firstInner).not.toBe(runtime.getSqlParserInstance());
+    expect(secondInner).toBe(firstInner);
+  });
+
+  it("prewarms the parser for the requested dialect", () => {
+    clearActiveParserSessions();
+    expect(prewarmSqlParsingRuntime({ databaseKind: "netezza" }).id).toBe("netezza");
+    expect(prewarmSqlParsingRuntime({ databaseKind: "oracle" }).id).toBe("oracle");
   });
 
   it("reports isolated parser usage only for nested parse execution", () => {
