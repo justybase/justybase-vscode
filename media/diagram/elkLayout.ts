@@ -41,8 +41,23 @@ interface ElkPortDefinition {
 }
 
 declare const require: (moduleName: string) => unknown;
-const ElkConstructor = require('elkjs/lib/elk.bundled.js') as new () => ElkLayoutEngine;
-const elk = new ElkConstructor();
+
+let elk: ElkLayoutEngine | undefined;
+
+/**
+ * ELK ships as a large GWT bundle and is only needed for the explicit
+ * "Auto arrange" action. Constructing it eagerly made every diagram webview
+ * pay that cost before its first paint, even when the user kept the saved
+ * layout. Keep the require and constructor lazy so the work happens on the
+ * first layout request instead.
+ */
+function getElk(): ElkLayoutEngine {
+    if (!elk) {
+        const ElkConstructor = require('elkjs/lib/elk.bundled.js') as new () => ElkLayoutEngine;
+        elk = new ElkConstructor();
+    }
+    return elk;
+}
 
 function finitePosition(position: { x: number; y: number } | undefined, fallback: LayoutPosition): LayoutPosition {
     if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) {
@@ -150,7 +165,7 @@ export async function layoutWithElk(
     nodes: Node[],
     edges: Edge[],
     options: ElkLayoutOptions = {},
-    engine: ElkLayoutEngine = elk,
+    engine?: ElkLayoutEngine,
 ): Promise<ElkLayoutResult> {
     const fallback = new Map<string, LayoutPosition>();
     nodes.forEach((node, index) => {
@@ -162,7 +177,15 @@ export async function layoutWithElk(
     }
 
     try {
-        const result = await engine.layout(buildElkGraph(nodes, edges, options));
+        if (!engine) {
+            // Let the webview paint its busy state before the one-time ELK
+            // construction blocks the main thread on the first layout request.
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+        // The engine is resolved inside the try block so a failure to load the
+        // optional ELK bundle still returns the caller's saved positions.
+        const layoutEngine = engine ?? getElk();
+        const result = await layoutEngine.layout(buildElkGraph(nodes, edges, options));
         const positions = new Map<string, LayoutPosition>();
         for (const [index, node] of nodes.entries()) {
             const laidOut = result.children?.find(child => child.id === node.id);

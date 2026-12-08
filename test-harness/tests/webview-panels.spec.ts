@@ -178,4 +178,14 @@ test.describe('Visual Query Builder webview', () => {
         await page.goto('/test-harness/visual-query-builder.html');
         await expect(page.locator('[aria-label="Sources"]')).toContainText('DIM_ACCOUNT');
     });
+
+    test('auto arrange loads ELK on demand and lays out a placed source', async ({ page }) => {
+        await page.goto('/test-harness/visual-query-builder.html');
+        const source = page.locator('[aria-label="Sources"]').getByRole('button', { name: /DIM_ACCOUNT/ });
+        await source.dblclick();
+        await expect(page.getByText('1 on canvas')).toBeVisible();
+
+        await page.getByRole('button', { name: /Auto arrange/ }).click();
+        await expect(page.getByText('Sources arranged')).toBeVisible();
+    });
 });
