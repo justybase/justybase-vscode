@@ -605,11 +605,13 @@ export class EtlDesignerView {
     private _getHtml(project: EtlProject): string {
         const styleUri = this._assetUri('etlDiagram.css');
         const scriptUri = this._assetUri('etlDiagram.js');
+        const elkUri = this._assetUri('elk.bundled.js');
         return generateEtlDesignerHtml({
             project,
             nonce: this._getNonce(),
             styleUri,
             scriptUri,
+            elkUri,
             cspSource: this._panel.webview.cspSource || "'self'",
         });
     }

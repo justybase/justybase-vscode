@@ -57,10 +57,16 @@ describe('views/etl generated assets', () => {
     });
 
     it('should generate full etl designer html', () => {
-        const html = generateEtlDesignerHtml({ project, nonce: 'abc123' });
+        const html = generateEtlDesignerHtml({
+            project,
+            nonce: 'abc123',
+            elkUri: 'webview-uri:///test/dist/media/elk.bundled.js',
+        });
 
         expect(html).toContain('<title>ETL Designer - Sample ETL</title>');
         expect(html).toContain("script-src 'nonce-abc123'");
+        expect(html).toContain('name="justybase-elk-uri"');
+        expect(html).toContain('webview-uri:///test/dist/media/elk.bundled.js');
         expect(html).toContain('id="canvas"');
         expect(html).toContain('id="container-editor-overlay"');
         expect(html).toContain('Load Data');

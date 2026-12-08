@@ -73,6 +73,26 @@ async function main() {
     logLevel: 'info',
   });
 
+  // ELK is injected on demand by the three diagram webviews. Building it as a
+  // separate readable, source-mapped asset keeps the graph engine out of every
+  // webview startup bundle and ships one asset instead of three embedded copies.
+  const elkAssetCtx = await esbuild.context({
+    entryPoints: ['./media/diagram/elkBundle.ts'],
+    bundle: true,
+    format: 'iife',
+    minify,
+    define: browserDefine,
+    sourcemap: true,
+    sourcesContent: true,
+    platform: 'browser',
+    // The published ELK bundle contains generated lines far above the
+    // Marketplace readability gate. Let esbuild wrap them while keeping the
+    // generated source map in sync.
+    lineLimit: 2000,
+    outfile: 'dist/media/elk.bundled.js',
+    logLevel: 'info',
+  });
+
   // Main extension bundle
   const extensionCtx = await esbuild.context({
     entryPoints: ['./src/extension.ts'],
@@ -184,6 +204,7 @@ async function main() {
     await Promise.all([
       tanStackTableCtx.watch(),
       tanStackVirtualCtx.watch(),
+      elkAssetCtx.watch(),
       extensionCtx.watch(),
       webviewCtx.watch(),
       serverCtx.watch(),
@@ -194,6 +215,7 @@ async function main() {
     await Promise.all([
       tanStackTableCtx.rebuild(),
       tanStackVirtualCtx.rebuild(),
+      elkAssetCtx.rebuild(),
       extensionCtx.rebuild(),
       webviewCtx.rebuild(),
       serverCtx.rebuild(),
@@ -203,6 +225,7 @@ async function main() {
     await Promise.all([
       tanStackTableCtx.dispose(),
       tanStackVirtualCtx.dispose(),
+      elkAssetCtx.dispose(),
       extensionCtx.dispose(),
       webviewCtx.dispose(),
       serverCtx.dispose(),

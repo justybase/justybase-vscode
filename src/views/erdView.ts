@@ -79,6 +79,9 @@ export class ERDView {
         const legacyScriptUri = webview.asWebviewUri(
             vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'erdView.js')
         );
+        const elkUri = webview.asWebviewUri(
+            vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'elk.bundled.js')
+        );
         const cspSource = webview.cspSource || "'self'";
         const nonce = getNonce();
         const payload = JSON.stringify(erdData)
@@ -94,6 +97,7 @@ export class ERDView {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data: ${cspSource}; style-src ${cspSource}; style-src-attr 'unsafe-inline'; script-src ${cspSource} 'nonce-${nonce}';">
+    <meta name="justybase-elk-uri" content="${escapeHtml(elkUri.toString())}">
     <link href="${styleUri}" rel="stylesheet">
     <title>Entity Relationship Diagram</title>
 </head>

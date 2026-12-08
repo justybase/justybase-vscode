@@ -7,6 +7,7 @@ export interface HtmlGeneratorOptions {
     nonce: string;
     styleUri?: string;
     scriptUri?: string;
+    elkUri?: string;
     cspSource?: string;
 }
 
@@ -16,6 +17,7 @@ export function generateEtlDesignerHtml(options: HtmlGeneratorOptions): string {
         nonce,
         styleUri = './dist/media/etlDiagram.css',
         scriptUri = './dist/media/etlDiagram.js',
+        elkUri = './dist/media/elk.bundled.js',
         cspSource = '',
     } = options;
     const resourceSource = cspSource || "'self'";
@@ -33,6 +35,7 @@ export function generateEtlDesignerHtml(options: HtmlGeneratorOptions): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data: ${resourceSource}; style-src ${resourceSource}; style-src-attr 'unsafe-inline'; script-src ${scriptSource}'nonce-${nonce}';">
+    <meta name="justybase-elk-uri" content="${escapeHtml(elkUri)}">
     <link rel="stylesheet" href="${styleUri}">
     <title>ETL Designer - ${escapeHtml(project.name)}</title>
 </head>

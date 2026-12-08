@@ -96,6 +96,8 @@ describe('VisualQueryBuilderView', () => {
         expect(panel.webview.html).toContain('visual-query-builder-root');
         expect(panel.webview.html).toContain('visual-query-builder-payload');
         expect(panel.webview.html).toContain('dist/media/visualQueryBuilder.css');
+        expect(panel.webview.html).toContain('name="justybase-elk-uri"');
+        expect(panel.webview.html).toContain('dist/media/elk.bundled.js');
         expect(panel.webview.html).not.toContain('joinLines');
 
         const receiveHandler = getReceiveHandler();

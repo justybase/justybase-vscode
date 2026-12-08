@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="justybase-elk-uri" content="/dist/media/elk.bundled.js">
+    <title>ETL Diagram Harness</title>
+</head>
+<body>
+    <div id="etl-root" class="diagram-root" aria-label="ETL workflow designer">
+        <script id="etl-payload" type="application/json">
+            {
+                "name": "Harness ETL",
+                "version": "2.0.0",
+                "nodes": [
+                    {
+                        "id": "load",
+                        "type": "sql",
+                        "name": "Load data",
+                        "position": { "x": 100, "y": 200 },
+                        "config": { "type": "sql", "query": "SELECT 1" }
+                    },
+                    {
+                        "id": "transform",
+                        "type": "sql",
+                        "name": "Transform data",
+                        "position": { "x": 420, "y": 200 },
+                        "config": { "type": "sql", "query": "SELECT 2" }
+                    }
+                ],
+                "connections": [
+                    {
+                        "id": "load-to-transform",
+                        "from": "load",
+                        "to": "transform",
+                        "connectionType": "success"
+                    }
+                ]
+            }
+        </script>
+    </div>
+    <link rel="stylesheet" href="/dist/media/etlDiagram.css">
+    <script src="/dist/media/etlDiagram.js"></script>
+</body>
+</html>

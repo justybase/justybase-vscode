@@ -40,23 +40,82 @@ interface ElkPortDefinition {
     layoutOptions: Record<string, string>;
 }
 
-declare const require: (moduleName: string) => unknown;
+const ELK_ASSET_META = 'justybase-elk-uri';
+
+interface ElkConstructor {
+    new (): ElkLayoutEngine;
+}
+
+interface ElkGlobalScope {
+    ELK?: ElkConstructor;
+}
 
 let elk: ElkLayoutEngine | undefined;
+let elkLoading: Promise<ElkLayoutEngine> | undefined;
+
+function readElkAssetUri(): string | undefined {
+    const meta = document.querySelector<HTMLMetaElement>(`meta[name="${ELK_ASSET_META}"]`);
+    const value = meta?.content?.trim();
+    return value || undefined;
+}
+
+function getElkGlobal(): ElkConstructor | undefined {
+    return (globalThis as typeof globalThis & ElkGlobalScope).ELK;
+}
+
+function injectElkBundle(uri: string): Promise<ElkLayoutEngine> {
+    return new Promise<ElkLayoutEngine>((resolve, reject) => {
+        const existing = getElkGlobal();
+        if (existing) {
+            resolve(new existing());
+            return;
+        }
+
+        const script = document.createElement('script');
+        script.src = uri;
+        script.async = true;
+        // Reuse the document nonce so the asset also loads when the CSP allows
+        // scripts by nonce rather than by extension origin.
+        const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce;
+        if (nonce) script.nonce = nonce;
+        script.addEventListener('load', () => {
+            const constructor = getElkGlobal();
+            if (!constructor) {
+                reject(new Error('The ELK layout bundle loaded without exposing the ELK global.'));
+                return;
+            }
+            resolve(new constructor());
+        }, { once: true });
+        script.addEventListener('error', () => {
+            reject(new Error(`Failed to load the ELK layout bundle from ${uri}.`));
+        }, { once: true });
+        document.head.appendChild(script);
+    });
+}
 
 /**
  * ELK ships as a large GWT bundle and is only needed for the explicit
- * "Auto arrange" action. Constructing it eagerly made every diagram webview
- * pay that cost before its first paint, even when the user kept the saved
- * layout. Keep the require and constructor lazy so the work happens on the
- * first layout request instead.
+ * "Auto arrange" action. The diagram hosts expose its script URL through a
+ * meta tag, and this module injects the shared asset on the first layout
+ * request instead of making every webview parse the graph engine at startup.
  */
-function getElk(): ElkLayoutEngine {
-    if (!elk) {
-        const ElkConstructor = require('elkjs/lib/elk.bundled.js') as new () => ElkLayoutEngine;
-        elk = new ElkConstructor();
+async function getElk(): Promise<ElkLayoutEngine> {
+    if (elk) return elk;
+    if (!elkLoading) {
+        const uri = readElkAssetUri();
+        if (!uri) {
+            throw new Error(`ELK layout asset URI is missing; expected meta[name="${ELK_ASSET_META}"].`);
+        }
+        const loading = injectElkBundle(uri);
+        elkLoading = loading;
+        try {
+            elk = await loading;
+            return elk;
+        } finally {
+            if (elkLoading === loading) elkLoading = undefined;
+        }
     }
-    return elk;
+    return elkLoading;
 }
 
 function finitePosition(position: { x: number; y: number } | undefined, fallback: LayoutPosition): LayoutPosition {
@@ -184,7 +243,7 @@ export async function layoutWithElk(
         }
         // The engine is resolved inside the try block so a failure to load the
         // optional ELK bundle still returns the caller's saved positions.
-        const layoutEngine = engine ?? getElk();
+        const layoutEngine = engine ?? (await getElk());
         const result = await layoutEngine.layout(buildElkGraph(nodes, edges, options));
         const positions = new Map<string, LayoutPosition>();
         for (const [index, node] of nodes.entries()) {

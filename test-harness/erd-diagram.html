@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="justybase-elk-uri" content="/dist/media/elk.bundled.js">
+    <title>ERD Diagram Harness</title>
+</head>
+<body>
+    <div id="erd-root" class="diagram-root" aria-label="Entity relationship diagram">
+        <script id="erd-payload" type="application/json">
+            {
+                "database": "JUST_DATA",
+                "schema": "ADMIN",
+                "tables": [
+                    {
+                        "database": "JUST_DATA",
+                        "schema": "ADMIN",
+                        "tableName": "DIM_ACCOUNT",
+                        "fullName": "JUST_DATA.ADMIN.DIM_ACCOUNT",
+                        "columns": [
+                            { "name": "ACCOUNT_ID", "dataType": "INTEGER", "isPrimaryKey": true, "isForeignKey": false },
+                            { "name": "CUSTOMER_ID", "dataType": "INTEGER", "isPrimaryKey": false, "isForeignKey": true },
+                            { "name": "ACCOUNT_NAME", "dataType": "VARCHAR", "isPrimaryKey": false, "isForeignKey": false }
+                        ],
+                        "primaryKeyColumns": ["ACCOUNT_ID"]
+                    },
+                    {
+                        "database": "JUST_DATA",
+                        "schema": "ADMIN",
+                        "tableName": "DIM_CUSTOMER",
+                        "fullName": "JUST_DATA.ADMIN.DIM_CUSTOMER",
+                        "columns": [
+                            { "name": "CUSTOMER_ID", "dataType": "INTEGER", "isPrimaryKey": true, "isForeignKey": false },
+                            { "name": "CUSTOMER_NAME", "dataType": "VARCHAR", "isPrimaryKey": false, "isForeignKey": false }
+                        ],
+                        "primaryKeyColumns": ["CUSTOMER_ID"]
+                    }
+                ],
+                "relationships": [
+                    {
+                        "constraintName": "FK_ACCOUNT_CUSTOMER",
+                        "fromTable": "JUST_DATA.ADMIN.DIM_ACCOUNT",
+                        "toTable": "JUST_DATA.ADMIN.DIM_CUSTOMER",
+                        "fromColumns": ["CUSTOMER_ID"],
+                        "toColumns": ["CUSTOMER_ID"],
+                        "onDelete": "NO ACTION",
+                        "onUpdate": "NO ACTION"
+                    }
+                ]
+            }
+        </script>
+    </div>
+    <link rel="stylesheet" href="/dist/media/erdDiagram.css">
+    <script src="/dist/media/erdDiagram.js"></script>
+</body>
+</html>

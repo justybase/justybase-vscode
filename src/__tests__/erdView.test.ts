@@ -330,6 +330,8 @@ describe('ERDView', () => {
             const html = mockWebviewPanel.webview.html;
             expect(html).toContain('webview-uri:///test/media/erdView.css');
             expect(html).toContain('webview-uri:///test/dist/media/erdView.js');
+            expect(html).toContain('name="justybase-elk-uri"');
+            expect(html).toContain('webview-uri:///test/dist/media/elk.bundled.js');
         });
     });
 

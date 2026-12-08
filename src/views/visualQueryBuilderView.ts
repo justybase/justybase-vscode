@@ -21,6 +21,14 @@ function getNonce(): string {
     return text;
 }
 
+function escapeHtmlAttribute(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
 function normalizeSourcePart(value: string): string {
     const trimmed = value.trim();
     const unquoted = trimmed.startsWith('"') && trimmed.endsWith('"')
@@ -263,6 +271,7 @@ export class VisualQueryBuilderView {
         const nonce = getNonce();
         const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'visualQueryBuilder.js'));
         const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'visualQueryBuilder.css'));
+        const elkUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'dist', 'media', 'elk.bundled.js'));
 
         const bootstrapState: VisualQueryBuilderBootstrapState = {
             connectionName: this._connectionName,
@@ -278,6 +287,7 @@ export class VisualQueryBuilderView {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; style-src-attr 'unsafe-inline'; script-src ${webview.cspSource} 'nonce-${nonce}';">
+    <meta name="justybase-elk-uri" content="${escapeHtmlAttribute(elkUri.toString())}">
     <link href="${styleUri}" rel="stylesheet">
     <title>Visual Query Builder</title>
 </head>

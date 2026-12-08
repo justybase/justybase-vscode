@@ -1,4 +1,16 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+function trackElkRequests(page: Page): { urls: string[]; statuses: number[] } {
+    const urls: string[] = [];
+    const statuses: number[] = [];
+    page.on('request', request => {
+        if (request.url().includes('elk.bundled.js')) urls.push(request.url());
+    });
+    page.on('response', response => {
+        if (response.url().includes('elk.bundled.js')) statuses.push(response.status());
+    });
+    return { urls, statuses };
+}
 
 test.describe('Import Wizard webview', () => {
     test('renders root container', async ({ page }) => {
@@ -180,12 +192,50 @@ test.describe('Visual Query Builder webview', () => {
     });
 
     test('auto arrange loads ELK on demand and lays out a placed source', async ({ page }) => {
+        const elk = trackElkRequests(page);
         await page.goto('/test-harness/visual-query-builder.html');
         const source = page.locator('[aria-label="Sources"]').getByRole('button', { name: /DIM_ACCOUNT/ });
         await source.dblclick();
         await expect(page.getByText('1 on canvas')).toBeVisible();
+        expect(elk.urls).toHaveLength(0);
 
         await page.getByRole('button', { name: /Auto arrange/ }).click();
         await expect(page.getByText('Sources arranged')).toBeVisible();
+        expect(elk.urls).toHaveLength(1);
+        expect(elk.statuses).toEqual([200]);
+    });
+});
+
+test.describe('ERD diagram webview', () => {
+    test('auto arrange loads ELK on demand and repositions a table', async ({ page }) => {
+        const elk = trackElkRequests(page);
+        await page.goto('/test-harness/erd-diagram.html');
+        const node = page.locator('.react-flow__node').first();
+        await expect(node).toBeVisible();
+        const before = await node.evaluate(element => (element as HTMLElement).style.transform);
+        expect(elk.urls).toHaveLength(0);
+
+        await page.getByRole('button', { name: /Auto arrange/ }).click();
+
+        await expect.poll(() => elk.statuses.length).toBe(1);
+        expect(elk.statuses).toEqual([200]);
+        await expect.poll(() => node.evaluate(element => (element as HTMLElement).style.transform)).not.toBe(before);
+    });
+});
+
+test.describe('ETL diagram webview', () => {
+    test('auto arrange loads ELK on demand and repositions a task', async ({ page }) => {
+        const elk = trackElkRequests(page);
+        await page.goto('/test-harness/etl-diagram.html');
+        const node = page.locator('.react-flow__node').first();
+        await expect(node).toBeVisible();
+        const before = await node.evaluate(element => (element as HTMLElement).style.transform);
+        expect(elk.urls).toHaveLength(0);
+
+        await page.getByRole('button', { name: /Auto arrange/ }).click();
+
+        await expect.poll(() => elk.statuses.length).toBe(1);
+        expect(elk.statuses).toEqual([200]);
+        await expect.poll(() => node.evaluate(element => (element as HTMLElement).style.transform)).not.toBe(before);
     });
 });
