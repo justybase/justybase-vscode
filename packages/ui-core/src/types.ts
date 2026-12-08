@@ -143,6 +143,8 @@ export interface UiResultViewState {
 /** Renderer-safe metadata required for canonical result-cell formatting. */
 export interface UiResultColumn {
   readonly name: string;
+  /** Stable identity for duplicate display names; falls back to `name`. */
+  readonly key?: string;
   readonly type?: string;
   readonly scale?: number;
   readonly inferredNumericKind?: 'integer' | 'decimal';

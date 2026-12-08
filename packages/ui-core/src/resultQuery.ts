@@ -14,6 +14,8 @@ export function hasUiResultQuery(view: UiResultQueryView): boolean {
 
 /** Resolves a persisted semantic or legacy positional column key. */
 export function resolveUiResultColumnIndex(columns: readonly UiResultColumn[], key: string): number {
+  const keyed = columns.findIndex(column => column.key === key);
+  if (keyed >= 0) return keyed;
   const exact = columns.findIndex(column => column.name === key);
   if (exact >= 0) return exact;
   const folded = key.trim().toLocaleLowerCase();

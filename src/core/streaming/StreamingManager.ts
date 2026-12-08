@@ -52,6 +52,15 @@ const EXTENDED_CANCEL_TIMEOUT_MS = 15000;
 const DRAIN_YIELD_INTERVAL = 200;
 const STALE_ABORT_CLEANUP_MS = 30000;
 
+/**
+ * The first streamed chunk is deliberately smaller than the configured chunk
+ * size. A large configured chunk (5000 rows by default) otherwise keeps the
+ * result panel empty until the server has produced thousands of rows, which is
+ * noticeable on slow queries even though the first rows are already available.
+ */
+const FIRST_CHUNK_ROW_LIMIT = 200;
+const FIRST_CHUNK_FLUSH_INTERVAL_MS = 50;
+
 type ReaderColumn = { name: string; type?: string; scale?: number };
 
 async function closeReaderBestEffort(reader: NzDataReader | undefined, context: string): Promise<void> {
@@ -780,6 +789,10 @@ export class StreamingManager {
                 // description until the first read completes. Wait for the
                 // first row (or EOF) before capturing column metadata so the
                 // first chunk is not emitted with an empty column list.
+                // Start the first-chunk timer before that read: if the first
+                // row itself takes longer than the interval, the row should
+                // flush immediately instead of waiting for the next read.
+                const firstChunkStartedAt = Date.now();
                 let hasRow = await readRow();
                 for (let i = 0; i < reader.fieldCount; i++) {
                     const column: ReaderColumn = {
@@ -828,8 +841,12 @@ export class StreamingManager {
                         await new Promise(resolve => setImmediate(resolve));
                     }
 
-                    // Send chunk when it reaches chunk size
-                    if (chunk.length >= chunkSize) {
+                    // The first chunk may flush before the configured chunk
+                    // size so the panel can paint the result shell and initial
+                    // rows while the rest of the query is still being read.
+                    const firstChunkRowLimit = Math.min(chunkSize, FIRST_CHUNK_ROW_LIMIT);
+                    const firstChunkDue = isFirstChunk && (chunk.length >= firstChunkRowLimit || (chunkSize > FIRST_CHUNK_ROW_LIMIT && Date.now() - firstChunkStartedAt >= FIRST_CHUNK_FLUSH_INTERVAL_MS));
+                    if (chunk.length >= chunkSize || firstChunkDue) {
                         await deliverChunk({
                             columns: isFirstChunk ? columns : [],
                             rows: chunk,

@@ -419,17 +419,29 @@ export function ResultTabs({ results, activeResultSetId, activeSourceId, onSelec
 
 export type ResultLayoutKind = 'table' | 'charts' | 'mini-charts' | 'diff' | 'explore' | 'analytical' | 'pivot';
 
+const RESULT_ANALYSIS_LAYOUTS = ['charts', 'mini-charts', 'diff', 'explore', 'analytical', 'pivot'] as const;
+const RESULT_LAYOUT_LABELS: Record<(typeof RESULT_ANALYSIS_LAYOUTS)[number], string> = {
+  charts: 'Charts',
+  'mini-charts': 'Mini Charts',
+  diff: 'Diff',
+  explore: 'Explore',
+  analytical: 'Analytical',
+  pivot: 'Pivot',
+};
+
 export interface ResultLayoutSwitcherProps {
   readonly active: ResultLayoutKind;
   readonly onSelect: (layout: ResultLayoutKind) => void;
   readonly busy?: boolean;
+  /** Optional subset of layouts; Table always remains available. */
+  readonly layouts?: readonly ResultLayoutKind[];
 }
 
 /**
  * Legacy-style layout switcher: Table is the grid, Analyze opens the analysis
  * layouts. Kept as its own component so the toolbar stays product-neutral.
  */
-export function ResultLayoutSwitcher({ active, onSelect, busy = false }: ResultLayoutSwitcherProps): ReactNode {
+export function ResultLayoutSwitcher({ active, onSelect, busy = false, layouts }: ResultLayoutSwitcherProps): ReactNode {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -452,6 +464,8 @@ export function ResultLayoutSwitcher({ active, onSelect, busy = false }: ResultL
     setOpen(false);
     onSelect(layout);
   };
+  const visible = (layout: ResultLayoutKind): boolean => layouts === undefined || layouts.includes(layout);
+  const analysisLayouts = RESULT_ANALYSIS_LAYOUTS.filter(visible);
   return <div className="ui-result-layout-switcher" ref={rootRef} role="group" aria-label="Result view">
     <button
       type="button"
@@ -459,7 +473,7 @@ export function ResultLayoutSwitcher({ active, onSelect, busy = false }: ResultL
       aria-pressed={active === 'table'}
       onClick={() => choose('table')}
     >Table</button>
-    <div className="ui-result-layout-analyze">
+    {analysisLayouts.length > 0 && <div className="ui-result-layout-analyze">
       <button
         type="button"
         className={`ui-result-layout-btn${active !== 'table' ? ' active' : ''}`}
@@ -470,14 +484,9 @@ export function ResultLayoutSwitcher({ active, onSelect, busy = false }: ResultL
         onClick={() => setOpen(value => !value)}
       >Analyze <span aria-hidden="true">▾</span></button>
       {open && <div className="ui-result-layout-menu" role="menu" aria-label="Analysis views">
-        <button type="button" role="menuitemradio" aria-checked={active === 'charts'} onClick={() => choose('charts')}>Charts</button>
-        <button type="button" role="menuitemradio" aria-checked={active === 'mini-charts'} onClick={() => choose('mini-charts')}>Mini Charts</button>
-        <button type="button" role="menuitemradio" aria-checked={active === 'diff'} onClick={() => choose('diff')}>Diff</button>
-        <button type="button" role="menuitemradio" aria-checked={active === 'explore'} onClick={() => choose('explore')}>Explore</button>
-        <button type="button" role="menuitemradio" aria-checked={active === 'analytical'} onClick={() => choose('analytical')}>Analytical</button>
-        <button type="button" role="menuitemradio" aria-checked={active === 'pivot'} onClick={() => choose('pivot')}>Pivot…</button>
+        {analysisLayouts.map(layout => <button type="button" role="menuitemradio" aria-checked={active === layout} key={layout} onClick={() => choose(layout)}>{RESULT_LAYOUT_LABELS[layout]}</button>)}
       </div>}
-    </div>
+    </div>}
   </div>;
 }
 
@@ -508,6 +517,8 @@ export interface ResultViewToolbarProps {
   readonly rowCount?: number;
   /** Hides the aggregate/group/pivot analysis actions for non-tabular results such as Logs. */
   readonly showAnalysis?: boolean;
+  /** Hides the pivot action when the host cannot run host-side grouping. */
+  readonly showPivot?: boolean;
   /** Hides the table filter/sort controls for non-tabular results such as Logs. */
   readonly showTableControls?: boolean;
   /** Hides the toolbar sort shortcut; column headers remain sortable. */
@@ -597,7 +608,7 @@ function GlobalFilterInput({
 }
 
 /** Product-neutral controls for the common result view state. */
-export function ResultViewToolbar({ columns, view, onChange, onRefresh, onCopy, onCopyAll, copyingAll = false, copyAllLabel, onExport, onAggregate, onGroup, onPivot, onRowView, rowViewActive = false, activeAnalysis, analysisBusy = false, leading, actions, rowCount, showAnalysis = true, showTableControls = true, showSort = true, showGroup = true, globalFilterDebounceMs = 200 }: ResultViewToolbarProps): ReactNode {
+export function ResultViewToolbar({ columns, view, onChange, onRefresh, onCopy, onCopyAll, copyingAll = false, copyAllLabel, onExport, onAggregate, onGroup, onPivot, onRowView, rowViewActive = false, activeAnalysis, analysisBusy = false, leading, actions, rowCount, showAnalysis = true, showPivot = true, showTableControls = true, showSort = true, showGroup = true, globalFilterDebounceMs = 200 }: ResultViewToolbarProps): ReactNode {
   const firstColumn = columns[0]?.name;
   const canSelectColumn = firstColumn !== undefined;
   const aggregateActive = activeAnalysis === 'aggregate' || (activeAnalysis === undefined && view.aggregation !== undefined);
@@ -617,7 +628,7 @@ export function ResultViewToolbar({ columns, view, onChange, onRefresh, onCopy, 
     {showTableControls && showSort && <button type="button" className="ui-result-toolbar-icon" aria-label="Sort" title={view.sorting.length > 0 ? (sortDescending ? 'Sort ascending' : 'Sort descending') : 'Sort ascending'} aria-pressed={view.sorting.length > 0} disabled={!canSelectColumn && view.sorting.length === 0} onClick={() => onChange({ sorting: view.sorting.length > 0 ? (sortDescending ? [] : [{ column: view.sorting[0]?.column ?? firstColumn ?? '', descending: true }]) : firstColumn === undefined ? [] : [{ column: firstColumn, descending: false }] })}><MenuIcon name={view.sorting.length > 0 && sortDescending ? 'arrow-down' : 'arrow-up'} /></button>}
     {showAnalysis && showGroup && <button type="button" className="ui-result-toolbar-icon" aria-label="Group" title="Group" aria-pressed={groupActive} disabled={analysisBusy || (!canSelectColumn && view.grouping.length === 0)} onClick={() => onGroup ? onGroup() : onChange({ grouping: view.grouping.length > 0 ? [] : firstColumn === undefined ? [] : [firstColumn] })}><MenuIcon name="layers" /></button>}
     {showAnalysis && <button type="button" className="ui-result-toolbar-icon" aria-label="Aggregate" title="Aggregate" aria-pressed={aggregateActive} disabled={analysisBusy} onClick={() => onAggregate ? onAggregate() : onChange({ aggregation: view.aggregation === undefined ? 'count' : undefined })}><MenuIcon name="bar-chart" /></button>}
-    {showAnalysis && <button type="button" className="ui-result-toolbar-icon" aria-label="Pivot" title="Pivot: choose rows, columns, values and aggregation" aria-pressed={pivotActive} disabled={analysisBusy || (!canSelectColumn && view.pivotColumn === undefined)} onClick={() => onPivot ? onPivot() : onChange({ pivotColumn: view.pivotColumn === undefined ? firstColumn : undefined })}><MenuIcon name="git-branch" /></button>}
+    {showAnalysis && showPivot && <button type="button" className="ui-result-toolbar-icon" aria-label="Pivot" title="Pivot: choose rows, columns, values and aggregation" aria-pressed={pivotActive} disabled={analysisBusy || (!canSelectColumn && view.pivotColumn === undefined)} onClick={() => onPivot ? onPivot() : onChange({ pivotColumn: view.pivotColumn === undefined ? firstColumn : undefined })}><MenuIcon name="git-branch" /></button>}
     {onRowView && <button type="button" className="ui-result-toolbar-icon" aria-label="Row View" title="Row View (select 1–10 rows to compare vertically)" aria-pressed={rowViewActive} onClick={onRowView}><MenuIcon name="rows" /></button>}
     {onRefresh && <button type="button" className="ui-result-toolbar-icon" aria-label="Refresh" title="Refresh" onClick={onRefresh}><MenuIcon name="refresh" /></button>}
     {onCopy && <button type="button" className="ui-result-toolbar-icon" aria-label="Copy" title="Copy" onClick={onCopy}><MenuIcon name="copy" /></button>}

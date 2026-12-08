@@ -8,6 +8,7 @@ jest.mock('../utils/logger', () => ({
 }));
 
 let mockDiskBudgetBytes = Number.POSITIVE_INFINITY;
+let mockEffectiveSpillThreshold = 5;
 
 jest.mock('../core/resultDataProvider/diskBackedSettings', () => ({
     getDiskBackedResultsSettings: () => ({
@@ -16,7 +17,7 @@ jest.mock('../core/resultDataProvider/diskBackedSettings', () => ({
         memoryRowThreshold: 5,
         insertBatchSize: 100,
     }),
-    getEffectiveSpillThreshold: () => 5,
+    getEffectiveSpillThreshold: () => mockEffectiveSpillThreshold,
     getDiskBudgetBytes: () => mockDiskBudgetBytes,
     isDiskBackedResultsAvailable: () => {
         try {
@@ -28,6 +29,13 @@ jest.mock('../core/resultDataProvider/diskBackedSettings', () => ({
         }
     },
 }));
+
+// Keep the forced-spill boundary small so the regression can be exercised
+// without inserting hundreds of thousands of fixture rows.
+jest.mock('../core/resultDataProvider/types', () => {
+    const actual = jest.requireActual('../core/resultDataProvider/types');
+    return { ...actual, DISK_BACKED_WEBVIEW_STREAM_CAP: 10 };
+});
 
 jest.mock(
     'vscode',
@@ -56,6 +64,7 @@ jest.mock(
 import { ResultStateManager } from '../state/resultStateManager';
 import { diskBackedStoreRegistry } from '../core/resultDataProvider/diskBackedStoreRegistry';
 import { SqliteResultStore } from '../core/resultDataProvider/sqliteResultStore';
+import { DISK_BACKED_WEBVIEW_STREAM_CAP } from '../core/resultDataProvider/types';
 
 function isNodeSqliteAvailable(): boolean {
     try {
@@ -80,6 +89,7 @@ describeIfSqlite('ResultStateManager disk-backed migration', () => {
         manager.disposeAllDiskStores();
         manager.dispose();
         mockDiskBudgetBytes = Number.POSITIVE_INFINITY;
+        mockEffectiveSpillThreshold = 5;
     });
 
     it('keeps rows in memory when the on-disk budget is exhausted', () => {
@@ -110,6 +120,36 @@ describeIfSqlite('ResultStateManager disk-backed migration', () => {
         expect(resultSet.storageMode ?? 'memory').toBe('memory');
         expect(resultSet.data).toHaveLength(5);
         expect(resultSet.diskStoreId).toBeUndefined();
+    });
+
+    it('force-spills once the stream crosses the webview row cap', () => {
+        mockEffectiveSpillThreshold = 1_000_000;
+        const sourceUri = 'file:///webview-cap.sql';
+        manager.startExecution(sourceUri);
+
+        manager.appendStreamingChunk(sourceUri, {
+            columns: [{ name: 'id', type: 'INTEGER' }],
+            rows: [[1]],
+            isFirstChunk: true,
+            isLastChunk: false,
+            totalRowsSoFar: 1,
+            limitReached: false,
+        }, 'SELECT * FROM t');
+        expect(manager.resultsMap.get(sourceUri)![1].storageMode ?? 'memory').toBe('memory');
+
+        const migrateResult = manager.appendStreamingChunk(sourceUri, {
+            columns: [],
+            rows: [[2]],
+            isFirstChunk: false,
+            isLastChunk: false,
+            totalRowsSoFar: DISK_BACKED_WEBVIEW_STREAM_CAP + 1,
+            limitReached: false,
+        }, 'SELECT * FROM t');
+
+        expect(migrateResult.type).toBe('diskBackedActivate');
+        const resultSet = manager.resultsMap.get(sourceUri)![1];
+        expect(resultSet.storageMode).toBe('sqlite');
+        expect(resultSet.totalRowCount).toBe(DISK_BACKED_WEBVIEW_STREAM_CAP + 1);
     });
 
     it('migrates to SQLite and clears host data when threshold is reached', () => {

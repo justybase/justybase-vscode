@@ -17,6 +17,14 @@ export const DATA_GRID_DEFAULT_VIEWPORT_HEIGHT = 480;
 export const DATA_GRID_DEFAULT_VIEWPORT_WIDTH = 960;
 export const DATA_GRID_ROW_NUMBER_WIDTH = 48;
 export const DATA_GRID_VIRTUAL_OVERSCAN_ROWS = 8;
+/** Rows fetched per viewport window when a host pages disk-backed results. */
+export const DATA_GRID_WINDOW_PAGE_ROWS = 2_000;
+/**
+ * Highest row count that still fits a Chromium scroll extent at the fixed row
+ * height. Above this the renderer must fall back to append-only paging instead
+ * of virtualizing every host row.
+ */
+export const DATA_GRID_MAX_VIRTUAL_ROWS = 1_000_000;
 /** Columns below this count are always rendered; wide results are windowed. */
 export const DATA_GRID_COLUMN_WINDOW_THRESHOLD = 24;
 export const DATA_GRID_COLUMN_OVERSCAN = 2;

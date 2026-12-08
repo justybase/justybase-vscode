@@ -13,6 +13,7 @@ import {
     normalizeSharedColumns,
     normalizeSharedResultSet,
     sharedAnalysisQuerySpec,
+    sharedDiskQuerySpec,
 } from '../sharedView.js';
 import { asHostMessage } from '../protocol.js';
 
@@ -71,6 +72,10 @@ describe('shared VS Code Result Panel adapter', () => {
             { name: 'id', type: 'INTEGER' },
             { name: 'amount', type: 'NUMERIC', scale: 2 },
             { name: 'name', type: undefined },
+        ]);
+        expect(normalizeSharedColumns([{ name: 'ID' }, { name: 'ID' }])).toEqual([
+            { name: 'ID' },
+            { name: 'ID', key: 'ID\u0000' + '1' },
         ]);
         expect(decodeSharedRows([[1], 'not a row', null])).toEqual([[1]]);
         expect(decodeSharedRows(encode([[2, 'two']]))).toEqual([[2, 'two']]);
@@ -485,6 +490,95 @@ describe('shared VS Code Result Panel adapter', () => {
         result = controller.activeResult();
         expect(controller.getRows(result)).toEqual([[1], [2], [3]]);
         expect(result).toMatchObject({ loadedRowCount: 3, totalRowCount: 3 });
+        controller.dispose();
+    });
+
+    it('replaces the grid window for arbitrary scroll offsets and ignores stale windows', () => {
+        const controller = new SharedResultPanelController();
+        controller.handleHostMessage({
+            command: 'diskBackedActivate',
+            sourceUri: 'file:///query.sql',
+            resultSetIndex: 0,
+            resultSetId: 'disk-result',
+            totalRows: 260_000,
+            columns: [{ name: 'id', type: 'INTEGER' }],
+            rows: [[1]],
+            limitReached: false,
+        });
+        let result = controller.activeResult()!;
+        controller.requestRowWindow(result, 259_000, 260_000);
+        controller.handleHostMessage({
+            command: 'rowWindow',
+            sourceUri: 'file:///query.sql',
+            resultSetIndex: 0,
+            offset: 259_000,
+            rows: [[259_001], [259_002]],
+            requestId: 1,
+            totalRows: 260_000,
+        });
+        result = controller.activeResult()!;
+        expect(controller.getRowWindowStart(result)).toBe(259_000);
+        expect(controller.getRows(result)).toEqual([[259_001], [259_002]]);
+        expect(result).toMatchObject({ loadedRowCount: 2, totalRowCount: 260_000 });
+
+        // A newer scroll position supersedes an in-flight window; the older
+        // response must not replace the rows under the viewport.
+        controller.requestRowWindow(result, 100_000, 102_000);
+        controller.requestRowWindow(result, 200_000, 202_000);
+        controller.handleHostMessage({
+            command: 'rowWindow',
+            sourceUri: 'file:///query.sql',
+            resultSetIndex: 0,
+            offset: 100_000,
+            rows: [[100_001]],
+            requestId: 2,
+            totalRows: 260_000,
+        });
+        expect(controller.getRowWindowStart(controller.activeResult()!)).toBe(259_000);
+        controller.handleHostMessage({
+            command: 'rowWindow',
+            sourceUri: 'file:///query.sql',
+            resultSetIndex: 0,
+            offset: 200_000,
+            rows: [[200_001]],
+            requestId: 3,
+            totalRows: 260_000,
+        });
+        expect(controller.getRowWindowStart(controller.activeResult()!)).toBe(200_000);
+        expect(controller.getRows(controller.activeResult()!)).toEqual([[200_001]]);
+        controller.dispose();
+    });
+
+    it('resolves disk filters and sorting through duplicate column keys', () => {
+        const controller = new SharedResultPanelController();
+        controller.handleHostMessage(hydrateMessage([{
+            resultSetId: 'duplicate-result',
+            columns: [
+                { name: 'ID', type: 'INTEGER', key: 'ID' },
+                { name: 'ID', type: 'INTEGER', key: 'ID\u0000' + '1' },
+            ],
+            data: [[1, 20], [2, 10]],
+            totalRowCount: 2,
+        }]));
+        const result = controller.activeResult()!;
+
+        expect(sharedDiskQuerySpec({
+            ...result,
+            view: {
+                ...result.view,
+                columnFilterDefinitions: {
+                    ['ID\u0000' + '1']: { operator: 'in', value: '', values: [20] },
+                },
+                sorting: [{ column: 'ID\u0000' + '1', descending: true }],
+            },
+        })).toEqual({
+            columnFilters: [{ columnIndex: 1, values: [20] }],
+            sorting: [{ columnIndex: 1, desc: true }],
+        });
+        expect(sharedAnalysisQuerySpec({
+            ...result,
+            view: { ...result.view, columnFilters: { ['ID\u0000' + '1']: '20' } },
+        }, 'ID\u0000' + '1')).toBeUndefined();
         controller.dispose();
     });
 
@@ -996,6 +1090,82 @@ describe('shared VS Code Result Panel adapter', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
         expect(await screen.findByRole('cell', { name: 'one' })).toBeInTheDocument();
         expect(screen.getByRole('cell', { name: 'two' })).toBeInTheDocument();
+        controller.dispose();
+    });
+
+    it('does not persist an empty value list as an active filter', async () => {
+        const controller = new SharedResultPanelController();
+        controller.handleHostMessage(hydrateMessage([{
+            resultSetId: 'empty-filter-result',
+            columns: [{ name: 'id', type: 'INTEGER' }, { name: 'label', type: 'VARCHAR' }],
+            data: [[1, 'one'], [2, 'two']],
+            totalRowCount: 2,
+        }]));
+        render(<SharedResultPanelApp controller={controller} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Open filter for label' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Deselect all' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+        expect(controller.activeResult()?.view.columnFilterDefinitions?.label).toBeUndefined();
+        expect(await screen.findByRole('cell', { name: 'one' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: 'two' })).toBeInTheDocument();
+        controller.dispose();
+    });
+
+    it('shows an empty persisted value list without an active filter chip', () => {
+        const controller = new SharedResultPanelController();
+        controller.handleHostMessage(hydrateMessage([{
+            resultSetId: 'stale-empty-filter-result',
+            columns: [{ name: 'label', type: 'VARCHAR' }],
+            data: [['one'], ['two']],
+            totalRowCount: 2,
+        }]));
+        const result = controller.activeResult()!;
+        controller.updateView(result.resultSetId, {
+            columnFilterDefinitions: { label: { operator: 'in', value: '', values: [] } },
+        });
+        render(<SharedResultPanelApp controller={controller} />);
+
+        expect(screen.getByRole('button', { name: 'Open filter for label' })).not.toHaveClass('active');
+        expect(screen.getByRole('cell', { name: 'one' })).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: 'two' })).toBeInTheDocument();
+        controller.dispose();
+    });
+
+    it('hides host actions that are not listed by the mounting host', () => {
+        document.body.innerHTML = '<div id="shared-ui-root" data-justybase-host-actions="insertCellContent"></div>';
+        const controller = new SharedResultPanelController();
+
+        expect(controller.supportsHostAction('insertCellContent')).toBe(true);
+        expect(controller.supportsHostAction('refresh')).toBe(false);
+        expect(controller.supportsHostAction('openValueViewer')).toBe(false);
+        expect(controller.supportsHostAction('analysis')).toBe(false);
+        expect(controller.supportsHostAction('explore')).toBe(false);
+        controller.dispose();
+    });
+
+    it('renders no host-dependent toolbar or menu actions for the notebook Full Grid', () => {
+        document.body.innerHTML = '<div id="shared-ui-root" data-justybase-host-actions="insertCellContent"></div>';
+        const controller = new SharedResultPanelController();
+        controller.handleHostMessage(hydrateMessage([{
+            resultSetId: 'full-grid-result',
+            columns: [{ name: 'id', type: 'INTEGER' }, { name: 'label', type: 'VARCHAR' }],
+            data: [[1, 'one']],
+            totalRowCount: 1,
+        }]));
+        render(<SharedResultPanelApp controller={controller} />);
+
+        expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Pivot' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+        expect(screen.getByRole('menuitemradio', { name: 'Charts' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitemradio', { name: 'Explore' })).toBeNull();
+        expect(screen.queryByRole('menuitemradio', { name: 'Pivot' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'More result actions' }));
+        expect(screen.queryByRole('menuitem', { name: 'Group in database' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Aggregate in database' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Refresh SQL' })).toBeNull();
         controller.dispose();
     });
 

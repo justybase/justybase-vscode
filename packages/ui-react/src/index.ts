@@ -1,7 +1,7 @@
 /* istanbul ignore file -- this barrel only re-exports already-covered modules. */
 export { uiTokens } from './tokens';
 export type { UiTokens } from './tokens';
-export { calculateDataGridColumnWindow, calculateDataGridVirtualWindow, DataGridColumnMenu, formatDataGridCellValue, moveDataGridColumnOrder, processDataGridRowIndices, processDataGridRows, reorderDataGridGrouping, resolveDataGridColumnIndexes, resolveDataGridColumnOrder, resolveDataGridColumns, resolveDataGridNavigationTarget, resolveDataGridScrollTop } from './dataGrid';
+export { calculateDataGridColumnWindow, calculateDataGridVirtualWindow, DATA_GRID_MAX_VIRTUAL_ROWS, DATA_GRID_WINDOW_PAGE_ROWS, DataGridColumnMenu, formatDataGridCellValue, moveDataGridColumnOrder, processDataGridRowIndices, processDataGridRows, reorderDataGridGrouping, resolveDataGridColumnIndexes, resolveDataGridColumnOrder, resolveDataGridColumns, resolveDataGridNavigationTarget, resolveDataGridScrollTop } from './dataGrid';
 export type { DataGridCellContext, DataGridCellEdit, DataGridColumnAction, DataGridColumnFilterRequest, DataGridCopyPayload, DataGridExtraGroup, DataGridHandle, DataGridProps, DataGridSelection, DataGridSelectionRange } from './dataGrid';
 export type { DataGridColumnMenuProps } from './dataGrid';
 export type { DataGridColumnWindow, DataGridNavigationRequest, DataGridNavigationTarget } from './dataGrid';

@@ -38,6 +38,7 @@ import type {
 } from '../results/databaseGroupingSql';
 import { diskQuerySpecIsActive } from '../core/resultDataProvider/types';
 import { bucketizePayloadSize, formatPerformanceEvent } from '../services/perf/performanceEvents';
+import { formatLegacyInsertCellContent } from './insertCellContentFormatting';
 import { getUxPerfSession } from '../services/perf/uxPerfSession';
 import type { ResultSet } from '../types';
 import { getLogger } from '../utils/logger';
@@ -1713,31 +1714,6 @@ export class ResultPanelMessageHandler {
         }
     }
 
-    private _formatLegacyInsertCellContent(text: string, dataType?: string): string {
-        const normalizedText = text ?? '';
-        const lowerDataType = dataType?.toLowerCase() || '';
-        const isNumericType = lowerDataType.includes('int')
-            || lowerDataType.includes('numeric')
-            || lowerDataType.includes('decimal')
-            || lowerDataType.includes('float')
-            || lowerDataType.includes('double')
-            || lowerDataType.includes('real')
-            || lowerDataType.includes('number');
-        const isBoolean = /^(true|false)$/i.test(normalizedText.trim());
-        const normalizedNumericText = normalizedText.replace(/\s+/g, '');
-        const isNumericValue = /^[-+]?\d+(?:\.\d+)?$/.test(normalizedNumericText);
-
-        if (isBoolean) {
-            return normalizedText.trim().toUpperCase();
-        }
-
-        if (isNumericType && isNumericValue) {
-            return normalizedNumericText;
-        }
-
-        return `'${normalizedText.replace(/'/g, "''")}'`;
-    }
-
     private _handleInsertCellContent(text: string, dataType?: string, sqlText?: string): void {
         const activeEditor = vscode.window.activeTextEditor;
         if (!activeEditor) {
@@ -1745,7 +1721,7 @@ export class ResultPanelMessageHandler {
             return;
         }
 
-        const formattedValue = sqlText || this._formatLegacyInsertCellContent(text, dataType);
+        const formattedValue = sqlText || formatLegacyInsertCellContent(text, dataType);
 
         const position = activeEditor.selection.active;
         activeEditor.edit(editBuilder => {

@@ -764,6 +764,19 @@ body.vscode-high-contrast-light .ui-data-grid-scroll {
   height: calc(var(--jb-grid-row-height) - 1px);
 }
 
+/* Host-paged grids mount these rows while the window under the viewport is in
+   flight. They keep the gutter ordinal visible without looking like data. */
+.ui-data-grid tbody tr.ui-data-grid-placeholder-row > th[scope='row'],
+.ui-data-grid tbody tr.ui-data-grid-placeholder-row > td {
+  color: var(--justybase-grid-muted);
+  font-style: italic;
+  background: transparent;
+}
+
+.ui-data-grid tbody tr.ui-data-grid-placeholder-row > td.ui-data-grid-placeholder-cell {
+  padding-inline-start: 12px;
+}
+
 .ui-data-grid tr.ui-data-grid-virtual-spacer td {
   height: 0;
   min-height: 0;

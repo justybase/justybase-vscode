@@ -39,7 +39,7 @@ The result panel supports **three complementary execution layers**. They are not
 
 - Automatic when `justybase.results.diskBackedResults.enabled` is true and row count reaches `min(memoryRowThreshold, rowThreshold)` (defaults **25,000** / **500,000**).
 - Requires Node.js with `node:sqlite` (Node 22.5+).
-- Stores the **fetched** dataset in a temp SQLite file; the grid shows a scroll window (~2,000 rows).
+- Stores the **fetched** dataset in a temp SQLite file; the grid keeps a ~2,000-row window in the webview and replaces it as the viewport moves, while the scrollbar spans the full spilled dataset.
 - Filters, sort, distinct values, grouping, and aggregations use `diskQuerySpec` (SQL on the spill table).
 - Does **not** see rows beyond what was fetched from the database.
 - **Inline editing is disabled** for disk-backed result sets.

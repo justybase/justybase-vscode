@@ -106,7 +106,9 @@ layouts. Explore still reuses its DOM feature module behind a React-owned host
 because it owns the server-side pivot, ECharts composer/ranking and
 full-statistics workflows. Selection geometry and typed copy formats live in
 `@justybase/ui-core` (`resultGridSelection`, `resultCopyFormats`) so range and
-clipboard semantics stay centralized. Typed inline editing uses the same
+clipboard semantics stay centralized. The shared grid virtualizes rows and
+caches the projected search text for in-memory global filters, so typing a
+query does not re-format every cell. Typed inline editing uses the same
 package (`resultCellEditing`); the shared panel stages pending edits and posts
 the host-reviewed `saveEdits` request, while schema navigation remains
 host-owned.

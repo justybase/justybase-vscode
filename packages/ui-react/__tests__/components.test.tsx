@@ -245,6 +245,58 @@ describe('shared React presentation', () => {
     })).toEqual([[20260315]]);
   });
 
+  it('reuses projected row text without matching across cell boundaries', () => {
+    const columns = [{ name: 'LEFT', type: 'VARCHAR' }, { name: 'RIGHT', type: 'VARCHAR' }];
+    const rows = [['alpha', 'beta'], ['gamma', null]] as const;
+    const view = { globalFilter: 'ph', columnFilters: {}, sorting: [], grouping: [] };
+
+    expect(processDataGridRows(columns, rows, view)).toEqual([['alpha', 'beta']]);
+    // A second query against the same row identity exercises the cached projection.
+    expect(processDataGridRows(columns, rows, { ...view, globalFilter: 'et' })).toEqual([['alpha', 'beta']]);
+    // "hab" spans alpha|beta only if the per-cell separator is ignored.
+    expect(processDataGridRows(columns, rows, { ...view, globalFilter: 'hab' })).toEqual([]);
+  });
+
+  it('invalidates projected row text when column metadata changes', () => {
+    const rows = [[1234.5]] as const;
+    const view = { globalFilter: '1 234.50', columnFilters: {}, sorting: [], grouping: [] };
+
+    expect(processDataGridRows([{ name: 'VALUE', type: 'NUMERIC(10,2)' }], rows, view)).toEqual([[1234.5]]);
+    expect(processDataGridRows([{ name: 'VALUE', type: 'NUMERIC(10,0)' }], rows, view)).toEqual([]);
+  });
+
+  it('uses explicit column keys to filter and sort duplicate display names', () => {
+    const columns = [
+      { name: 'ID', type: 'INTEGER', key: 'left-id' },
+      { name: 'ID', type: 'INTEGER', key: 'right-id' },
+    ] as const;
+    const rows = [[1, 20], [2, 10]] as const;
+    const view = { globalFilter: '', columnFilters: {}, sorting: [], grouping: [] };
+
+    expect(processDataGridRows(columns, rows, {
+      ...view,
+      columnFilters: { 'right-id': '20' },
+    })).toEqual([[1, 20]]);
+
+    expect(processDataGridRows(columns, rows, {
+      ...view,
+      sorting: [{ column: 'right-id', descending: false }],
+    })).toEqual([[2, 10], [1, 20]]);
+  });
+
+  it('treats an empty Excel value filter as inactive', () => {
+    const columns = [{ name: 'LABEL', type: 'VARCHAR' }];
+    const rows = [['one'], ['two']] as const;
+
+    expect(processDataGridRows(columns, rows, {
+      globalFilter: '',
+      columnFilters: {},
+      columnFilterDefinitions: { LABEL: { operator: 'in', value: '', values: [] } },
+      sorting: [],
+      grouping: [],
+    })).toEqual([['one'], ['two']]);
+  });
+
   it('uses row-detail metadata when formatting values', () => {
     const onClose = jest.fn();
     render(<RowDetail columns={[{ name: 'DATE', type: 'INTEGER', inferredDateInteger: true }, { name: 'AMOUNT', type: 'NUMERIC', scale: 2 }]} row={[20260315, '1234.5']} onClose={onClose} />);
@@ -279,11 +331,17 @@ describe('shared React presentation', () => {
   it('switches between the table and analysis layouts from the view switcher', async () => {
     const user = userEvent.setup();
     const onSelect = jest.fn();
-    render(<ResultLayoutSwitcher active="table" onSelect={onSelect} />);
+    const { rerender } = render(<ResultLayoutSwitcher active="table" onSelect={onSelect} />);
     expect(screen.getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Analyze' }));
     await user.click(screen.getByRole('menuitemradio', { name: 'Analytical' }));
     expect(onSelect).toHaveBeenCalledWith('analytical');
+
+    rerender(<ResultLayoutSwitcher active="table" onSelect={onSelect} layouts={['table', 'charts', 'analytical']} />);
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Charts' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio', { name: 'Explore' })).toBeNull();
+    expect(screen.queryByRole('menuitemradio', { name: 'Pivot' })).toBeNull();
   });
 
   it('builds a pivot from explicit row, column, value and aggregation choices', async () => {
@@ -926,6 +984,48 @@ describe('shared React presentation', () => {
       expect(renderedRows()[0]).toHaveTextContent('569');
       expect(renderedRows()[renderedRows().length - 1]).toHaveTextContent('587');
       expect(container.querySelector('.ui-data-grid-virtual-spacer')?.getAttribute('aria-hidden')).toBe('true');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('virtualizes the full host row count and requests the window under the viewport', () => {
+    jest.useFakeTimers();
+    try {
+      const rows = Array.from({ length: 2_000 }, (_value, index) => [index + 1]);
+      const onRequestWindow = jest.fn();
+      const renderWindow = (windowRowStart: number, windowRows: readonly unknown[][]) => (
+        <DataGrid
+          resultSetId="windowed-grid"
+          columns={[{ name: 'ID', type: 'INTEGER' }]}
+          rows={windowRows}
+          totalRowCount={260_000}
+          windowRowStart={windowRowStart}
+          onRequestWindow={onRequestWindow}
+        />
+      );
+      const { container, rerender } = render(renderWindow(0, rows));
+      const scroller = container.querySelector<HTMLDivElement>('.ui-data-grid-scroll');
+      expect(scroller).not.toBeNull();
+      if (!scroller) return;
+      Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 120 });
+      act(() => { jest.runOnlyPendingTimers(); });
+      expect(onRequestWindow).not.toHaveBeenCalled();
+
+      scroller.scrollTop = 259_000 * 26;
+      fireEvent.scroll(scroller);
+      act(() => { jest.runOnlyPendingTimers(); });
+      expect(container.querySelector('.ui-data-grid-placeholder-row')).not.toBeNull();
+      expect(onRequestWindow).toHaveBeenCalled();
+      const [start, end] = onRequestWindow.mock.calls[onRequestWindow.mock.calls.length - 1] as [number, number];
+      expect(start).toBeGreaterThan(250_000);
+      expect(end).toBe(260_000);
+
+      rerender(renderWindow(start, Array.from({ length: 260_000 - start }, (_value, index) => [start + index + 1])));
+      act(() => { jest.runOnlyPendingTimers(); });
+      const visibleRowIndex = container.querySelector<HTMLElement>('tbody tr[data-row-index]')?.dataset.rowIndex;
+      expect(Number(visibleRowIndex)).toBeGreaterThanOrEqual(start);
+      expect(container.querySelector('.ui-data-grid-placeholder-row')).toBeNull();
     } finally {
       jest.useRealTimers();
     }

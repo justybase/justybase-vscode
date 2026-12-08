@@ -19,6 +19,8 @@ export interface DataGridFilterConditionState {
 export interface DataGridColumnFilterState {
   readonly columnIndex: number;
   readonly columnName: string;
+  /** Persistence key; differs from `columnName` for duplicate display names. */
+  readonly columnKey?: string;
   readonly left: number;
   readonly top: number;
   /** Viewport-aware cap so the footer actions never fall off-screen. */

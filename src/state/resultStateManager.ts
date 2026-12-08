@@ -17,6 +17,7 @@ import { SqliteResultStore } from '../core/resultDataProvider/sqliteResultStore'
 import { tempFileRegistry } from '../core/tempFileRegistry';
 import {
     DISK_BACKED_FIRST_PAGE_SIZE,
+    DISK_BACKED_WEBVIEW_STREAM_CAP,
     type DiskBackedActivateProps,
     type RowCountUpdateProps,
 } from '../core/resultDataProvider/types';
@@ -1783,6 +1784,7 @@ export class ResultStateManager {
         resultSetIndex: number,
         totalRowsSoFar: number,
         limitReached: boolean,
+        force = false,
     ): AppendStreamingResult | null {
         const props = this.spillResultSetToDisk(
             sourceUri,
@@ -1790,6 +1792,7 @@ export class ResultStateManager {
             resultSetIndex,
             totalRowsSoFar,
             limitReached,
+            force,
         );
         if (!props) {
             return null;
@@ -1993,6 +1996,8 @@ export class ResultStateManager {
                 resultSetIndex,
                 chunk.totalRowsSoFar,
                 chunk.limitReached,
+                chunk.totalRowsSoFar > DISK_BACKED_WEBVIEW_STREAM_CAP
+                    && isDiskBackedResultsAvailable(getDiskBackedResultsSettings()),
             );
             if (migrateResult) {
                 this._syncResultCoreAfterMutation(sourceUri);
@@ -2062,6 +2067,8 @@ export class ResultStateManager {
                     resultSetIndex,
                     chunk.totalRowsSoFar,
                     targetResultSet.limitReached === true,
+                    chunk.totalRowsSoFar > DISK_BACKED_WEBVIEW_STREAM_CAP
+                        && isDiskBackedResultsAvailable(getDiskBackedResultsSettings()),
                 );
                 if (migrateResult) {
                     this._syncResultCoreAfterMutation(sourceUri);

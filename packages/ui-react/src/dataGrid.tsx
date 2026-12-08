@@ -13,6 +13,7 @@ import {
   formatDataGridIdentifierForSql,
   inferDataGridColumnMetadata,
   isDataGridBinaryType,
+  isDataGridIntegerType,
   isDataGridNumericColumn,
   isDataGridTemporalColumn,
   matchesDataGridFilterValue,
@@ -28,9 +29,11 @@ import {
   DATA_GRID_COMPACT_COLUMN_HEADER_HEIGHT,
   DATA_GRID_DEFAULT_VIEWPORT_HEIGHT,
   DATA_GRID_DEFAULT_VIEWPORT_WIDTH,
+  DATA_GRID_MAX_VIRTUAL_ROWS,
   DATA_GRID_ROW_HEIGHT,
   DATA_GRID_ROW_NUMBER_WIDTH,
   DATA_GRID_VIRTUAL_OVERSCAN_ROWS,
+  DATA_GRID_WINDOW_PAGE_ROWS,
   calculateDataGridColumnWindow,
   calculateDataGridVirtualWindow,
   resolveDataGridNavigationTarget,
@@ -40,7 +43,7 @@ import { MenuIcon } from './menuIcons';
 
 export { formatDataGridCellValue } from './resultGridFormatting';
 export type { DataGridColumn, DataGridCopyPayload, DataGridSelection, DataGridSelectionRange } from './dataGridTypes';
-export { calculateDataGridColumnWindow, calculateDataGridVirtualWindow, resolveDataGridNavigationTarget, resolveDataGridScrollTop } from './dataGridVirtualization';
+export { calculateDataGridColumnWindow, calculateDataGridVirtualWindow, DATA_GRID_MAX_VIRTUAL_ROWS, DATA_GRID_WINDOW_PAGE_ROWS, resolveDataGridNavigationTarget, resolveDataGridScrollTop } from './dataGridVirtualization';
 export type { DataGridColumnWindow, DataGridNavigationRequest, DataGridNavigationTarget, DataGridVirtualWindow } from './dataGridVirtualization';
 
 export type DataGridViewState = Pick<UiResultViewState, 'globalFilter' | 'columnFilters' | 'columnFilterDefinitions' | 'sorting' | 'grouping'> &
@@ -251,6 +254,19 @@ export interface DataGridProps {
   /** Host formatting preferences (grouping, decimal scale and separators) per column. */
   readonly getColumnFormatting?: (column: DataGridColumn, columnIndex: number) => DataGridFormattingOptions | undefined;
   readonly totalRowCount?: number;
+  /**
+   * Absolute index of `rows[0]` when the host pages rows by viewport window.
+   * Supplying `onRequestWindow` enables absolute-index virtualization over
+   * `totalRowCount`, so the scrollbar spans every host row and the visible
+   * window is fetched on demand instead of appending pages toward the end.
+   */
+  readonly windowRowStart?: number;
+  /**
+   * Requests the host-owned row window covering `[start, end)`. Only used
+   * together with `windowRowStart`; the host should replace, not append, the
+   * loaded rows. Windowed grids always run with `clientProcessing` disabled.
+   */
+  readonly onRequestWindow?: (start: number, end: number) => void;
   readonly scroll?: GridScrollPosition;
   readonly onScroll?: (position: GridScrollPosition) => void;
   /** Requests the next adapter-owned page when the rendered rows near the end. */
@@ -338,6 +354,7 @@ export interface DataGridExtraGroup {
 interface IndexedRow {
   readonly values: readonly unknown[];
   readonly sourceIndex: number;
+  sortKeys?: readonly PreparedSortKey[];
 }
 
 /**
@@ -549,6 +566,8 @@ function parseTemporalSortValue(value: unknown, metadata: DataGridCellMetadata =
 function columnKey(column: DataGridColumn, index: number): string {
   // Persist a semantic key instead of the position. Keep accepting the
   // historical numeric key below so existing saved views still resolve.
+  const explicitKey = column.key?.trim();
+  if (explicitKey) return explicitKey;
   const name = column.name.trim();
   return name.length > 0 ? name : `column-${index}`;
 }
@@ -716,6 +735,10 @@ function filterValueKey(value: unknown): string {
 }
 
 function resolveColumnIndex(columns: readonly DataGridColumn[], key: string): number {
+  // Explicit keys disambiguate duplicate display names. Check them before
+  // falling back to the historical name/index forms.
+  const keyed = columns.findIndex(column => column.key === key);
+  if (keyed >= 0) return keyed;
   const named = columns.findIndex(column => column.name === key);
   if (named >= 0) return named;
   if (/^[0-9]+$/u.test(key)) {
@@ -855,11 +878,24 @@ export function resolveDataGridColumns(
   columns: readonly DataGridColumn[],
   rows: readonly (readonly unknown[])[],
 ): readonly DataGridColumn[] {
+  // Typed columns are the common case for result and export paths. Avoid
+  // copying the column list and sampling the first 100 rows again when there
+  // is nothing left to infer. Declared integer types still need the date
+  // sample pass until the YYYYMMDD heuristic has run for that result identity.
+  if (columns.every(column => {
+    if (column.type === undefined && column.inferredNumericKind === undefined) return false;
+    if (column.inferredDateInteger === undefined && isDataGridIntegerType(column.type)) return false;
+    return true;
+  })) {
+    return columns;
+  }
   return columns.map((column, columnIndex) => ({
     ...column,
     ...inferDataGridColumnMetadata(column, rows.slice(0, 100).map(row => row[columnIndex])),
   }));
 }
+
+const DATA_GRID_SORT_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 function compareValues(left: unknown, right: unknown, leftColumn: DataGridCellMetadata, rightColumn = leftColumn): number {
   if (left === null || left === undefined) return right === null || right === undefined ? 0 : -1;
@@ -878,7 +914,259 @@ function compareValues(left: unknown, right: unknown, leftColumn: DataGridCellMe
     const rightDecimal = parseComparableDecimal(right);
     if (leftDecimal && rightDecimal) return compareComparableDecimals(leftDecimal, rightDecimal);
   }
-  return cellText(left, leftColumn).localeCompare(cellText(right, rightColumn), undefined, { numeric: true, sensitivity: 'base' });
+  return DATA_GRID_SORT_COLLATOR.compare(cellText(left, leftColumn), cellText(right, rightColumn));
+}
+
+interface RowFilterEntry {
+  readonly column: DataGridColumn;
+  readonly columnIndex: number;
+  readonly filter: string;
+  readonly definition?: UiResultColumnFilterDefinition;
+}
+
+interface RowFilterContext {
+  readonly columns: readonly DataGridColumn[];
+  readonly globalFilter: string;
+  readonly globalFilterLower: string;
+  readonly globalFilterCompact: string;
+  readonly entries: readonly RowFilterEntry[];
+  readonly active: boolean;
+}
+
+interface RowSearchText {
+  readonly lower: readonly string[];
+  readonly compact: readonly string[];
+}
+
+interface RowSearchCache {
+  readonly signature: string;
+  /** Absent when the projection exceeded the byte budget. */
+  readonly text?: RowSearchText;
+}
+
+const DATA_GRID_FILTER_GROUPING_PATTERN = /[\s\u00A0\u202F,]/gu;
+/**
+ * Building the searchable text for every cell is the dominant cost of a global
+ * filter. Keep the projected text keyed by the row array so typing a longer
+ * query (or any later filter) reuses it while the result data is unchanged.
+ * The caps cover the in-memory result range (the default spill threshold is
+ * 25k rows) while keeping the retained strings bounded; disk-backed grids
+ * filter through their adapter instead.
+ */
+const ROW_SEARCH_CACHE_ROW_LIMIT = 25_000;
+const ROW_SEARCH_CACHE_CELL_LIMIT = 1_000_000;
+/** Approximate retained UTF-16 payload, not exact heap size. */
+const ROW_SEARCH_CACHE_BYTE_LIMIT = 48 * 1024 * 1024;
+const ROW_SEARCH_PREWARM_CELL_LIMIT = 500_000;
+const ROW_SEARCH_PREWARM_DELAY_MS = 600;
+const rowSearchCache = new WeakMap<readonly (readonly unknown[])[], Map<string, RowSearchCache>>();
+
+function columnMetadataSignature(columns: readonly DataGridColumn[]): string {
+  // JSON keeps the signature unambiguous even though duplicate-column keys
+  // may themselves contain separator characters.
+  return JSON.stringify(columns.map(column => [
+    column.key ?? '',
+    column.name,
+    column.type ?? '',
+    column.scale ?? '',
+    column.inferredNumericKind ?? '',
+    column.inferredDateInteger ? '1' : '0',
+  ]));
+}
+
+function isPlainTextColumn(column: DataGridColumn): boolean {
+  return !isDataGridBinaryType(column.type) && !/BOOL/iu.test(column.type ?? '') && column.inferredNumericKind === undefined && column.inferredDateInteger !== true && !isDataGridNumericColumn(column);
+}
+
+function buildRowSearchText(
+  rows: readonly (readonly unknown[])[],
+  columns: readonly DataGridColumn[],
+): RowSearchText | undefined {
+  const lower: string[] = new Array(rows.length);
+  const compact: string[] = new Array(rows.length);
+  const plainTextColumns = columns.map(column => isPlainTextColumn(column));
+  let estimatedBytes = 0;
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const values = rows[rowIndex]!;
+    const lowerParts: string[] = [];
+    const compactParts: string[] = [];
+    for (let columnIndex = 0; columnIndex < values.length; columnIndex += 1) {
+      const value = values[columnIndex];
+      if (value === null || value === undefined) continue;
+      const column = columns[columnIndex];
+      // Plain string columns already display their value verbatim. Skipping
+      // canonical formatting here removes most allocations from the first
+      // filter pass without changing any visible or searchable text.
+      const plainText = typeof value === 'string' && plainTextColumns[columnIndex] === true;
+      const text = plainText
+        ? value.toLowerCase()
+        : formatDataGridCellValue(value, column?.type, column).toLowerCase();
+      const compactText = text.replace(DATA_GRID_FILTER_GROUPING_PATTERN, '');
+      lowerParts.push(text);
+      compactParts.push(compactText);
+      estimatedBytes += (text.length + compactText.length) * 2;
+      if (estimatedBytes > ROW_SEARCH_CACHE_BYTE_LIMIT) return undefined;
+    }
+    // The NUL separator cannot occur in a user query, so a match can never
+    // span two adjacent cells.
+    lower[rowIndex] = lowerParts.join('\u0000');
+    compact[rowIndex] = compactParts.join('\u0000');
+  }
+  return { lower, compact };
+}
+
+function resolveRowSearchText(
+  rows: readonly (readonly unknown[])[],
+  columns: readonly DataGridColumn[],
+  getCellMetadata: CellMetadataResolver | undefined,
+): RowSearchText | undefined {
+  if (getCellMetadata !== undefined
+    || rows.length > ROW_SEARCH_CACHE_ROW_LIMIT
+    || rows.length * columns.length > ROW_SEARCH_CACHE_CELL_LIMIT) {
+    return undefined;
+  }
+  const signature = columnMetadataSignature(columns);
+  const bySignature = rowSearchCache.get(rows);
+  const cached = bySignature?.get(signature);
+  if (cached) return cached.text;
+  const text = buildRowSearchText(rows, columns);
+  const entry: RowSearchCache = { signature, ...(text === undefined ? {} : { text }) };
+  if (bySignature) bySignature.set(signature, entry);
+  else rowSearchCache.set(rows, new Map([[signature, entry]]));
+  return text;
+}
+
+function hasActiveFilterDefinition(definition: UiResultColumnFilterDefinition | undefined): boolean {
+  if (!definition) return false;
+  // An Excel value list with no selected values is not an active criterion.
+  return definition.operator !== 'in' || (definition.values?.length ?? 0) > 0;
+}
+
+function createRowFilterContext(view: DataGridViewState, columns: readonly DataGridColumn[]): RowFilterContext {
+  const globalFilter = view.globalFilter.trim();
+  const globalFilterLower = globalFilter.toLowerCase();
+  const entries: RowFilterEntry[] = [];
+  for (let columnIndex = 0; columnIndex < columns.length; columnIndex += 1) {
+    const column = columns[columnIndex]!;
+    const filter = filterValue(view, column, columnIndex).trim();
+    const definition = filterDefinition(view, column, columnIndex);
+    if (filter.length === 0 && !hasActiveFilterDefinition(definition)) continue;
+    entries.push({
+      column,
+      columnIndex,
+      filter,
+      ...(definition === undefined ? {} : { definition }),
+    });
+  }
+  return {
+    columns,
+    globalFilter,
+    globalFilterLower,
+    globalFilterCompact: globalFilterLower.replace(DATA_GRID_FILTER_GROUPING_PATTERN, ''),
+    entries,
+    active: globalFilter.length > 0 || entries.length > 0,
+  };
+}
+
+function matchesRowWithContext(
+  context: RowFilterContext,
+  values: readonly unknown[],
+  sourceIndex: number,
+  getCellMetadata?: CellMetadataResolver,
+  rowSearch?: RowSearchText,
+): boolean {
+  if (context.globalFilter) {
+    if (rowSearch !== undefined) {
+      const matchesGlobal = rowSearch.lower[sourceIndex]!.includes(context.globalFilterLower) || (context.globalFilterCompact.length > 0 && rowSearch.compact[sourceIndex]!.includes(context.globalFilterCompact));
+      if (!matchesGlobal) return false;
+    } else if (!values.some((value, columnIndex) => {
+      const column = context.columns[columnIndex];
+      const metadata = column === undefined ? undefined : getCellMetadata?.(value, sourceIndex, columnIndex, column) ?? column;
+      return matchesDataGridFilterValue(value, context.globalFilter, metadata);
+    })) return false;
+  }
+  for (const entry of context.entries) {
+    const value = values[entry.columnIndex];
+    const metadata = getCellMetadata?.(value, sourceIndex, entry.columnIndex, entry.column) ?? entry.column;
+    if (entry.definition) {
+      if (!matchesFilterDefinition(value, metadata, entry.definition)) return false;
+    } else if (!matchesDataGridFilterValue(value, entry.filter, metadata)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+interface PreparedSortKey {
+  readonly value: unknown;
+  readonly metadata: DataGridCellMetadata;
+  readonly missing: boolean;
+  readonly temporalColumn: boolean;
+  readonly numericColumn: boolean;
+  temporalValue?: number;
+  temporalParsed?: boolean;
+  text?: string;
+  decimal?: ComparableDecimal;
+  decimalParsed?: boolean;
+}
+
+function prepareSortKey(value: unknown, metadata: DataGridCellMetadata): PreparedSortKey {
+  if (value === null || value === undefined) {
+    return {
+      value,
+      metadata,
+      missing: true,
+      temporalColumn: false,
+      numericColumn: false,
+    };
+  }
+  return {
+    value,
+    metadata,
+    missing: false,
+    temporalColumn: isDataGridTemporalColumn(metadata),
+    numericColumn: isDataGridNumericColumn(metadata),
+  };
+}
+
+function sortKeyText(key: PreparedSortKey): string {
+  return key.text ?? (key.text = cellText(key.value, key.metadata));
+}
+
+function sortKeyTemporal(key: PreparedSortKey): number | undefined {
+  if (key.temporalParsed !== true) {
+    key.temporalParsed = true;
+    key.temporalValue = parseTemporalSortValue(key.value, key.metadata);
+  }
+  return key.temporalValue;
+}
+
+function sortKeyDecimal(key: PreparedSortKey): ComparableDecimal | undefined {
+  if (key.decimalParsed !== true) {
+    key.decimalParsed = true;
+    key.decimal = parseComparableDecimal(key.value);
+  }
+  return key.decimal;
+}
+
+function comparePreparedSortKeys(left: PreparedSortKey, right: PreparedSortKey): number {
+  if (left.missing) return right.missing ? 0 : -1;
+  if (right.missing) return 1;
+  if (left.temporalColumn || right.temporalColumn) {
+    const leftTime = sortKeyTemporal(left);
+    const rightTime = sortKeyTemporal(right);
+    if (leftTime !== undefined || rightTime !== undefined) {
+      if (leftTime === undefined) return -1;
+      if (rightTime === undefined) return 1;
+      return leftTime - rightTime;
+    }
+  }
+  if (left.numericColumn || right.numericColumn) {
+    const leftDecimal = sortKeyDecimal(left);
+    const rightDecimal = sortKeyDecimal(right);
+    if (leftDecimal && rightDecimal) return compareComparableDecimals(leftDecimal, rightDecimal);
+  }
+  return DATA_GRID_SORT_COLLATOR.compare(sortKeyText(left), sortKeyText(right));
 }
 
 type CellMetadataResolver = DataGridCellMetadataResolver;
@@ -927,50 +1215,52 @@ function matchesFilterDefinition(
   return definition.logic === 'or' ? matches.some(Boolean) : matches.every(Boolean);
 }
 
-function matchesRow(
-  columns: readonly DataGridColumn[],
-  values: readonly unknown[],
-  view: DataGridViewState,
-  sourceIndex: number,
-  getCellMetadata?: CellMetadataResolver,
-): boolean {
-  const globalFilter = view.globalFilter.trim();
-  if (globalFilter && !values.some((value, columnIndex) => {
-    const column = columns[columnIndex];
-    const metadata = column === undefined ? undefined : getCellMetadata?.(value, sourceIndex, columnIndex, column) ?? column;
-    return matchesDataGridFilterValue(value, globalFilter, metadata);
-  })) return false;
-  return columns.every((column, columnIndex) => {
-    const filter = filterValue(view, column, columnIndex).trim();
-    const metadata = getCellMetadata?.(values[columnIndex], sourceIndex, columnIndex, column) ?? column;
-    const definition = filterDefinition(view, column, columnIndex);
-    if (definition) return matchesFilterDefinition(values[columnIndex], metadata, definition);
-    return !filter || matchesDataGridFilterValue(values[columnIndex], filter, metadata);
-  });
-}
-
 function processIndexedRows(
   columns: readonly DataGridColumn[],
   rows: readonly (readonly unknown[])[],
   view: DataGridViewState,
   clientProcessing: boolean,
   getCellMetadata?: CellMetadataResolver,
+  preparedFilterContext?: RowFilterContext,
 ): readonly IndexedRow[] {
-  const indexed = rows.flatMap((values, sourceIndex) => {
-    if (clientProcessing && !matchesRow(columns, values, view, sourceIndex, getCellMetadata)) return [];
-    return [{ values, sourceIndex }];
-  });
-  if (!clientProcessing) return indexed;
+  const indexed: IndexedRow[] = [];
+  if (!clientProcessing) {
+    for (let sourceIndex = 0; sourceIndex < rows.length; sourceIndex += 1) {
+      indexed.push({ values: rows[sourceIndex]!, sourceIndex });
+    }
+    return indexed;
+  }
+
+  const filterContext = preparedFilterContext ?? createRowFilterContext(view, columns);
+  const rowSearch = filterContext.globalFilter.length > 0
+    ? resolveRowSearchText(rows, columns, getCellMetadata)
+    : undefined;
+  for (let sourceIndex = 0; sourceIndex < rows.length; sourceIndex += 1) {
+    const values = rows[sourceIndex]!;
+    if (filterContext.active
+      && !matchesRowWithContext(filterContext, values, sourceIndex, getCellMetadata, rowSearch)) continue;
+    indexed.push({ values, sourceIndex });
+  }
+
   const sorting = view.sorting
     .map(item => ({ ...item, columnIndex: resolveColumnIndex(columns, item.column) }))
     .filter(item => item.columnIndex >= 0);
-  indexed.sort((left, right) => {
-    for (const item of sorting) {
+  if (sorting.length === 0) return indexed;
+
+  // Sorting used to format both cells again inside every comparator call.
+  // Prepare one key per row and sort column instead: O(rows) formatting
+  // instead of O(rows log rows), with the same comparison semantics.
+  for (const row of indexed) {
+    row.sortKeys = sorting.map(item => {
       const column = columns[item.columnIndex]!;
-      const leftColumn = getCellMetadata?.(left.values[item.columnIndex], left.sourceIndex, item.columnIndex, column) ?? column;
-      const rightColumn = getCellMetadata?.(right.values[item.columnIndex], right.sourceIndex, item.columnIndex, column) ?? column;
-      const comparison = compareValues(left.values[item.columnIndex], right.values[item.columnIndex], leftColumn, rightColumn);
-      if (comparison !== 0) return item.descending ? -comparison : comparison;
+      const metadata = getCellMetadata?.(row.values[item.columnIndex], row.sourceIndex, item.columnIndex, column) ?? column;
+      return prepareSortKey(row.values[item.columnIndex], metadata);
+    });
+  }
+  indexed.sort((left, right) => {
+    for (let index = 0; index < sorting.length; index += 1) {
+      const comparison = comparePreparedSortKeys(left.sortKeys![index]!, right.sortKeys![index]!);
+      if (comparison !== 0) return sorting[index]!.descending ? -comparison : comparison;
     }
     return left.sourceIndex - right.sourceIndex;
   });
@@ -984,7 +1274,13 @@ export function processDataGridRows(
   view: DataGridViewState,
 ): readonly (readonly unknown[])[] {
   const resolvedColumns = resolveDataGridColumns(columns, rows);
-  return processIndexedRows(resolvedColumns, rows, view, true).map(item => item.values);
+  const filterContext = createRowFilterContext(view, resolvedColumns);
+  // Copy, export and chart paths call this with an untouched view. Returning
+  // the source array avoids cloning every row reference and formatting every
+  // cell just to prove that no filter is active.
+  if (!filterContext.active && view.sorting.length === 0) return rows;
+  return processIndexedRows(resolvedColumns, rows, view, true, undefined, filterContext)
+    .map(item => item.values);
 }
 
 /** Returns source-row indexes after applying the same filtering and sorting as the grid. */
@@ -994,7 +1290,12 @@ export function processDataGridRowIndices(
   view: DataGridViewState,
 ): readonly number[] {
   const resolvedColumns = resolveDataGridColumns(columns, rows);
-  return processIndexedRows(resolvedColumns, rows, view, true).map(item => item.sourceIndex);
+  const filterContext = createRowFilterContext(view, resolvedColumns);
+  if (!filterContext.active && view.sorting.length === 0) {
+    return rows.map((_, index) => index);
+  }
+  return processIndexedRows(resolvedColumns, rows, view, true, undefined, filterContext)
+    .map(item => item.sourceIndex);
 }
 
 function indexedRows(
@@ -1250,6 +1551,8 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
   getCellMetadata,
   getColumnFormatting,
   totalRowCount = rows.length,
+  windowRowStart,
+  onRequestWindow,
   scroll,
   onScroll,
   onLoadMore,
@@ -1324,7 +1627,14 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     readonly ready: boolean;
   } | undefined>(undefined);
   const columnMetadataSignature = useMemo(
-    () => columns.map(column => [column.name, column.type ?? '', column.scale ?? '', column.inferredNumericKind ?? '', column.inferredDateInteger ? 'date' : ''].join('\u0000')).join('\u0001'),
+    () => JSON.stringify(columns.map(column => [
+      column.key ?? '',
+      column.name,
+      column.type ?? '',
+      column.scale ?? '',
+      column.inferredNumericKind ?? '',
+      column.inferredDateInteger ? 'date' : '',
+    ])),
     [columns],
   );
   const resolvedColumns = useMemo(() => {
@@ -1350,6 +1660,39 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     };
     return nextColumns;
   }, [columnMetadataSignature, columns, resultSetId, rows]);
+  // Host-paged results render a window of `rows` at an absolute offset. The
+  // virtualizer must span every host row so the scrollbar represents the whole
+  // result; local filtering/sorting is disabled because the host applied it
+  // before slicing the window.
+  const windowedRows = onRequestWindow !== undefined
+    && activeView.grouping.length === 0
+    && totalRowCount <= DATA_GRID_MAX_VIRTUAL_ROWS;
+  const rowWindowStart = windowedRows
+    ? Math.max(0, Math.min(totalRowCount, Math.floor(windowRowStart ?? 0)))
+    : 0;
+  const effectiveClientProcessing = windowedRows ? false : clientProcessing;
+  useEffect(() => {
+    if (typeof window === 'undefined'
+      || !effectiveClientProcessing
+      || getCellMetadata !== undefined
+      || activeView.globalFilter.trim().length > 0
+      || rows.length === 0
+      || rows.length > ROW_SEARCH_CACHE_ROW_LIMIT
+      || rows.length * resolvedColumns.length > ROW_SEARCH_PREWARM_CELL_LIMIT) {
+      return undefined;
+    }
+    const warm = (): void => { resolveRowSearchText(rows, resolvedColumns, undefined); };
+    const idleWindow = window as unknown as {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    if (idleWindow.requestIdleCallback !== undefined) {
+      const handle = idleWindow.requestIdleCallback(warm, { timeout: 2_000 });
+      return () => idleWindow.cancelIdleCallback?.(handle);
+    }
+    const timer = setTimeout(warm, ROW_SEARCH_PREWARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [activeView.globalFilter, effectiveClientProcessing, getCellMetadata, resolvedColumns, rows]);
   const [selection, setSelection] = useState<DataGridSelection | undefined>(undefined);
   const selectionRef = useRef<DataGridSelection | undefined>(undefined);
   const rowSelectionRangeCacheRef = useRef(new Map<string, readonly DataGridSelectionRange[]>());
@@ -1373,6 +1716,9 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
   const selectionScopeRef = useRef<string | undefined>(undefined);
   const selectionChangeRef = useRef(onSelectionChange);
   const onLoadMoreRef = useRef(onLoadMore);
+  const onRequestWindowRef = useRef(onRequestWindow);
+  const windowRequestKeyRef = useRef<string | undefined>(undefined);
+  const windowRequestTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const onRowSelectRef = useRef(onRowSelect);
   const onContextMenuRef = useRef(onContextMenu);
   const visibleColumnIndexesRef = useRef<readonly number[]>([]);
@@ -1396,6 +1742,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
   activeViewRef.current = activeView;
   selectionChangeRef.current = onSelectionChange;
   onLoadMoreRef.current = onLoadMore;
+  onRequestWindowRef.current = onRequestWindow;
   onRowSelectRef.current = onRowSelect;
   onContextMenuRef.current = onContextMenu;
 
@@ -1663,7 +2010,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     // to the front guarantees their sticky offsets never collide.
     return [...pinned, ...ordered.filter(columnIndex => !pinned.includes(columnIndex))];
   }, [resolvedColumns, activeView]);
-  const processedRows = useMemo(() => indexedRows(resolvedColumns, rows, activeView, clientProcessing, getCellMetadata), [resolvedColumns, rows, activeView, clientProcessing, getCellMetadata]);
+  const processedRows = useMemo(() => indexedRows(resolvedColumns, rows, activeView, effectiveClientProcessing, getCellMetadata), [resolvedColumns, rows, activeView, effectiveClientProcessing, getCellMetadata]);
   // Grouping is a renderer concern for every host. Server-backed adapters may
   // page/filter the input rows, but a group must still be a tree row in this
   // grid rather than a second aggregate table below it.
@@ -1799,13 +2146,15 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
   const mountedCellCount = 2 + mountedColumns.length + (leftColumnSpacer > 0 ? 1 : 0) + (rightColumnSpacer > 0 ? 1 : 0);
   const mountedColumnSignature = mountedColumns.map(entry => `${entry.columnIndex}:${entry.key}`).join(',');
   selectionMetricsRef.current = {
-    rowCount: visibleGroupedRows?.length ?? visibleRowCount,
+    rowCount: windowedRows ? totalRowCount : (visibleGroupedRows?.length ?? visibleRowCount),
     headerHeight: columnHeaderHeight,
   };
   // TanStack Virtual owns scroll observation, the mounted range and the total
   // spacer extent. The extractor only adapts the sticky-header-aware range
   // policy that the shared grid has always exposed to its hosts.
-  const displayRowCount = visibleGroupedRows === undefined ? processedRows.length : visibleGroupedRows.length;
+  const displayRowCount = windowedRows
+    ? totalRowCount
+    : visibleGroupedRows === undefined ? processedRows.length : visibleGroupedRows.length;
   const getScrollElement = useCallback((): HTMLDivElement | null => scroller.current, []);
   // Fixed-height rows: no measureElement ref is attached, so every item start
   // is index * ROW_HEIGHT and total size is count * ROW_HEIGHT.
@@ -1824,6 +2173,57 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
   const virtualBottomSpacer = virtualItems.length > 0
     ? Math.max(0, virtualTotalSize - virtualItems[virtualItems.length - 1]!.end)
     : 0;
+  // Fetch the host window under the viewport when the mounted range leaves the
+  // loaded slice. Debounce so dragging the scrollbar requests the final
+  // position instead of every intermediate page.
+  useEffect(() => {
+    if (!windowedRows || virtualItems.length === 0 || totalRowCount === 0) {
+      windowRequestKeyRef.current = undefined;
+      if (windowRequestTimerRef.current !== undefined) {
+        clearTimeout(windowRequestTimerRef.current);
+        windowRequestTimerRef.current = undefined;
+      }
+      return;
+    }
+    const first = virtualItems[0]!.index;
+    const last = virtualItems[virtualItems.length - 1]!.index;
+    const windowEnd = rowWindowStart + processedRows.length;
+    if (first >= rowWindowStart && last < windowEnd) {
+      windowRequestKeyRef.current = undefined;
+      if (windowRequestTimerRef.current !== undefined) {
+        clearTimeout(windowRequestTimerRef.current);
+        windowRequestTimerRef.current = undefined;
+      }
+      return;
+    }
+    const overscan = Math.max(VIRTUAL_OVERSCAN_ROWS, Math.ceil((last - first + 1) / 2));
+    const pageSize = DATA_GRID_WINDOW_PAGE_ROWS;
+    // Choose a window that always contains the mounted range. Starting from
+    // `last - pageSize + 1` keeps the tail visible; `first - overscan` keeps
+    // context above it. When the current slice is a partial first page the
+    // same start is re-requested with the full page size (the host replaces
+    // the slice instead of appending the missing middle rows).
+    const start = Math.max(0, Math.min(
+      Math.max(0, totalRowCount - pageSize),
+      Math.max(last - pageSize + 1, first - overscan),
+    ));
+    const end = Math.min(totalRowCount, start + pageSize);
+    if (end <= start) return;
+    const requestKey = `${resultSetId}:${start}:${rowWindowStart}:${processedRows.length}:${totalRowCount}`;
+    if (windowRequestKeyRef.current === requestKey) return;
+    windowRequestKeyRef.current = requestKey;
+    if (windowRequestTimerRef.current !== undefined) clearTimeout(windowRequestTimerRef.current);
+    windowRequestTimerRef.current = setTimeout(() => {
+      windowRequestTimerRef.current = undefined;
+      onRequestWindowRef.current?.(start, end);
+    }, 120);
+  }, [processedRows.length, rowWindowStart, totalRowCount, virtualItems, windowedRows]);
+  useEffect(() => () => {
+    if (windowRequestTimerRef.current !== undefined) {
+      clearTimeout(windowRequestTimerRef.current);
+      windowRequestTimerRef.current = undefined;
+    }
+  }, []);
   const visibleColumnSignature = visibleColumnIndexes.join(',');
   const visibleColumnIndexSet = useMemo(() => new Set(visibleColumnIndexes), [visibleColumnIndexes]);
   const hasColumnFilterSurface = onOpenColumnFilter !== undefined;
@@ -1895,15 +2295,18 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     cache.set(key, matching);
     return matching;
   };
-  const selectableRowCount = visibleGroupedRows?.length ?? visibleRowCount;
+  const selectableRowCount = windowedRows
+    ? processedRows.length
+    : visibleGroupedRows?.length ?? visibleRowCount;
+  const selectableRowStart = windowedRows ? rowWindowStart : 0;
   const allSelected = selectableRowCount > 0
     && range !== undefined
-    && range.minRow === 0
-    && range.maxRow >= selectableRowCount - 1
+    && range.minRow === selectableRowStart
+    && range.maxRow >= selectableRowStart + selectableRowCount - 1
     && columnRange !== undefined
     && columnRange.minColumn === 0
     && columnRange.maxColumn >= visibleColumnIndexes.length - 1;
-  const hasMoreRows = onLoadMore !== undefined && rows.length < totalRowCount;
+  const hasMoreRows = !windowedRows && onLoadMore !== undefined && rows.length < totalRowCount;
   const requestMoreRows = useCallback((): void => {
     const loader = onLoadMoreRef.current;
     if (!hasMoreRows || !loader || loadMoreInFlightRef.current) return;
@@ -1937,7 +2340,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
   const selectionScope = useMemo(() => JSON.stringify({
     sourceId,
     resultSetId,
-    clientProcessing,
+    clientProcessing: effectiveClientProcessing,
     columns: resolvedColumns.map(column => [column.name, column.type, column.scale, column.inferredNumericKind, column.inferredDateInteger]),
     view: {
       globalFilter: activeView.globalFilter,
@@ -1949,7 +2352,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
       columnOrder: activeView.columnOrder,
       pinnedColumns: activeView.pinnedColumns,
     },
-  }), [activeView.columnFilterDefinitions, activeView.columnFilters, activeView.columnOrder, activeView.columnVisibility, activeView.grouping, activeView.pinnedColumns, activeView.globalFilter, activeView.sorting, clientProcessing, columns, resolvedColumns, resultSetId, sourceId]);
+  }), [activeView.columnFilterDefinitions, activeView.columnFilters, activeView.columnOrder, activeView.columnVisibility, activeView.grouping, activeView.pinnedColumns, activeView.globalFilter, activeView.sorting, effectiveClientProcessing, columns, resolvedColumns, resultSetId, sourceId]);
 
   useEffect(() => {
     const previousScope = selectionScopeRef.current;
@@ -2573,9 +2976,17 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     // Selection rows are display positions in the tree, which includes the
     // group bands. Resolve them through the rendered rows so a grouped copy
     // exports the data under the band instead of shifting by the band count.
+    // Windowed grids report absolute display rows, so intersect the selection
+    // with the loaded slice before reading `processedRows`.
     const displayRows = visibleGroupedRows;
+    const localMin = selected === undefined ? 0 : Math.max(0, selected.minRow - rowWindowStart);
+    const localMax = selected === undefined
+      ? processedRows.length - 1
+      : Math.min(processedRows.length - 1, selected.maxRow - rowWindowStart);
     const picked: readonly (readonly unknown[])[] = displayRows === undefined
-      ? processedRows.slice(selected?.minRow ?? 0, (selected?.maxRow ?? Math.max(0, processedRows.length - 1)) + 1).map(row => row.values)
+      ? (localMax >= localMin
+        ? processedRows.slice(localMin, localMax + 1).map(row => row.values)
+        : [])
       : displayRows
         .slice(selected?.minRow ?? 0, (selected?.maxRow ?? Math.max(0, displayRows.length - 1)) + 1)
         .filter(row => row.kind === 'data')
@@ -2790,11 +3201,15 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     if (commandKey && key.toLocaleLowerCase() === 'a') {
       const columns = visibleColumnIndexesRef.current;
       const rowCount = selectionMetricsRef.current.rowCount;
-      if (columns.length === 0 || rowCount === 0) return;
+      // A windowed grid can only copy the slice it holds. Select that slice
+      // instead of pretending the scrollbar's whole range is loaded.
+      const selectAllStart = windowedRows ? rowWindowStart : 0;
+      const selectAllCount = windowedRows ? processedRows.length : rowCount;
+      if (columns.length === 0 || selectAllCount === 0) return;
       event.preventDefault();
       // In a grouped tree the last rendered row can be a band. Select every
       // rendered row so a select-all copy includes the data rows in order.
-      setSelectionValue({ anchorRow: 0, anchorColumn: columns[0]!, focusRow: rowCount - 1, focusColumn: columns[columns.length - 1]! });
+      setSelectionValue({ anchorRow: selectAllStart, anchorColumn: columns[0]!, focusRow: selectAllStart + selectAllCount - 1, focusColumn: columns[columns.length - 1]! });
       return;
     }
     if (key === 'Escape') {
@@ -2867,7 +3282,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
     }
   }
 
-  if (resolvedColumns.length === 0 || (rows.length === 0 && !hasMoreRows)) return <div className="ui-grid-empty" role="status">No rows to display.</div>;
+  if (resolvedColumns.length === 0 || (rows.length === 0 && !hasMoreRows && displayRowCount === 0)) return <div className="ui-grid-empty" role="status">No rows to display.</div>;
 
   // Keep the legacy result-grid hook as a compatibility selector while the
   // shared class remains the styling/API identity for every host.
@@ -2946,7 +3361,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
       <span className="ui-data-grid-group-panel-placeholder">{activeView.grouping.length > 0 ? 'Drag another column here' : (draggedHeaderColumn !== undefined ? 'Drop the column here to group' : 'Drag columns here to group')}</span>
     </div>}
     <div ref={scroller} className="ui-data-grid-scroll" onScroll={handleScroll} onDoubleClick={handleCellDoubleClick} onKeyDown={handleKeyDown} tabIndex={0} aria-label={`Data grid with ${totalRowCount} rows`}>
-      {processedRows.length === 0 ? <div className="ui-grid-empty" role="status">No matching rows.{hasMoreRows && <button type="button" onClick={requestMoreRows}>Load more rows</button>}</div> : <table className="ui-data-grid" aria-rowcount={displayRowCount + 1} aria-colcount={visibleColumnIndexes.length + 1}>
+      {processedRows.length === 0 && !windowedRows ? <div className="ui-grid-empty" role="status">No matching rows.{hasMoreRows && <button type="button" onClick={requestMoreRows}>Load more rows</button>}</div> : <table className="ui-data-grid" aria-rowcount={displayRowCount + 1} aria-colcount={visibleColumnIndexes.length + 1}>
         <thead><tr>
           <th scope="col" className="ui-data-grid-row-number ui-data-grid-select-all">
             <input
@@ -2962,9 +3377,9 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
                 }
                 if (visibleColumnIndexes.length === 0 || selectableRowCount === 0) return;
                 setSelectionValue({
-                  anchorRow: 0,
+                  anchorRow: selectableRowStart,
                   anchorColumn: visibleColumnIndexes[0]!,
-                  focusRow: selectableRowCount - 1,
+                  focusRow: selectableRowStart + selectableRowCount - 1,
                   focusColumn: visibleColumnIndexes[visibleColumnIndexes.length - 1]!,
                 });
               }}
@@ -2976,7 +3391,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
             const column = resolvedColumns[columnIndex]!;
             const id = entry.key;
             const sort = activeView.sorting.find(item => columnMatchesKey(column, columnIndex, item.column));
-            const filterActive = filterValue(activeView, column, columnIndex) !== '' || filterDefinition(activeView, column, columnIndex) !== undefined;
+            const filterActive = filterValue(activeView, column, columnIndex) !== '' || hasActiveFilterDefinition(filterDefinition(activeView, column, columnIndex));
             return <th scope="col" key={`${entry.position}:${id}`} ref={element => { const refKey = `${id}:${columnIndex}`; if (element) columnHeaderRefs.current.set(refKey, element); else columnHeaderRefs.current.delete(refKey); }} className={[entry.pinned ? 'ui-data-grid-pinned' : '', columnDropTarget?.columnIndex === columnIndex ? (columnDropTarget.after ? 'ui-data-grid-column-drop-after' : 'ui-data-grid-column-drop-before') : ''].filter(Boolean).join(' ') || undefined} style={{ width: entry.width, minWidth: entry.width, ...(entry.left === undefined ? {} : { left: entry.left }) }} onDragOver={event => { if (draggedHeaderColumn === undefined) return; event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'; const rect = event.currentTarget.getBoundingClientRect(); setColumnDropTarget({ columnIndex, after: event.clientX > rect.left + rect.width / 2 }); }} onDrop={event => { event.preventDefault(); event.stopPropagation(); const source = draggedColumnRef.current; if (source !== undefined) reorderColumn(source, columnIndex, columnDropTarget?.columnIndex === columnIndex ? columnDropTarget.after : false); endHeaderColumnDrag(); }}>
               <div className={highlightedColumn === columnIndex ? 'ui-data-grid-header-content ui-data-grid-column-highlight' : 'ui-data-grid-header-content'}>
                 <button type="button" className="ui-data-grid-drag-handle" draggable aria-label={`Reorder ${column.name}`} title="Drag to reorder or to grouping panel" onDragStart={event => startHeaderColumnDrag(event, columnIndex)} onDragEnd={endHeaderColumnDrag}><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" fill="currentColor"><circle cx="5" cy="4" r="1.1" /><circle cx="11" cy="4" r="1.1" /><circle cx="5" cy="8" r="1.1" /><circle cx="11" cy="8" r="1.1" /><circle cx="5" cy="12" r="1.1" /><circle cx="11" cy="12" r="1.1" /></svg></button>
@@ -3002,11 +3417,20 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
         <tbody>
           {virtualTopSpacer > 0 && <tr className="ui-data-grid-virtual-spacer" aria-hidden="true"><td colSpan={mountedCellCount}><div className="ui-data-grid-virtual-spacer-inner" style={{ height: virtualTopSpacer }} /></td></tr>}
           {virtualItems.map(item => {
-            const flatRow = processedRows[item.index];
+            const localIndex = windowedRows ? item.index - rowWindowStart : item.index;
+            const flatRow = processedRows[localIndex];
             const rendered: RenderedRow | undefined = visibleGroupedRows === undefined
               ? flatRow === undefined ? undefined : { ...flatRow, kind: 'data' as const, displayIndex: item.index, rowNumber: item.index + 1, ancestorIds: [] }
               : visibleGroupedRows[item.index];
-            if (rendered === undefined) return null;
+            if (rendered === undefined) {
+              if (!windowedRows) return null;
+              // The host window does not cover this row yet. Keep the absolute
+              // gutter number visible while the debounced request is in flight.
+              return <tr className="ui-data-grid-placeholder-row" data-row-index={item.index} aria-hidden="true" key={`placeholder:${resultSetId}:${item.index}`}>
+                <th scope="row" className="ui-data-grid-row-number"><span>{item.index + 1}</span></th>
+                <td className="ui-data-grid-placeholder-cell" colSpan={Math.max(1, mountedCellCount - 1)}>Loading rows…</td>
+              </tr>;
+            }
             if (rendered.kind === 'group') {
               const expanded = expandedGroups.has(rendered.id);
               // The whole band label is the toggle. A separate chevron button
@@ -3108,7 +3532,7 @@ export const DataGrid = forwardRef<DataGridHandle, DataGridProps>(function DataG
         </div>
       </div>;
     })()}
-    {showContextMenu && contextMenu && contextRow && contextColumn && <div ref={contextMenuElementRef} className="ui-data-grid-context-menu" role="menu" aria-label={`Actions for row ${contextMenu.rowIndex + 1}`} style={{ left: contextMenuPosition.left, top: contextMenuPosition.top }} onClick={event => event.stopPropagation()}>
+    {showContextMenu && contextMenu && contextRow && contextColumn && <div ref={contextMenuElementRef} className="ui-data-grid-context-menu" role="menu" aria-label={`Actions for row ${(windowedRows ? rowWindowStart : 0) + contextMenu.rowIndex + 1}`} style={{ left: contextMenuPosition.left, top: contextMenuPosition.top }} onClick={event => event.stopPropagation()}>
       <strong>{contextColumn.name}</strong>
       <button type="button" role="menuitem" onClick={() => copyContextValue(contextMenu, contextRow)}><MenuIcon name="copy" />Copy value</button>
       {onColumnAction && <button type="button" role="menuitem" onClick={() => { onColumnAction(contextMenu, 'copyName'); setContextMenu(undefined); }}><MenuIcon name="copy" />Copy Name</button>}

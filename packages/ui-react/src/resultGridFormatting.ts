@@ -529,7 +529,9 @@ export function formatDataGridCellValue(
   metadata: Omit<DataGridCellMetadata, 'type'> & { readonly type?: string } = {},
   formatting: DataGridFormattingOptions = {},
 ): string {
-  const cellMetadata: DataGridCellMetadata = { ...metadata, type: type ?? metadata.type };
+  const cellMetadata: DataGridCellMetadata = type === undefined || type === metadata.type
+    ? metadata as DataGridCellMetadata
+    : { ...metadata, type };
   if (value === undefined) return cellMetadata.undefinedPlaceholder ?? 'NULL';
   if (value === null) return 'NULL';
   if (cellMetadata.type !== undefined && /BOOL/u.test(cellMetadata.type.toUpperCase())) {

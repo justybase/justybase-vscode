@@ -2624,6 +2624,7 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
                 let rowsToSend = chunk.rows;
                 if (
                     resultSet
+                    && resultSet.storageMode === 'sqlite'
                     && chunk.totalRowsSoFar > DISK_BACKED_WEBVIEW_STREAM_CAP
                     && isDiskBackedResultsAvailable(getDiskBackedResultsSettings())
                 ) {
@@ -3533,7 +3534,13 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
             return false;
         }
         const resultSet = this._stateManager.resultsMap.get(sourceUri)?.[resultSetIndex];
-        const streamed = resultSet?.webviewStreamedRows ?? 0;
+        // The cap is a preview-only phase for a spilled result. An in-memory
+        // result has no disk store to serve offset windows, so trimming its
+        // stream would leave the grid unable to reach those rows.
+        if (resultSet?.storageMode !== 'sqlite') {
+            return false;
+        }
+        const streamed = resultSet.webviewStreamedRows ?? 0;
         return streamed >= DISK_BACKED_STREAMING_PREVIEW_ROWS;
     }
 

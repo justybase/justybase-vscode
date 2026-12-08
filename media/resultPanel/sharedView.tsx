@@ -35,6 +35,8 @@ import {
     AsyncStateView,
     DataGrid,
     DataGridColumnFilterPanel,
+    DATA_GRID_MAX_VIRTUAL_ROWS,
+    DATA_GRID_WINDOW_PAGE_ROWS,
     DiffView,
     ExecutionElapsed,
     formatDataGridCellValue,
@@ -101,6 +103,8 @@ const COLUMN_STATISTICS_FUNCTIONS = ['count', 'countDistinct', 'numericCount', '
 
 interface SharedColumn {
     readonly name: string;
+    /** Stable identity that lets duplicate display names remain distinct. */
+    readonly key?: string;
     readonly type?: string;
     readonly scale?: number;
 }
@@ -238,6 +242,33 @@ const SHARED_MOUNT_FLAG = '__JUSTYBASE_SHARED_RESULT_PANEL_MOUNTED__';
 const SHARED_VIEW_STATE_KEY = '_sharedGridViewState';
 const SHARED_VIEW_STATE_LIMIT = 80;
 
+const SHARED_HOST_ACTIONS = [
+    'refresh',
+    'pin',
+    'close',
+    'openValueViewer',
+    'resultFormatting',
+    'insertCellContent',
+    'queryLocally',
+    'analysis',
+    'explore',
+] as const;
+type SharedHostAction = typeof SHARED_HOST_ACTIONS[number];
+const ALL_SHARED_HOST_ACTIONS: ReadonlySet<SharedHostAction> = new Set(SHARED_HOST_ACTIONS);
+
+/**
+ * Hosts that cannot implement a shared-panel action can omit it from the root
+ * element's `data-justybase-host-actions` attribute. A missing attribute keeps
+ * the historical full-featured behavior for the main result panel.
+ */
+function readSharedHostActions(): ReadonlySet<SharedHostAction> {
+    if (typeof document === 'undefined') return ALL_SHARED_HOST_ACTIONS;
+    const raw = document.getElementById(SHARED_ROOT_ID)?.dataset.justybaseHostActions;
+    if (raw === undefined) return ALL_SHARED_HOST_ACTIONS;
+    const requested = new Set(raw.split(/[\s,]+/u).filter(Boolean));
+    return new Set(SHARED_HOST_ACTIONS.filter(action => requested.has(action)));
+}
+
 const resultPanelCapabilities: readonly CapabilityDescriptor[] = [
     {
         key: 'result-panel.data-grid',
@@ -328,15 +359,32 @@ export function decodeSharedRows(value: unknown): readonly unknown[][] {
 
 export function normalizeSharedColumns(value: unknown): readonly SharedColumn[] {
     if (!Array.isArray(value)) return [];
-    return value.flatMap(item => {
+    const columns = value.flatMap((item): SharedColumn[] => {
         if (!isRecord(item)) return [];
         const name = asNonEmptyString(item.name) ?? asNonEmptyString(item.header);
         if (!name) return [];
+        const key = asNonEmptyString(item.key);
         const type = typeof item.type === 'string' ? item.type : undefined;
         const scale = typeof item.scale === 'number' && Number.isInteger(item.scale) && item.scale >= 0 && item.scale <= 1000
             ? item.scale
             : undefined;
-        return [{ name, ...(type === undefined ? {} : { type }), ...(scale === undefined ? {} : { scale }) }];
+        return [{ name, ...(key === undefined ? {} : { key }), ...(type === undefined ? {} : { type }), ...(scale === undefined ? {} : { scale }) }];
+    });
+    // Joins can expose the same column label twice. Filters, sorts, widths and
+    // column order persist by key, so the second occurrence needs a distinct
+    // identity even when the host did not send one. The visible label and
+    // export headers keep the original name.
+    const usedKeys = new Set(columns.flatMap(column => column.key === undefined ? [] : [column.key]));
+    return columns.map((column, index) => {
+        if (column.key !== undefined) return column;
+        if (!usedKeys.has(column.name)) {
+            usedKeys.add(column.name);
+            return column;
+        }
+        let key = `${column.name}\u0000${index}`;
+        while (usedKeys.has(key)) key += '\u0000';
+        usedKeys.add(key);
+        return { ...column, key };
     });
 }
 
@@ -664,8 +712,9 @@ export function buildSharedFilterState(
         if (options.length >= SHARED_FILTER_VALUE_LIMIT) break;
     }
     options.sort((left, right) => left.label.localeCompare(right.label));
-    const definition = view.columnFilterDefinitions?.[column.name];
-    const legacyValue = view.columnFilters[column.name]?.trim() ?? '';
+    const key = column.key ?? column.name;
+    const definition = view.columnFilterDefinitions?.[key] ?? view.columnFilterDefinitions?.[column.name];
+    const legacyValue = (view.columnFilters[key] ?? view.columnFilters[column.name] ?? '').trim();
     const operator = definition?.operator ?? (legacyValue ? 'contains' : 'in');
     const primaryValue = definition?.value ?? legacyValue;
     const primaryValue2 = definition?.value2 ?? '';
@@ -694,6 +743,7 @@ export function buildSharedFilterState(
     return {
         columnIndex: request.columnIndex,
         columnName: column.name,
+        columnKey: key,
         left: Math.max(8, Math.min(request.anchor.left, viewportWidth - 356)),
         top: openAbove ? Math.max(margin, request.anchor.top - 4 - maxHeight) : Math.max(margin, request.anchor.bottom + 4),
         maxHeight,
@@ -724,6 +774,19 @@ function isNumericSharedColumn(column: Pick<SharedColumn, 'type'>): boolean {
     return /(?:bigint|smallint|tinyint|integer|int|serial|decimal|numeric|number|double|float|real|money|^dec)/iu.test(column.type ?? '');
 }
 
+/** Resolves a persisted column identity (key, name or legacy index) to its position. */
+function sharedColumnIndex(columns: readonly SharedColumn[], key: string): number {
+    const keyed = columns.findIndex(column => column.key === key);
+    if (keyed >= 0) return keyed;
+    const named = columns.findIndex(column => column.name === key);
+    if (named >= 0) return named;
+    if (/^\d+$/u.test(key)) {
+        const index = Number(key);
+        if (index >= 0 && index < columns.length) return index;
+    }
+    return -1;
+}
+
 export function sharedAnalysisQuerySpec(
     result: UiResultSurfaceState,
     excludeColumnName?: string,
@@ -731,10 +794,10 @@ export function sharedAnalysisQuerySpec(
     const globalSearch = result.view.globalFilter.trim();
     const definitions = result.view.columnFilterDefinitions ?? {};
     const columnFilters: DiskColumnFilterSpec[] = [];
+    const excludeIndex = excludeColumnName === undefined ? -1 : sharedColumnIndex(result.columns, excludeColumnName);
     for (const [name, definition] of Object.entries(definitions)) {
-        if (name === excludeColumnName) continue;
-        const columnIndex = result.columns.findIndex(column => column.name === name);
-        if (columnIndex < 0) continue;
+        const columnIndex = sharedColumnIndex(result.columns, name);
+        if (columnIndex < 0 || columnIndex === excludeIndex) continue;
         if (definition.operator === 'in') {
             if ((definition.values?.length ?? 0) > 0) {
                 columnFilters.push({ columnIndex, values: [...(definition.values ?? [])] });
@@ -757,12 +820,11 @@ export function sharedAnalysisQuerySpec(
         });
     }
     for (const [name, value] of Object.entries(result.view.columnFilters)) {
-        if (name === excludeColumnName) continue;
         if (definitions[name] !== undefined) continue;
         const normalized = value.trim();
         if (!normalized) continue;
-        const columnIndex = result.columns.findIndex(column => column.name === name);
-        if (columnIndex < 0) continue;
+        const columnIndex = sharedColumnIndex(result.columns, name);
+        if (columnIndex < 0 || columnIndex === excludeIndex) continue;
         columnFilters.push({
             columnIndex,
             conditions: [{ type: 'contains', value: normalized }],
@@ -782,7 +844,7 @@ export function sharedDiskQuerySpec(
 ): DiskQuerySpec | undefined {
     const base = sharedAnalysisQuerySpec(result, excludeColumnName);
     const sorting = result.view.sorting.flatMap(item => {
-        const columnIndex = result.columns.findIndex(column => column.name === item.column);
+        const columnIndex = sharedColumnIndex(result.columns, item.column);
         return columnIndex < 0 ? [] : [{ columnIndex, desc: item.descending }];
     });
     if (sorting.length === 0) return base;
@@ -938,6 +1000,10 @@ export class SharedResultPanelController {
     private readonly store: UiStore;
     private readonly listeners = new Set<() => void>();
     private readonly rows = new Map<string, readonly unknown[][]>();
+    /** Absolute host row index of `rows` for viewport-windowed results. */
+    private readonly rowWindowStarts = new Map<string, number>();
+    /** Latest replace-window request per result; older responses are dropped. */
+    private readonly latestWindowRequests = new Map<string, number>();
     private readonly refs = new Map<string, ResultRef>();
     private readonly editability = new Map<string, SharedEditInfo>();
     private readonly resultKinds = new Map<string, { readonly isLog: boolean; readonly isTextContent: boolean }>();
@@ -952,7 +1018,7 @@ export class SharedResultPanelController {
     private readonly nextSequence = new Map<string, number>();
     private readonly nextChunkSequence = new Map<string, number>();
     private readonly cancelRequests = new Map<string, string>();
-    private readonly pendingRowWindows = new Map<number, { readonly ref: ResultRef; readonly offset: number }>();
+    private readonly pendingRowWindows = new Map<number, { readonly ref: ResultRef; readonly offset: number; readonly replace?: boolean }>();
     private readonly pendingRowFetches = new Map<number, {
         readonly ref: ResultRef;
         readonly offset: number;
@@ -1025,6 +1091,7 @@ export class SharedResultPanelController {
         readonly functions: readonly { readonly fn: string; readonly columnIndex?: number }[];
     } | undefined;
     private readonly persistedViews = readPersistedSharedViews();
+    private readonly hostActions = readSharedHostActions();
     private persistTimer: ReturnType<typeof setTimeout> | undefined;
     private revision = 0;
     private streamRevision = 0;
@@ -1052,6 +1119,61 @@ export class SharedResultPanelController {
 
     public isDiskBackedResult(result: UiResultSurfaceState | undefined): boolean {
         return result ? this.diskBacked.has(resultKey(result.sourceId, result.resultSetId)) : false;
+    }
+
+    /** Absolute row index of the loaded grid window for a disk-backed result. */
+    public getRowWindowStart(result: UiResultSurfaceState | undefined): number {
+        if (!result) return 0;
+        return this.rowWindowStarts.get(resultKey(result.sourceId, result.resultSetId)) ?? 0;
+    }
+
+    /** Maps local loaded-window indices to absolute host row indices. */
+    private absoluteRowIndices(result: UiResultSurfaceState, indices: readonly number[]): number[] {
+        const start = this.isDiskBackedResult(result) ? this.getRowWindowStart(result) : 0;
+        return start === 0 ? [...indices] : indices.map(index => index + start);
+    }
+
+    /**
+     * Replaces the loaded grid rows with the host window covering
+     * `[start, end)`. The shared grid uses this instead of append-only paging
+     * so dragging the scrollbar to a distant row loads that row directly.
+     */
+    public requestRowWindow(result: UiResultSurfaceState, start: number, end: number): void {
+        if (!this.isDiskBackedResult(result)) return;
+        const ref = this.refs.get(sourceIndexKey(result.sourceId, result.statementIndex));
+        if (!ref || ref.resultSetId !== result.resultSetId) return;
+        const total = Math.max(0, result.totalRowCount);
+        if (total === 0) return;
+        const offset = Math.max(0, Math.min(total - 1, Math.floor(start)));
+        const limit = Math.max(
+            0,
+            Math.min(Math.floor(end - start), DATA_GRID_WINDOW_PAGE_ROWS, total - offset),
+        );
+        if (limit <= 0) return;
+        const key = resultKey(ref.sourceId, ref.resultSetId);
+        const loaded = this.rows.get(key) ?? [];
+        if (this.getRowWindowStart(result) === offset && loaded.length >= limit) return;
+        for (const [requestId, pending] of this.pendingRowWindows.entries()) {
+            if (pending.replace === true && pending.ref === ref) this.pendingRowWindows.delete(requestId);
+        }
+        const requestId = ++this.rowRequestId;
+        this.latestWindowRequests.set(key, requestId);
+        this.pendingRowWindows.set(requestId, { ref, offset, replace: true });
+        const querySpec = sharedDiskQuerySpec(result);
+        postHostMessage({
+            command: 'requestRows',
+            sourceUri: result.sourceId,
+            resultSetIndex: ref.resultSetIndex,
+            offset,
+            limit,
+            requestId,
+            ...(querySpec === undefined ? {} : { querySpec }),
+        });
+    }
+
+    /** Whether the mounting host implements an optional shared-panel action. */
+    public supportsHostAction(action: SharedHostAction): boolean {
+        return this.hostActions.has(action);
     }
 
     public getDiskGroupData(result: UiResultSurfaceState | undefined): {
@@ -1317,10 +1439,12 @@ export class SharedResultPanelController {
         if (cellCount > 100) return null;
         const rows = this.getRows(result);
         const rowIndices = processDataGridRowIndices(result.columns, rows, result.view);
+        const windowStart = this.isDiskBackedResult(result) ? this.getRowWindowStart(result) : 0;
         const values: unknown[] = [];
         for (const range of ranges) {
             for (let row = range.minRow; row <= range.maxRow; row += 1) {
-                const sourceIndex = rowIndices[row];
+                const localRow = row - windowStart;
+                const sourceIndex = localRow < 0 ? undefined : rowIndices[localRow];
                 const rowValues = sourceIndex === undefined ? undefined : rows[sourceIndex];
                 if (!rowValues) continue;
                 for (let column = range.minColumn; column <= range.maxColumn; column += 1) {
@@ -1636,7 +1760,9 @@ export class SharedResultPanelController {
             .find(candidate => candidate.sourceId === sourceId && candidate.resultSetId === resultSetId);
         if (!result) return;
         this.schedulePersistView(result);
-        if (affectsDiskQuery(patch) && this.isDiskBackedResult(result)) this.resetDiskWindow(result);
+        const resetWindow = this.isDiskBackedResult(result)
+            && (affectsDiskQuery(patch) || patch.grouping !== undefined);
+        if (resetWindow) this.resetDiskWindow(result);
         if (
             this.isDiskBackedResult(result)
             && (affectsDiskQuery(patch) || patch.grouping !== undefined)
@@ -1766,6 +1892,7 @@ export class SharedResultPanelController {
             if (request.ref === ref) this.pendingRowWindows.delete(requestId);
         }
         this.rows.set(key, []);
+        this.rowWindowStarts.set(key, 0);
         this.dispatch({
             type: 'results/hydrate',
             sourceId: ref.sourceId,
@@ -1776,7 +1903,8 @@ export class SharedResultPanelController {
         });
         const querySpec = sharedDiskQuerySpec(result);
         const requestId = ++this.rowRequestId;
-        this.pendingRowWindows.set(requestId, { ref, offset: 0 });
+        this.latestWindowRequests.set(key, requestId);
+        this.pendingRowWindows.set(requestId, { ref, offset: 0, replace: true });
         postHostMessage({
             command: 'requestRows',
             sourceUri: result.sourceId,
@@ -1809,7 +1937,7 @@ export class SharedResultPanelController {
                 resolve: (values, truncated) => resolve({ values, truncated }),
                 reject,
             });
-            const querySpec = sharedAnalysisQuerySpec(result, column.name);
+            const querySpec = sharedAnalysisQuerySpec(result, column.key ?? column.name);
             postHostMessage({
                 command: 'diskQuery',
                 sourceUri: result.sourceId,
@@ -2213,7 +2341,7 @@ export class SharedResultPanelController {
                 if (!ref || rows.length === 0) return [];
                 return [{
                     resultSetIndex: ref.resultSetIndex,
-                    rowIndices: rows.map((_row, index) => index),
+                    rowIndices: this.absoluteRowIndices(result, rows.map((_row, index) => index)),
                     columnIds: result.columns.map((_column, index) => String(index)),
                     name: this.getResultLabel(result) ?? `Result ${result.statementIndex + 1}`,
                     isActive: result.resultSetId === state.results.activeResultSetId,
@@ -2270,7 +2398,7 @@ export class SharedResultPanelController {
             data: {
                 sourceUri: result.sourceId,
                 resultSetIndex: ref.resultSetIndex,
-                rowIndices: [...rowIndices],
+                rowIndices: this.absoluteRowIndices(result, rowIndices),
                 rowScope,
                 formatting: globalSettings && typeof globalSettings.useFormattedValuesForExport === 'boolean'
                     ? {
@@ -2426,6 +2554,8 @@ export class SharedResultPanelController {
         this.persistTimer = undefined;
         this.listeners.clear();
         this.rows.clear();
+        this.rowWindowStarts.clear();
+        this.latestWindowRequests.clear();
         this.refs.clear();
         this.diskBacked.clear();
         this.resultSql.clear();
@@ -2536,6 +2666,7 @@ export class SharedResultPanelController {
             const indexKey = sourceIndexKey(sourceId, resultSetIndex);
             incomingIndexKeys.add(indexKey);
             this.replaceRef(indexKey, ref);
+            const wasDiskBacked = this.diskBacked.has(key);
             this.rows.set(key, normalized.rows);
             this.resultKinds.set(key, { isLog: normalized.isLog, isTextContent: normalized.isTextContent === true });
             if (normalized.refreshFailure) this.refreshFailures.set(key, normalized.refreshFailure);
@@ -2547,16 +2678,22 @@ export class SharedResultPanelController {
                 editSource: normalized.editSource,
                 reason: normalized.editDisabledReason,
             });
-            const wasDiskBacked = this.diskBacked.has(key);
             this.startResult(ref, normalized, executingSources.has(sourceId));
             // Hydration replaces the result surface, so restore the storage
             // mode the host reported. Older payloads omit it; in that case a
             // result that was already spilled stays spilled (disk backing is
             // one-way for a given result-set identity).
-            if (normalized.storageMode === 'sqlite'
-                || (normalized.storageMode === undefined && wasDiskBacked)) {
+            const diskBacked = normalized.storageMode === 'sqlite'
+                || (normalized.storageMode === undefined && wasDiskBacked);
+            if (diskBacked) {
                 this.diskBacked.add(key);
+                // The host hydration carries the first page only; windowing
+                // always restarts at row 0.
+                this.rowWindowStarts.set(key, 0);
+            } else {
+                this.rowWindowStarts.delete(key);
             }
+            this.latestWindowRequests.delete(key);
             const savedView = this.persistedViews.get(persistedViewKey(sourceId, resultSetId));
             if (savedView) {
                 this.dispatch({ type: 'results/view', sourceId, resultSetId, patch: savedView });
@@ -2577,6 +2714,8 @@ export class SharedResultPanelController {
             if (incomingResultSetIds.has(ref.resultSetId)) continue;
             const key = resultKey(ref.sourceId, ref.resultSetId);
             this.rows.delete(key);
+            this.rowWindowStarts.delete(key);
+            this.latestWindowRequests.delete(key);
             this.editability.delete(key);
             this.resultKinds.delete(key);
             this.resultSql.delete(key);
@@ -2681,7 +2820,10 @@ export class SharedResultPanelController {
     }
 
     private startResult(ref: ResultRef, normalized: NormalizedResultSet, executing: boolean): void {
-        this.diskBacked.delete(resultKey(ref.sourceId, ref.resultSetId));
+        const key = resultKey(ref.sourceId, ref.resultSetId);
+        this.diskBacked.delete(key);
+        this.rowWindowStarts.delete(key);
+        this.latestWindowRequests.delete(key);
         if (normalized.sql !== undefined || normalized.refreshSql !== undefined) {
             this.resultSql.set(resultKey(ref.sourceId, ref.resultSetId), {
                 sql: normalized.sql,
@@ -2790,6 +2932,8 @@ export class SharedResultPanelController {
                 executionId: `vscode-stream-execution-${sourceId}-${resultSetId}-${message.executionTimestamp ?? ++this.streamRevision}`,
             };
             this.rows.set(key, []);
+            this.rowWindowStarts.delete(key);
+            this.latestWindowRequests.delete(key);
             this.editability.delete(key);
             this.resultKinds.set(key, { isLog: message.isLog === true, isTextContent: false });
             this.refreshFailures.delete(key);
@@ -2895,6 +3039,8 @@ export class SharedResultPanelController {
         const key = resultKey(ref.sourceId, ref.resultSetId);
         this.replaceRef(sourceIndexKey(ref.sourceId, ref.resultSetIndex), ref);
         this.rows.set(key, rows);
+        this.rowWindowStarts.set(key, 0);
+        this.latestWindowRequests.delete(key);
         this.resultKinds.set(key, { isLog: false, isTextContent: false });
         this.nextChunkSequence.delete(key);
         this.startResult(ref, {
@@ -2957,7 +3103,12 @@ export class SharedResultPanelController {
         if (!pending || pending.ref.sourceId !== message.sourceUri || pending.offset !== message.offset) return;
         const ref = this.refs.get(sourceIndexKey(message.sourceUri, message.resultSetIndex));
         if (!ref || pending.ref !== ref) return;
-        this.applyLoadedRows(ref, message.offset, decodeSharedRows(message.rows), message.totalRows);
+        const key = resultKey(ref.sourceId, ref.resultSetId);
+        if (pending.replace === true) {
+            if (this.latestWindowRequests.get(key) !== message.requestId) return;
+            this.latestWindowRequests.delete(key);
+        }
+        this.applyLoadedRows(ref, message.offset, decodeSharedRows(message.rows), message.totalRows, pending.replace === true);
     }
 
     private applyDiskQueryResult(message: Extract<ResultPanelHostToWebviewMessage, { command: 'diskQueryResult' }>): void {
@@ -3000,11 +3151,17 @@ export class SharedResultPanelController {
         if (!pending || pending.ref.sourceId !== message.sourceUri || pending.offset !== offset) return;
         const ref = this.refs.get(sourceIndexKey(message.sourceUri, message.resultSetIndex));
         if (!ref || pending.ref !== ref) return;
+        const key = resultKey(ref.sourceId, ref.resultSetId);
+        if (pending.replace === true) {
+            if (this.latestWindowRequests.get(key) !== message.requestId) return;
+            this.latestWindowRequests.delete(key);
+        }
         this.applyLoadedRows(
             ref,
             offset,
             decodeSharedRows(message.rows),
             message.filteredCount ?? message.totalRows,
+            pending.replace === true,
         );
     }
 
@@ -3013,15 +3170,27 @@ export class SharedResultPanelController {
             .find(result => result.sourceId === ref.sourceId && result.resultSetId === ref.resultSetId);
     }
 
-    private applyLoadedRows(ref: ResultRef, offset: number, rows: readonly unknown[][], totalRows?: number): void {
+    private applyLoadedRows(
+        ref: ResultRef,
+        offset: number,
+        rows: readonly unknown[][],
+        totalRows?: number,
+        replace = false,
+    ): void {
         const result = this.resultForRef(ref);
         if (!result) return;
         const key = resultKey(ref.sourceId, ref.resultSetId);
-        const existingRows = this.rows.get(key) ?? [];
-        const insertAt = Math.min(offset, existingRows.length);
-        const nextRows = [...existingRows];
-        nextRows.splice(insertAt, rows.length, ...rows);
-        this.rows.set(key, nextRows);
+        if (replace) {
+            this.rows.set(key, rows.length > 0 ? [...rows] : []);
+            this.rowWindowStarts.set(key, offset);
+        } else {
+            const existingRows = this.rows.get(key) ?? [];
+            const insertAt = Math.min(offset, existingRows.length);
+            const nextRows = [...existingRows];
+            nextRows.splice(insertAt, rows.length, ...rows);
+            this.rows.set(key, nextRows);
+        }
+        const nextRows = this.rows.get(key) ?? [];
         this.dispatch({
             type: 'results/hydrate',
             sourceId: ref.sourceId,
@@ -4404,12 +4573,18 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
         const result = controller.activeResult();
         const state = filterState;
         if (!result || !state) return;
+        const key = state.columnKey ?? state.columnName;
         const definitions = { ...(result.view.columnFilterDefinitions ?? {}) };
         const columnFilters = { ...result.view.columnFilters };
-        delete columnFilters[state.columnName];
+        delete columnFilters[key];
         const selectsEveryLoadedValue = state.operator === 'in'
             && !state.truncated
             && state.selectedKeys.length === state.options.length;
+        // An empty Excel value list is treated as "no filter" by the shared
+        // engine and by server-side query translation. Do not persist a
+        // definition that would make the filter chip look active while the
+        // grid intentionally shows every row.
+        const selectsNoLoadedValue = state.operator === 'in' && state.selectedKeys.length === 0;
         const activeConditions = (state.conditions ?? [{
             operator: state.operator,
             value: state.value,
@@ -4422,18 +4597,18 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
             || condition.value.trim() !== ''
             || (condition.operator === 'between' && (condition.value2 ?? '').trim() !== ''),
         );
-        if (selectsEveryLoadedValue || activeConditions.length === 0) {
-            delete definitions[state.columnName];
+        if (selectsEveryLoadedValue || selectsNoLoadedValue || activeConditions.length === 0) {
+            delete definitions[key];
         } else {
-            const values = state.selectedKeys.flatMap(key => {
-                const option = state.options.find(candidate => candidate.key === key);
+            const values = state.selectedKeys.flatMap(selectedKey => {
+                const option = state.options.find(candidate => candidate.key === selectedKey);
                 return option === undefined ? [] : [option.value];
             });
             if (state.operator === 'in') {
-                definitions[state.columnName] = { operator: 'in', value: '', values };
+                definitions[key] = { operator: 'in', value: '', values };
             } else {
                 const first = activeConditions[0]!;
-                definitions[state.columnName] = {
+                definitions[key] = {
                     operator: first.operator,
                     value: first.value,
                     ...(first.value2 === undefined ? {} : { value2: first.value2 }),
@@ -4459,8 +4634,9 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
         if (!result || !state) return;
         const definitions = { ...(result.view.columnFilterDefinitions ?? {}) };
         const columnFilters = { ...result.view.columnFilters };
-        delete definitions[state.columnName];
-        delete columnFilters[state.columnName];
+        const key = state.columnKey ?? state.columnName;
+        delete definitions[key];
+        delete columnFilters[key];
         controller.updateView(result.resultSetId, { columnFilters, columnFilterDefinitions: definitions });
         setFilterState(undefined);
     }, [controller, filterState]);
@@ -4472,11 +4648,13 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
             setFilterState(base);
             return;
         }
+        const columnKey = request.column.key ?? request.column.name;
         setFilterState({ ...base, options: [], selectedKeys: [], loading: true, truncated: false, error: undefined });
         void controller.requestFilterValues(result, request.columnIndex).then(({ values, truncated }) => {
             setFilterState(current => {
-                if (!current || current.columnName !== request.column.name) return current;
-                const definition = result.view.columnFilterDefinitions?.[request.column.name];
+                if (!current || (current.columnKey ?? current.columnName) !== columnKey) return current;
+                const definition = result.view.columnFilterDefinitions?.[columnKey]
+                    ?? result.view.columnFilterDefinitions?.[request.column.name];
                 const selectedKeys = definition?.operator === 'in' && definition.values !== undefined
                     ? values
                         .filter(option => definition.values!.some(value => sharedFilterValueKey(value) === option.key))
@@ -4492,7 +4670,7 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                 };
             });
         }).catch(error => {
-            setFilterState(current => current && current.columnName === request.column.name
+            setFilterState(current => current && (current.columnKey ?? current.columnName) === columnKey
                 ? { ...current, loading: false, error: error instanceof Error ? error.message : String(error) }
                 : current);
         });
@@ -4561,6 +4739,10 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
         [state.results],
     );
     const rows = controller.getRows(activeResult);
+    const windowedGrid = activeResult !== undefined
+        && controller.isDiskBackedResult(activeResult)
+        && activeResult.view.grouping.length === 0
+        && activeResult.totalRowCount <= DATA_GRID_MAX_VIRTUAL_ROWS;
     const activeSql = controller.getResultSql(activeResult);
     const resultState = asyncStateFor(activeResult, rows.length);
     const activeResultKey = activeResult ? resultKey(activeResult.sourceId, activeResult.resultSetId) : undefined;
@@ -4655,6 +4837,24 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
         setViewLayout(layout === 'table' ? 'table' : layout);
     }, [closeAnalysis, openPivot]);
     const schemaCapability = capability(state.capabilities, 'result-panel.schema-navigation');
+    const canRefresh = controller.supportsHostAction('refresh');
+    const canPin = controller.supportsHostAction('pin');
+    const canClose = controller.supportsHostAction('close');
+    const canViewCell = controller.supportsHostAction('openValueViewer');
+    const canFormatResult = controller.supportsHostAction('resultFormatting');
+    const canInsertCellContent = controller.supportsHostAction('insertCellContent');
+    const canQueryLocally = controller.supportsHostAction('queryLocally');
+    const canHostAnalyze = controller.supportsHostAction('analysis');
+    const canExplore = controller.supportsHostAction('explore');
+    const availableLayouts: readonly ResultLayoutKind[] = [
+        'table',
+        'charts',
+        'mini-charts',
+        'diff',
+        ...(canExplore ? ['explore' as const] : []),
+        'analytical',
+        ...(canHostAnalyze ? ['pivot' as const] : []),
+    ];
     const editInfo = controller.getEditInfo(activeResult);
     const editing = controller.isEditMode();
     const pendingEditCount = controller.getPendingEditCount(activeResult);
@@ -4978,8 +5178,8 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                     onSelect={(id, sourceId) => controller.selectResult(id, sourceId)}
                     getLabel={result => controller.getResultLabel(result)}
                     isPinned={result => controller.isResultPinned(result)}
-                    onTogglePin={result => controller.toggleResultPin(result)}
-                    onClose={result => controller.closeResult(result)}
+                    onTogglePin={canPin ? result => controller.toggleResultPin(result) : undefined}
+                    onClose={canClose ? result => controller.closeResult(result) : undefined}
                     isBusy={result => controller.isLogResult(result) ? controller.isSourceExecuting(result.sourceId) : undefined}
                 />
                 <ResultViewToolbar
@@ -5002,16 +5202,17 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                             title="Show or hide the columns sidebar"
                             onClick={() => setSidebarOpen(value => !value)}
                         ><MenuIcon name="panel-right" /></button>
-                        <ResultLayoutSwitcher active={activeLayout} onSelect={selectLayout} busy={analysisLoading} />
+                        <ResultLayoutSwitcher active={activeLayout} onSelect={selectLayout} busy={analysisLoading} layouts={availableLayouts} />
                     </>}
                     showAnalysis={!isLogResult && !isErrorResult && tableLayoutActive}
+                    showPivot={canHostAnalyze}
                     showTableControls={!isLogResult && !isErrorResult && tableLayoutActive}
                     // Sorting and grouping remain available from the column
                     // headers and the grouping panel; the toolbar shortcuts
                     // only duplicated them and consumed header width.
                     showSort={false}
                     showGroup={false}
-                    onRefresh={isLogResult ? undefined : requestRefresh}
+                    onRefresh={isLogResult || !canRefresh ? undefined : requestRefresh}
                     onCopy={isLogResult || pivotActive ? undefined : () => controller.copyActive()}
                     onCopyAll={isLogResult || pivotActive ? undefined : copyAllResults}
                     copyingAll={copyingAll}
@@ -5037,16 +5238,16 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                                 <button type="button" disabled={pendingEditCount === 0} onClick={() => controller.discardEdits(activeResult)}>Discard</button>
                             </>}
                             <SharedMoreMenu
-                                onRefreshSql={requestRefresh}
+                                onRefreshSql={canRefresh ? requestRefresh : undefined}
                                 onClearFilters={() => controller.clearAllFilters(activeResult)}
                                 onExportAllResults={() => controller.exportAllResults()}
                                 onUndoFilter={controller.canUndoFilter(activeResult) ? () => controller.undoFilter(activeResult) : undefined}
                                 onRedoFilter={controller.canRedoFilter(activeResult) ? () => controller.redoFilter(activeResult) : undefined}
                                 onCopyAs={format => controller.copyActiveAs(format)}
                                 onCopyAsImage={() => void controller.copyGridAsImage(activeResult)}
-                                onQueryLocally={() => controller.queryLocallyDuckDB(activeResult)}
-                                onGroupAnalysis={() => runAnalysis('group')}
-                                onAggregateAnalysis={() => runAnalysis('aggregate')}
+                                onQueryLocally={canQueryLocally ? () => controller.queryLocallyDuckDB(activeResult) : undefined}
+                                onGroupAnalysis={canHostAnalyze ? () => runAnalysis('group') : undefined}
+                                onAggregateAnalysis={canHostAnalyze ? () => runAnalysis('aggregate') : undefined}
                                 onFindColumn={openColumnSearch}
                             />
                         </>)}
@@ -5075,10 +5276,10 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                     onSubmit={createPivot}
                     onClose={() => setPivotOpen(false)}
                 />}
-                {analysisKind && analysisKind !== 'pivot' && <ResultAnalysisPanel sourceId={activeResult?.sourceId} resultSetId={activeResult?.resultSetId ?? 'result-panel'} table={analysisTable} loading={analysisLoading} error={analysisError} onClose={closeAnalysis} onCopySelection={copySelection} onViewCell={openAnalysisCellValue} />}
+                {analysisKind && analysisKind !== 'pivot' && <ResultAnalysisPanel sourceId={activeResult?.sourceId} resultSetId={activeResult?.resultSetId ?? 'result-panel'} table={analysisTable} loading={analysisLoading} error={analysisError} onClose={closeAnalysis} onCopySelection={copySelection} onViewCell={canViewCell ? openAnalysisCellValue : undefined} />}
                 <div className="ui-result-main-split">
                 {pivotActive
-                    ? <ResultAnalysisPanel sourceId={activeResult?.sourceId} resultSetId={activeResult?.resultSetId ?? 'result-panel'} table={analysisTable} loading={analysisLoading} error={analysisError} onClose={closeAnalysis} onCopySelection={copySelection} onViewCell={openAnalysisCellValue} fill />
+                    ? <ResultAnalysisPanel sourceId={activeResult?.sourceId} resultSetId={activeResult?.resultSetId ?? 'result-panel'} table={analysisTable} loading={analysisLoading} error={analysisError} onClose={closeAnalysis} onCopySelection={copySelection} onViewCell={canViewCell ? openAnalysisCellValue : undefined} fill />
                     : resultState === 'error' && activeResult
                     ? <ResultErrorView
                         message={activeResult.message}
@@ -5155,6 +5356,11 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                         rows={rows}
                         getColumnFormatting={getColumnFormatting}
                         totalRowCount={activeResult.totalRowCount}
+                        clientProcessing={!windowedGrid}
+                        {...(windowedGrid ? {
+                            windowRowStart: controller.getRowWindowStart(activeResult),
+                            onRequestWindow: (start: number, end: number) => controller.requestRowWindow(activeResult, start, end),
+                        } : {})}
                         groupCounts={diskGroupData?.counts}
                         extraGroups={diskGroupData?.extraGroups}
                         groupCountsPartial={diskGroupData?.partial === true}
@@ -5171,15 +5377,15 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                         onRowSelect={setSelectedRow}
                         onSelectionChange={handleSelectionChange}
                         onCopySelection={(payload, format?: DataGridClipboardFormat) => writeSharedClipboard(payload, format ?? controller.getCopyFormat())}
-                        onViewCell={openCellValue}
+                        onViewCell={canViewCell ? openCellValue : undefined}
                         onOpenColumnFilter={openColumnFilter}
                         showInlineColumnFilters={false}
                         editMode={editing}
                         onDeleteRow={editing ? rowIndex => controller.toggleRowDelete(activeResult, rowIndex) : undefined}
                         isRowDeleted={rowIndex => controller.isRowDeleted(activeResult, rowIndex)}
                         onCellEdit={edit => controller.recordCellEdit(activeResult, edit)}
-                        onInsertCellContent={payload => postHostMessage({ command: 'insertCellContent', ...payload })}
-                        onOpenResultFormatting={() => callPanelMethod('openResultFormattingPanel', { scope: 'result' })}
+                        onInsertCellContent={canInsertCellContent ? payload => postHostMessage({ command: 'insertCellContent', ...payload }) : undefined}
+                        onOpenResultFormatting={canFormatResult ? () => callPanelMethod('openResultFormattingPanel', { scope: 'result' }) : undefined}
                         catalogBound={editInfo?.isEditable === true}
                         onColumnAction={(context, action) => controller.postColumnAction(activeResult, context.columnIndex, action)}
                         onProfileColumn={context => {
@@ -5204,12 +5410,13 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                     onApply={applyColumnFilter}
                     onClear={clearColumnFilter}
                     onClose={() => setFilterState(undefined)}
-                    summary={view.columnAggregations?.[filterState.columnName] ?? []}
+                    summary={view.columnAggregations?.[filterState.columnKey ?? filterState.columnName] ?? []}
                     onSummaryChange={aggregations => {
                         if (!activeResult) return;
                         const definitions = { ...(activeResult.view.columnAggregations ?? {}) };
-                        if (aggregations.length === 0) delete definitions[filterState.columnName];
-                        else definitions[filterState.columnName] = aggregations;
+                        const key = filterState.columnKey ?? filterState.columnName;
+                        if (aggregations.length === 0) delete definitions[key];
+                        else definitions[key] = aggregations;
                         controller.updateView(activeResult.resultSetId, { columnAggregations: definitions });
                     }}
                 />}

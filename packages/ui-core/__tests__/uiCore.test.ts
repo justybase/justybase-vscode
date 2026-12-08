@@ -297,6 +297,17 @@ describe('portable result query mapping', () => {
         sorting: [],
       },
     )).toEqual({ columnFilters: [{ columnIndex: 1, value: '2 selected', operator: 'in', values: [1, null] }] });
+    expect(toUiResultQueryOptions(
+      [{ name: 'ID', key: 'left-id' }, { name: 'ID', key: 'right-id' }],
+      {
+        globalFilter: '',
+        columnFilters: { 'right-id': '20' },
+        sorting: [{ column: 'right-id', descending: true }],
+      },
+    )).toEqual({
+      columnFilters: [{ columnIndex: 1, value: '20' }],
+      sorting: [{ columnIndex: 1, desc: true }],
+    });
   });
 
   it('drops stale persisted keys instead of sending malformed sort objects', () => {

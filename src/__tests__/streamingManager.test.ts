@@ -778,6 +778,70 @@ describe("StreamingManager", () => {
       expect(onChunk.mock.calls.length).toBeGreaterThanOrEqual(3);
     });
 
+    it("flushes the first chunk before the configured chunk size is reached", async () => {
+      const cmd = new MockNzCommand();
+      const onChunk = jest.fn();
+      jest.spyOn(mockConnection, "createCommand").mockReturnValue(cmd);
+
+      const reader = new MockNzDataReader(Array.from({ length: 300 }, (_, index) => [index + 1]));
+      jest.spyOn(cmd, "executeReader").mockResolvedValue(reader);
+      const nowSpy = jest.spyOn(Date, "now").mockReturnValue(1_000);
+
+      await manager.executeWithStreaming(
+        mockConnection,
+        "SELECT * FROM test",
+        1000,
+        1000,
+        undefined,
+        undefined,
+        onChunk,
+      );
+
+      const chunks = onChunk.mock.calls.map(call => call[0]);
+      expect(chunks[0].isFirstChunk).toBe(true);
+      expect(chunks[0].isLastChunk).toBe(false);
+      expect(chunks[0].rows).toHaveLength(200);
+      expect(chunks[chunks.length - 1].isLastChunk).toBe(true);
+      expect(chunks.flatMap(chunk => chunk.rows)).toHaveLength(300);
+      nowSpy.mockRestore();
+    });
+
+    it("flushes the first chunk on the interval when the reader is slower than 50 ms", async () => {
+      const cmd = new MockNzCommand();
+      const onChunk = jest.fn();
+      jest.spyOn(mockConnection, "createCommand").mockReturnValue(cmd);
+
+      const reader = new MockNzDataReader([[1], [2], [3], [4], [5]]);
+      jest.spyOn(cmd, "executeReader").mockResolvedValue(reader);
+      let currentTime = 1_000;
+      const nowSpy = jest.spyOn(Date, "now").mockImplementation(() => currentTime);
+      const read = reader.read.bind(reader);
+      jest.spyOn(reader, "read").mockImplementation(async () => {
+        currentTime += 60;
+        return read();
+      });
+
+      try {
+        await manager.executeWithStreaming(
+          mockConnection,
+          "SELECT * FROM test",
+          100,
+          1000,
+          undefined,
+          undefined,
+          onChunk,
+        );
+
+        const chunks = onChunk.mock.calls.map(call => call[0]);
+        expect(chunks[0].isFirstChunk).toBe(true);
+        expect(chunks[0].rows).toHaveLength(1);
+        expect(chunks[chunks.length - 1].isLastChunk).toBe(true);
+        expect(chunks.flatMap(chunk => chunk.rows)).toHaveLength(5);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
     it("reports separate result-boundary, chunk-delivery, and reader-close timings", async () => {
       const cmd = new MockNzCommand();
       const onChunk = jest.fn();
@@ -1025,6 +1089,7 @@ describe("StreamingManager", () => {
       const mockReader = new MockNzDataReader(data);
       mockReader.fieldCount = 3; // Data has 3 columns
       jest.spyOn(cmd, "executeReader").mockResolvedValue(mockReader);
+      const nowSpy = jest.spyOn(Date, "now").mockReturnValue(1_000);
 
       const result = await manager.executeWithStreaming(
         mockConnection,
@@ -1036,32 +1101,31 @@ describe("StreamingManager", () => {
         onChunk,
       );
 
-      // When rows are exactly divisible by chunk size (1000/500=2):
-      // - 2 full chunks are sent during the loop (each exactly 500 rows, isLastChunk=false)
-      // - 1 final empty chunk is sent after loop (0 rows, isLastChunk=true)
+      // The first chunk flushes at the early first-chunk threshold (200),
+      // then the configured 500-row chunks take over.
       expect(onChunk).toHaveBeenCalledTimes(3);
 
-      // Check first chunk (500 rows, first chunk with columns)
+      // Check first chunk (200 rows, first chunk with columns)
       const firstChunk = onChunk.mock.calls[0][0];
       expect(firstChunk.isFirstChunk).toBe(true);
       expect(firstChunk.isLastChunk).toBe(false);
-      expect(firstChunk.rows.length).toBe(500);
-      expect(firstChunk.totalRowsSoFar).toBe(500);
+      expect(firstChunk.rows.length).toBe(200);
+      expect(firstChunk.totalRowsSoFar).toBe(200);
       expect(firstChunk.columns.length).toBe(3); // col0, col1, col2
 
-      // Check second chunk (500 rows) - last full chunk from the loop
+      // Check second chunk (the next full 500-row chunk)
       const secondChunk = onChunk.mock.calls[1][0];
       expect(secondChunk.isFirstChunk).toBe(false);
       expect(secondChunk.isLastChunk).toBe(false); // Sent during loop, not the final signal
       expect(secondChunk.rows.length).toBe(500);
-      expect(secondChunk.totalRowsSoFar).toBe(1000);
+      expect(secondChunk.totalRowsSoFar).toBe(700);
       expect(secondChunk.columns.length).toBe(0);
 
-      // Check final completion chunk (empty, signals streaming end)
+      // Check final completion chunk (remaining 300 rows)
       const finalChunk = onChunk.mock.calls[2][0];
       expect(finalChunk.isFirstChunk).toBe(false);
       expect(finalChunk.isLastChunk).toBe(true);
-      expect(finalChunk.rows.length).toBe(0); // Empty completion signal
+      expect(finalChunk.rows.length).toBe(300);
       expect(finalChunk.totalRowsSoFar).toBe(1000);
 
       // Verify total rows in result
@@ -1070,6 +1134,7 @@ describe("StreamingManager", () => {
 
       // Clear mock to release memory
       onChunk.mockClear();
+      nowSpy.mockRestore();
     });
 
     it("should handle chunking with partial last chunk", async () => {
@@ -1088,6 +1153,7 @@ describe("StreamingManager", () => {
 
       const mockReader = new MockNzDataReader(data);
       jest.spyOn(cmd, "executeReader").mockResolvedValue(mockReader);
+      const nowSpy = jest.spyOn(Date, "now").mockReturnValue(1_000);
 
       await manager.executeWithStreaming(
         mockConnection,
@@ -1099,24 +1165,24 @@ describe("StreamingManager", () => {
         onChunk,
       );
 
-      // When rows are exactly divisible by chunk size (500/500=1):
-      // - 1 full chunk sent during loop (500 rows, isLastChunk=false)
-      // - 1 final empty chunk (0 rows) signals completion
+      // The first chunk flushes at 200 rows; the remaining 300 rows form the
+      // terminal chunk instead of waiting for a full 500-row chunk.
       expect(onChunk).toHaveBeenCalledTimes(2);
 
       // Check data chunk sizes
-      expect(onChunk.mock.calls[0][0].rows.length).toBe(500);
-      expect(onChunk.mock.calls[1][0].rows.length).toBe(0); // final empty completion signal
+      expect(onChunk.mock.calls[0][0].rows.length).toBe(200);
+      expect(onChunk.mock.calls[1][0].rows.length).toBe(300);
 
       // Check total rows tracking
-      expect(onChunk.mock.calls[0][0].totalRowsSoFar).toBe(500);
-      // Final empty chunk still has totalRowsSoFar of 500
+      expect(onChunk.mock.calls[0][0].totalRowsSoFar).toBe(200);
+      expect(onChunk.mock.calls[1][0].totalRowsSoFar).toBe(500);
 
-      // Check first/last flags - exactly divisible: 1 data chunk + 1 final empty chunk
+      // Check first/last flags
       expect(onChunk.mock.calls[0][0].isFirstChunk).toBe(true);
       expect(onChunk.mock.calls[0][0].isLastChunk).toBe(false);
       expect(onChunk.mock.calls[1][0].isFirstChunk).toBe(false);
-      expect(onChunk.mock.calls[1][0].isLastChunk).toBe(true); // Final empty chunk signals completion
+      expect(onChunk.mock.calls[1][0].isLastChunk).toBe(true);
+      nowSpy.mockRestore();
     });
 
     it("should emit unicode text metadata from the driver contract on the first chunk", async () => {

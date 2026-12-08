@@ -61,16 +61,18 @@ If your SQL produces multiple result sets (e.g., multiple `SELECT` statements), 
 
 ## Full Grid Panel
 
-Click the **Full Grid** button in the cell's **status bar** (the bar below the cell showing cell language and execution time) to open the full interactive grid in a separate webview panel.
+Click the **Full Grid** button in the cell's **status bar** (the bar below the cell showing cell language and execution time) to open the full interactive grid in a separate webview panel. The panel uses the same virtualized shared grid as the SQL Results view, so only the visible rows are rendered even for very large notebook results.
 
 | Feature | Description |
 |---------|-------------|
 | **Sorting** | Click any column header to sort ascending. Click again for descending. An arrow indicator (▲/▼) shows the current sort direction. |
-| **Global Filter** | Type in the filter input to search across all columns in real time. The row count updates to show filtered vs. total rows. |
-| **Clear Filter** | Click ✕ **Clear** to reset the filter. |
-| **XLSB Export** | Click 📥 **Export to XLSB** to export all rows (not just filtered) to an Excel Binary Workbook. A native save dialog opens — after saving, you can open the file directly from the notification. |
-| **SQL Preview** | The executed SQL is shown at the bottom of the panel. |
+| **Filtering** | Type in the filter input to search across all columns in real time; use the column menus for per-column filters. The row count updates to show filtered vs. total rows. |
+| **Grouping and aggregation** | Drag columns into the grouping panel, or use the shared column actions for aggregation and column visibility. These summaries run on the loaded rows. |
+| **Export** | Use the export menu to save the result as XLSB, XLSX, CSV, JSON, XML, SQL INSERT or Markdown. |
+| **SQL Preview** | Expand **Executed SQL** at the top of the panel to inspect the statement that produced the result. |
 | **Reopen past results** | `Ctrl+Shift+P` → **JustyBase: Open Notebook Result in Full Grid...** shows a quick-pick list of all previously executed cells in the session. |
+
+Database-side Explore and Pivot analysis stays in the SQL Results panel. The Full Grid hides host-dependent actions instead of silently ignoring them.
 
 ---
 

@@ -52,7 +52,7 @@ export function activateNotebookRegistration(
                         arguments: [resultId],
                         title: 'Open in Full Grid',
                     };
-                    item.tooltip = 'Open results in Full Grid — sort, filter & export to XLSB';
+                    item.tooltip = 'Open results in Full Grid — sort, filter, inspect and export';
                     return [item];
                 },
                 onDidChangeCellStatusBarItems: onDidChangeCellResults,

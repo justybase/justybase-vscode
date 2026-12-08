@@ -183,6 +183,7 @@ interface StreamingChunk {
 
 **Invariants:**
 - `columns` is non-empty only on `isFirstChunk === true`
+- The first chunk flushes at 200 rows or 50 ms after the first row arrives, whichever comes first, so the panel can paint while the server is still producing rows. Later chunks use the configured `streamingChunkSize` (default 5000 rows).
 - Final chunk always has `isLastChunk === true` (even if `rows` is empty)
 - Zero-row results produce exactly 1 chunk: `{isFirstChunk: true, isLastChunk: true, rows: []}`
 - `totalRowsSoFar` is cumulative across all chunks
@@ -342,7 +343,7 @@ cursor. Legacy unsequenced messages remain accepted for protocol compatibility.
 See [SQL_RESULTS_FILTERING.md](./SQL_RESULTS_FILTERING.md) for how **Loaded rows**, **All rows + LIMIT**, and **disk-backed** filtering relate.
 
 1. Host spill triggers at `min(memoryRowThreshold, rowThreshold)` (defaults: **25 000** / **500 000**). This is independent of the webview stream cap (`DISK_BACKED_WEBVIEW_STREAM_CAP` = **250 000**).
-2. When spill activates during streaming, the host clears `ResultSet.data`, subsequent chunks insert directly into SQLite, and the webview receives `diskBackedActivate` with the stable `resultSetId`, a first page, and a ~600-row scroll window.
+2. When spill activates during streaming, the host clears `ResultSet.data`, subsequent chunks insert directly into SQLite, and the webview receives `diskBackedActivate` with the stable `resultSetId` and a 200-row first page. Crossing the webview stream cap also force-spills a still-memory result so the grid can page it by absolute offset; if the disk budget rejects that spill, the result keeps streaming in memory rather than trimming rows the grid cannot request. The grid virtualizes the full host row count and replaces the loaded slice with the 2,000-row window under the viewport, so scrolling to any offset (including the last row) costs one request instead of appending pages until the target is reached.
 3. While still streaming above the webview cap but before/after spill, the webview may receive `rowCountUpdate` instead of full `appendRows` payloads. The message carries the optional stable `resultSetId` when available; a mismatched identity is ignored and requests an authoritative sync, while legacy messages without an identity remain compatible.
 4. After streaming completes, disk-backed sources must **not** be fully re-hydrated into the webview when `node:sqlite` is available.
 5. Filters, sort, global search, aggregations, and export operate on the full SQLite store via `DiskQuerySpec` (not the visible window only).
