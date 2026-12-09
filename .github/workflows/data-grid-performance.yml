@@ -104,6 +104,25 @@ jobs:
           HYDRATION_BENCHMARK_ENFORCE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
         run: npm run benchmark:result-panel
 
+      - name: Run memory stability benchmark (smoke)
+        env:
+          MEMORY_STABILITY_SPILL_ROWS: '60000'
+        run: npm run benchmark:memory
+
+      - name: Run memory stability benchmark (enforced, full spill)
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        env:
+          MEMORY_STABILITY_ENFORCE: '1'
+        run: npm run benchmark:memory
+
+      - name: Run import memory benchmark
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: npm run benchmark:import-memory
+
+      - name: Run SQLite insert benchmark
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: npm run benchmark:sqlite-insert
+
       - name: Run deterministic Node benchmark (baseline-enforced)
         env:
           DATA_GRID_PERF_ENFORCE: '1'
@@ -140,6 +159,9 @@ jobs:
             Benchmark/suggestBenchmark.results.md
             Benchmark/qualityRules.results.md
             Benchmark/resultPanelHydration.results.md
+            Benchmark/memoryStability.results.md
+            Benchmark/importMemory.results.md
+            Benchmark/sqliteInsert.results.md
             test-results/data-grid-performance/
 
       - name: Upload captured baseline for review

@@ -64,6 +64,12 @@ Local measurements use two warm-ups and eight samples. Fixture creation, input-f
 
 Do not compare a laptop run to a Linux baseline, a different Node major, a different Chromium major, or a different worker count. Populate the baseline only after investigating machine noise and repeating three stable runs.
 
+## Memory and long-run stability
+
+`npm run benchmark:memory` (`Benchmark/memoryStabilityBenchmark.js`, plain Node with `--expose-gc`) exercises the long-lived owners that must not grow without bound: repeated streaming executions on one `ResultStateManager`, a large streaming spill (default 500,000 rows, sampled post-spill; the enforced RSS budget covers the second cycle, after the first warmed the native SQLite cache/arenas), `ResultPanelView` recreation cycles, and `MetadataCache` refresh cycles on the in-memory store. Structural invariants (spill state, disk-store registry cleanup, cache clearing) always fail the run; heap/RSS growth budgets enforce only with `MEMORY_STABILITY_ENFORCE=1`. `MEMORY_STABILITY_SPILL_ROWS` and `MEMORY_STABILITY_ROUNDS` reduce the work for smoke runs. The metadata scenario does not cover disk persistence, and provider recreation is stricter than VS Code webview resolve, which reuses one provider instance.
+
+`npm run benchmark:import-memory` proves CSV streaming import stays O(1) in heap (1/10/100 MB scenarios), and `npm run benchmark:sqlite-insert` compares disk-backed insert profiles. Both were promoted from ad-hoc Jest files to plain-Node scripts. In CI the smoke memory run (60k spill rows) executes on performance-path PRs, while the full enforced memory run, import-memory, and sqlite-insert execute on the weekly schedule and manual runs.
+
 ## Adding a case
 
 1. Add a profile or deterministic value to `Benchmark/dataGridPerformance/data.ts` and document its boundary.
