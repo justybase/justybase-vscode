@@ -56,6 +56,22 @@ function resolveAlias(request) {
 
 const originalResolveFilename = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, isMain, options) {
+  // The @chevrotain/* packages ship ESM-only exports (no require/default
+  // condition), so plain CJS resolution fails with
+  // ERR_PACKAGE_PATH_NOT_EXPORTED. Resolve their entry files directly; the
+  // tsx loader below transforms their ESM syntax.
+  const chevrotainPackage = /^@chevrotain\/(.+)$/.exec(request);
+  if (chevrotainPackage) {
+    const entry = path.join(
+      repoRoot,
+      "node_modules/@chevrotain",
+      chevrotainPackage[1],
+      "lib/src/api.js",
+    );
+    if (fs.existsSync(entry)) {
+      return entry;
+    }
+  }
   const alias = resolveAlias(request);
   if (alias) {
     return originalResolveFilename.call(this, alias, parent, isMain, options);

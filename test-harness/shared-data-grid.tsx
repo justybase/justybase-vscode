@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { encode } from '@msgpack/msgpack';
@@ -20,14 +20,27 @@ interface SharedGridMeasurement {
   readonly anchorRow: number;
 }
 
+interface SharedGridWindowMeasurement {
+  readonly durationMs: number;
+  readonly requestCount: number;
+  readonly windowStart: number;
+  readonly firstRowId: number | null;
+  readonly renderedRowCount: number;
+  readonly scrollTop: number;
+  readonly anchorRow: number;
+}
+
 interface SharedGridHarnessApi {
   readonly profile: string;
   readonly rowCount: number;
+  /** Logical host rows; differs from `rowCount` (loaded slice) for the windowed profile. */
+  readonly logicalRowCount: number;
   readonly columnCount: number;
   readonly rows: readonly HarnessRow[];
   readonly measureFilter: (query: string) => Promise<SharedGridMeasurement>;
   readonly measureSort: (descending: boolean) => Promise<SharedGridMeasurement>;
   readonly measureScroll: (top: number, left: number) => Promise<SharedGridMeasurement>;
+  readonly measureWindowJump: () => Promise<SharedGridWindowMeasurement>;
   readonly measureAppend: () => Promise<{
     readonly beforeTop: number;
     readonly afterTop: number;
@@ -46,13 +59,18 @@ declare global {
 }
 
 const profile = new URLSearchParams(window.location.search).get('profile') ?? 'comparison';
+// The windowed profile simulates a disk-backed host over 260,000 logical rows
+// while only ever materializing the loaded 2,000-row window in the page.
+const windowedProfile = profile === 'windowed-260k';
 const profileDefinition = profile === 'panel'
   ? { rowCount: 500, columnCount: 8 }
   : profile === 'panel-wide'
     ? { rowCount: 500, columnCount: 32 }
     : profile === 'filter-4000x32'
       ? { rowCount: 4_000, columnCount: 32 }
-      : { rowCount: 10_000, columnCount: 16 };
+      : windowedProfile
+        ? { rowCount: 260_000, columnCount: 16 }
+        : { rowCount: 10_000, columnCount: 16 };
 
 const columnNames = ['ID', 'AMOUNT', 'NAME', 'EVENT_DATE', 'EVENT_AT', 'ACTIVE', 'CATEGORY', 'PAYLOAD', 'RANKING', 'SEARCH_LABEL', 'REFERENCE', 'QUANTITY', 'OPTIONAL_TEXT', 'RATIO', 'GROUP_KEY', 'DETAILS'];
 const columnTypes = ['INTEGER', 'NUMERIC(18,2)', 'VARCHAR(160)', 'DATE', 'TIMESTAMP', 'BOOLEAN', 'VARCHAR(32)', 'VARCHAR(256)', 'INTEGER', 'VARCHAR(64)', 'VARCHAR(48)', 'INTEGER', 'VARCHAR(180)', 'DOUBLE', 'VARCHAR(32)', 'VARCHAR(512)'];
@@ -95,8 +113,16 @@ function buildRow(index: number): HarnessRow {
   return row.slice(0, profileDefinition.columnCount);
 }
 
-const rows = Array.from({ length: profileDefinition.rowCount }, (_value, index) => buildRow(index));
-const appendRows = Array.from({ length: 10_000 }, (_value, index) => buildRow(profileDefinition.rowCount + index));
+const WINDOW_PAGE_ROWS = 2_000;
+function buildWindowSlice(start: number, end: number): HarnessRow[] {
+  return Array.from({ length: Math.max(0, end - start) }, (_value, index) => buildRow(start + index));
+}
+const rows = windowedProfile
+  ? buildWindowSlice(0, WINDOW_PAGE_ROWS)
+  : Array.from({ length: profileDefinition.rowCount }, (_value, index) => buildRow(index));
+const appendRows = windowedProfile
+  ? []
+  : Array.from({ length: 10_000 }, (_value, index) => buildRow(profileDefinition.rowCount + index));
 const initialScroll: GridScrollPosition = {
   resultSetId: `shared-harness:${profile}`,
   top: Number(sessionStorage.getItem(`shared-grid-scroll:${profile}:top`) ?? 0),
@@ -140,6 +166,19 @@ function waitForFrame(): Promise<void> {
 function App(): ReactElement {
   const resultSetId = `shared-harness:${profile}`;
   const [loadedRows, setLoadedRows] = useState<readonly HarnessRow[]>(rows);
+  const [windowStart, setWindowStart] = useState(0);
+  const [windowRequests, setWindowRequests] = useState(0);
+  const windowStartRef = useRef(0);
+  const windowRequestCountRef = useRef(0);
+  const handleRequestWindow = useCallback((start: number, end: number): void => {
+    const clampedStart = Math.max(0, Math.min(profileDefinition.rowCount - 1, Math.floor(start)));
+    const clampedEnd = Math.max(clampedStart, Math.min(profileDefinition.rowCount, Math.floor(end)));
+    windowRequestCountRef.current += 1;
+    setWindowRequests(windowRequestCountRef.current);
+    windowStartRef.current = clampedStart;
+    setWindowStart(clampedStart);
+    setLoadedRows(buildWindowSlice(clampedStart, clampedEnd));
+  }, []);
   const [view, setView] = useState<DataGridViewState>({ globalFilter: '', columnFilters: {}, sorting: [], grouping: [] });
   const [scroll, setScroll] = useState<GridScrollPosition>(initialScroll);
   const [ready, setReady] = useState(false);
@@ -174,6 +213,7 @@ function App(): ReactElement {
     window.__sharedDataGrid = {
       profile,
       rowCount: rows.length,
+      logicalRowCount: profileDefinition.rowCount,
       columnCount: columns.length,
       rows,
       measureFilter: query => measure(() => setView(previous => ({ ...previous, globalFilter: query, sorting: [] }))),
@@ -188,6 +228,43 @@ function App(): ReactElement {
           scroller.dispatchEvent(new Event('scroll'));
         }
       }),
+      measureWindowJump: async () => {
+        const scroller = document.querySelector<HTMLDivElement>('.ui-data-grid-scroll');
+        if (!scroller || !windowedProfile) throw new Error('Windowed profile is not initialized');
+        // Resetting to the first window is setup; the timed section is the
+        // jump to the last row and the single replacement request it causes.
+        windowRequestCountRef.current = 0;
+        setWindowRequests(0);
+        windowStartRef.current = 0;
+        setWindowStart(0);
+        setLoadedRows(buildWindowSlice(0, WINDOW_PAGE_ROWS));
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+        await waitForFrame();
+        await waitForFrame();
+        const startedAt = performance.now();
+        scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+        const expectedStart = profileDefinition.rowCount - WINDOW_PAGE_ROWS;
+        const deadline = startedAt + 10_000;
+        while (performance.now() < deadline) {
+          const hasPlaceholder = document.querySelector('.ui-data-grid-placeholder-row') !== null;
+          const firstDataRow = document.querySelector<HTMLElement>('tbody tr[data-row-index]:not(.ui-data-grid-placeholder-row)');
+          const firstIndex = firstDataRow ? Number(firstDataRow.dataset.rowIndex) : -1;
+          if (windowStartRef.current >= expectedStart && !hasPlaceholder && firstIndex >= expectedStart) break;
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        await waitForFrame();
+        return {
+          durationMs: performance.now() - startedAt,
+          requestCount: windowRequestCountRef.current,
+          windowStart: windowStartRef.current,
+          firstRowId: firstRowId(),
+          renderedRowCount: renderedRowCount(),
+          scrollTop: scroller.scrollTop,
+          anchorRow: Math.floor(Math.max(0, scroller.scrollTop) / 26),
+        };
+      },
       measureAppend: async () => {
         const scroller = document.querySelector<HTMLDivElement>('.ui-data-grid-scroll');
         if (!scroller) throw new Error('Shared grid scroller is not initialized');
@@ -215,8 +292,8 @@ function App(): ReactElement {
   }, [resultSetId, snapshot]);
 
   return <main className="shared-grid-harness" data-result-set-id={resultSetId} data-ready={ready ? 'true' : 'false'}>
-    <header><strong>Shared Result Grid fixture</strong><span id="shared-profile">{profile}</span><span id="shared-row-count">{rows.length}</span><span id="shared-visible-count">{visibleCount}</span><span id="shared-anchor">{scroll.anchorRow ?? 0}</span></header>
-    <DataGrid sourceId="shared-harness" resultSetId={resultSetId} columns={columns} rows={loadedRows} totalRowCount={loadedRows.length} view={view} onViewChange={patch => setView(previous => ({ ...previous, ...patch }))} scroll={scroll} onScroll={onScroll} />
+    <header><strong>Shared Result Grid fixture</strong><span id="shared-profile">{profile}</span><span id="shared-row-count">{rows.length}</span><span id="shared-visible-count">{visibleCount}</span><span id="shared-anchor">{scroll.anchorRow ?? 0}</span><span id="shared-window-start">{windowStart}</span><span id="shared-window-requests">{windowRequests}</span></header>
+    <DataGrid sourceId="shared-harness" resultSetId={resultSetId} columns={columns} rows={loadedRows} totalRowCount={windowedProfile ? profileDefinition.rowCount : loadedRows.length} view={view} onViewChange={patch => setView(previous => ({ ...previous, ...patch }))} scroll={scroll} onScroll={onScroll} {...(windowedProfile ? { windowRowStart: windowStart, onRequestWindow: handleRequestWindow } : {})} />
   </main>;
 }
 

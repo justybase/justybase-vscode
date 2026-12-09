@@ -620,6 +620,55 @@ describe('Data Grid Performance Benchmark', () => {
         }
     }, 120_000);
 
+    it('benchmarks one SQLite window slice at the end of a 260k result', async () => {
+        // Regression shape for the >250k scroll bug: reaching the last row must
+        // cost one offset slice (2,000 rows), not ~130 appended pages. Fixture
+        // generation and SQLite insertion are setup, outside the timed section.
+        const dataset = buildDataGridDataset('windowed-260k');
+        const dbPath = path.join(tempDir, 'windowed-260k.db');
+        const store = SqliteResultStore.create(dataset.columns, 10_000, dbPath);
+        const sqliteRows = dataset.rows.map((row) => row.map((value, index) =>
+            dataset.columns[index]?.type === 'BOOLEAN' && typeof value === 'boolean'
+                ? (value ? 1 : 0)
+                : value,
+        ));
+        store.insertRows(sqliteRows);
+        store.finalizeBulkInsert();
+        try {
+            const offset = dataset.rowCount - 2_000;
+            const timing = measureSync(
+                () => {
+                    const rows = store.queryRows(undefined, { offset, limit: 2_000 });
+                    return {
+                        returned: rows.length,
+                        firstId: rows[0]?.[0],
+                        lastId: rows[rows.length - 1]?.[0],
+                    };
+                },
+                { warmups: WARMUPS, samples: SAMPLES },
+            );
+            const last = timing.lastValue ?? { returned: -1, firstId: -1, lastId: -1 };
+            const sliceIsLastWindow = last.returned === 2_000 && last.firstId === offset + 1 && last.lastId === dataset.rowCount;
+            addTimedRecord(
+                {
+                    operation: 'scroll',
+                    stage: 'sqlite_window_slice',
+                    caseId: 'windowed-260k/last-row',
+                    rowCount: dataset.rowCount,
+                    columnCount: dataset.columnCount,
+                    gridMode: 'sqlite',
+                    notes: ['Single offset/limit slice for the viewport window at the end of a 260k-row spilled result; insertion is setup.'],
+                },
+                timing,
+                validation(2_000, last.returned, undefined, undefined, sliceIsLastWindow ? undefined : `Expected IDs ${offset + 1}..${dataset.rowCount}, got ${String(last.firstId)}..${String(last.lastId)}.`),
+                2_000,
+            );
+            expect(last).toEqual({ returned: 2_000, firstId: offset + 1, lastId: dataset.rowCount });
+        } finally {
+            store.dispose();
+        }
+    }, 300_000);
+
     it('benchmarks inline, worker cold/warm, and SQLite search paths', async () => {
         await benchmarkSearches(largeDataset);
         await benchmarkSqliteSearch(largeDataset);

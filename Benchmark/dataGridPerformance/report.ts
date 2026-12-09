@@ -10,7 +10,7 @@ import {
 
 export const DATA_GRID_BASELINE_PATH = path.join(__dirname, '..', 'baselines', 'data-grid.v1.json');
 
-function baselineKey(record: Pick<DataGridBenchmarkRecord, 'operation' | 'stage' | 'caseId' | 'gridMode' | 'format'>): string {
+export function baselineKey(record: Pick<DataGridBenchmarkRecord, 'operation' | 'stage' | 'caseId' | 'gridMode' | 'format'>): string {
     return [record.operation, record.stage, record.caseId, record.gridMode, record.format ?? ''].join('/');
 }
 

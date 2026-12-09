@@ -8,6 +8,7 @@ export type DataGridProfile =
     | 'worker-boundary-20000'
     | 'large'
     | 'wide'
+    | 'windowed-260k'
     | 'filter-regression-4000x32';
 
 export interface DataGridProfileDefinition {
@@ -36,6 +37,10 @@ const PROFILE_DEFINITIONS: readonly DataGridProfileDefinition[] = [
     { profile: 'worker-boundary-20000', rowCount: 20_000, columnCount: 8 },
     { profile: 'large', rowCount: 100_000, columnCount: 16 },
     { profile: 'wide', rowCount: 10_000, columnCount: 32 },
+    // Exceeds DISK_BACKED_WEBVIEW_STREAM_CAP (250_000): the regression shape
+    // where append-only paging needed ~130 sequential 2,000-row requests to
+    // reach the last row. Used for single-slice window fetches, not full scans.
+    { profile: 'windowed-260k', rowCount: 260_000, columnCount: 8 },
     { profile: 'filter-regression-4000x32', rowCount: 4_000, columnCount: 32 },
 ];
 

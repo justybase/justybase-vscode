@@ -25,10 +25,11 @@ The deterministic generator uses a fixed seed and locale-independent values. It 
 | `large` | 100,000 × 16 | Worker cold/warm and SQLite search |
 | `wide` | 10,000 × 32 | Reserved for width-sensitive additions |
 | `filter-regression-4000x32` | 4,000 × 32 | Global-filter regression and render-count guard |
+| `windowed-260k` | 260,000 × 8 | Single SQLite offset slice at the end of a >250k spilled result (window-jump regression shape) |
 
-The Node/Jest matrix currently measures CSV preview/type analysis/validation/SQL generation, full import-stream preparation and consumption, CSV/CSV.GZ/CSV.ZST/JSON/XLSX/XLSB exports, inline search, worker cold and warm search, and SQLite `queryRows()` plus `countRows()`. XML, SQL, Markdown, Parquet, and XPT are registered as `SKIP` cases until they become part of the reference export matrix.
+The Node/Jest matrix currently measures CSV preview/type analysis/validation/SQL generation, full import-stream preparation and consumption, CSV/CSV.GZ/CSV.ZST/JSON/XLSX/XLSB exports, inline search, worker cold and warm search, and SQLite `queryRows()` plus `countRows()`. XML, SQL, Markdown, Parquet, and XPT are registered as `SKIP` cases until they become part of the reference export matrix. The Node suite also measures one 2,000-row SQLite window slice at offset 258,000; fixture generation and insertion stay outside the timed section.
 
-The Playwright matrix loads the real `dist/media/sharedResultPanel.js`, the shared grid harness (`test-harness/shared-data-grid.html`), and deterministic browser data. It measures shared renderer filtering, sorting, scrolling, viewport restoration after reload, and append anchoring. The former legacy `dist/media/resultPanel.js` matrix (worker threshold, inline filter model, and export payload preparation) was retired together with the legacy renderer.
+The Playwright matrix loads the real `dist/media/sharedResultPanel.js`, the shared grid harness (`test-harness/shared-data-grid.html`), and deterministic browser data. It measures shared renderer filtering, sorting, scrolling, viewport restoration after reload, and append anchoring. The `windowed-260k` profile additionally jumps from the first window to the last row of a 260,000-row logical result and asserts that exactly one 2,000-row replacement request serves the final window; its host slice is generated in-page, so it measures the grid-side jump while the Node suite measures the SQLite slice. The former legacy `dist/media/resultPanel.js` matrix (worker threshold, inline filter model, and export payload preparation) was retired together with the legacy renderer.
 
 ## Metrics and boundaries
 
@@ -47,18 +48,19 @@ Throughput is calculated using the median duration. P95 is a tail-latency signal
 ```bash
 npm run benchmark:data-grid
 npm run benchmark:data-grid:live
+npm run benchmark:data-grid:baseline -- run1.json run2.json run3.json
 npm run test:playwright:data-grid-performance
 ```
 
 The first command runs the local deterministic Jest suite. The live command is a separate opt-in entry point and is `SKIP` when any of `NZ_DEV_HOST`, `NZ_DEV_PORT`, `NZ_DEV_DATABASE`, `NZ_DEV_USER`, or `NZ_DEV_PASSWORD` is absent. The Playwright command builds the bundles, starts a static fixture server, and saves traces on failure.
 
-The Node report is written to ignored `Benchmark/data-grid.v1.results.json` and `Benchmark/data-grid.v1.results.md`; the Playwright adapter uses `Benchmark/data-grid-playwright.v1.results.json` and `.md`, and the live adapter uses `Benchmark/data-grid-live.v1.results.json` and `.md`. Playwright traces are written below `test-results/data-grid-performance/`. The dedicated CI workflow uploads these reports and traces as artifacts.
+The Node report is written to ignored `Benchmark/data-grid.v1.results.json` and `Benchmark/data-grid.v1.results.md`; the Playwright adapter uses `Benchmark/data-grid-playwright.v1.results.json` and `.md`, and the live adapter uses `Benchmark/data-grid-live.v1.results.json` and `.md`. Playwright traces are written below `test-results/data-grid-performance/`. The dedicated CI workflow also runs the parser benchmark (budget-enforced on every PR), the LSP diagnostics pipeline benchmark (report-only on PRs, budget-enforced on the weekly schedule and manual runs), and the typing benchmark (absolute budget report-only in CI until recalibrated for the runner class; its structural invariants — one full parse and one dirty statement per edit — fail the run on every event), and uploads all reports and traces as artifacts.
 
 ## Warm-ups, samples, baselines, and alerts
 
 Local measurements use two warm-ups and eight samples. Fixture creation, input-file creation, worker setup for warm runs, and SQLite insertion are outside the timed section. The live suite uses two warm-ups and a small configurable sample count (`DATA_GRID_PERF_LIVE_SAMPLES`, default 3) because each sample performs a remote import and cleanup.
 
-`Benchmark/baselines/data-grid.v1.json` is intentionally empty until three stable Ubuntu/Node 24/Chromium runs are available. A missing or incompatible baseline produces `BASELINE_PENDING`; it does not pretend to be a pass. With a compatible baseline, a median regression over 20% or a P95 regression over 25% produces `WARN`. Warnings are reported without failing normal CI. Set `DATA_GRID_PERF_ENFORCE=1` for release/nightly validation to turn those warnings into a failure after the report is written.
+`Benchmark/baselines/data-grid.v1.json` is populated by `npm run benchmark:data-grid:baseline -- run1.json run2.json run3.json`, which requires at least three runs with the same runtime, Node major, platform, architecture, worker count, and Chromium major, and stores the median across runs of each run's median and P95. Cases that are skipped, invalid, or missing in any run are excluded. Capture runs on the CI runner class (Ubuntu/Node 24); the workflow's manual `capture_baseline` input runs the Node suite three times and uploads the candidate baseline as a reviewable artifact instead of committing it automatically. Keep the committed file empty until a captured baseline has been reviewed — a missing or incompatible baseline produces `BASELINE_PENDING` rather than a pretend pass. With a compatible baseline, a median regression over 20% or a P95 regression over 25% produces `WARN`, and the CI workflow sets `DATA_GRID_PERF_ENFORCE=1` so those warnings fail the Node benchmark step.
 
 Do not compare a laptop run to a Linux baseline, a different Node major, a different Chromium major, or a different worker count. Populate the baseline only after investigating machine noise and repeating three stable runs.
 

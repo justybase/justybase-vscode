@@ -25,14 +25,26 @@ interface SharedGridMeasurement {
     anchorRow: number;
 }
 
+interface SharedGridWindowMeasurement {
+    durationMs: number;
+    requestCount: number;
+    windowStart: number;
+    firstRowId: number | null;
+    renderedRowCount: number;
+    scrollTop: number;
+    anchorRow: number;
+}
+
 interface SharedGridHarnessApi {
     profile: string;
     rowCount: number;
+    logicalRowCount: number;
     columnCount: number;
     rows: unknown[][];
     measureFilter: (query: string) => Promise<SharedGridMeasurement>;
     measureSort: (descending: boolean) => Promise<SharedGridMeasurement>;
     measureScroll: (top: number, left: number) => Promise<SharedGridMeasurement>;
+    measureWindowJump: () => Promise<SharedGridWindowMeasurement>;
     measureAppend: () => Promise<{
         beforeScrollHeight: number;
         afterScrollHeight: number;
@@ -256,6 +268,49 @@ test.describe('Data Grid performance webview', () => {
         expect(sharedScrollAfterReload.anchorRow).toBeGreaterThan(0);
 
         expect(shared.errors, shared.errors.join('\n')).toEqual([]);
+    });
+
+    test('reaches the last row of a 260k windowed result with one window request', async ({ page }) => {
+        // Regression guard for the >250k DISK_BACKED_WEBVIEW_STREAM_CAP shape:
+        // the scrollbar spans all 260,000 host rows and jumping to the end must
+        // replace the loaded slice with the final 2,000-row window in a single
+        // request, instead of appending ~130 sequential pages. The harness
+        // host slice is generated in-page, so this measures the grid-side jump
+        // (scroll, debounce, replacement, paint); the Node suite measures the
+        // matching SQLite offset slice separately.
+        const shared = await openSharedFixture(page, 'windowed-260k');
+        expect(shared.totalRows).toBe(2_000);
+
+        const samples: number[] = [];
+        let last: SharedGridWindowMeasurement | undefined;
+        for (let index = 0; index < 5; index += 1) {
+            last = await page.evaluate(() => window.__sharedDataGrid.measureWindowJump());
+            samples.push(last.durationMs);
+        }
+        expect(last).toBeDefined();
+        expect(last!.requestCount).toBe(1);
+        expect(last!.windowStart).toBe(258_000);
+        expect(last!.firstRowId).not.toBeNull();
+        expect(last!.firstRowId!).toBeGreaterThanOrEqual(258_001);
+        expect(last!.firstRowId!).toBeLessThanOrEqual(260_000);
+        expect(last!.renderedRowCount).toBeGreaterThan(0);
+        expect(last!.scrollTop).toBeGreaterThan(0);
+        expect(await page.locator('.ui-data-grid-placeholder-row').count()).toBe(0);
+        expect(shared.errors, shared.errors.join('\n')).toEqual([]);
+
+        addRecord(
+            'scroll',
+            'shared_window_jump',
+            'windowed-260k/last-row',
+            2_000,
+            shared.columnCount,
+            'shared',
+            samples,
+            checked(1, last!.requestCount === 1 && last!.windowStart === 258_000 ? 1 : 0, `Window start after jump: ${last!.windowStart}, requests: ${last!.requestCount}.`),
+            shared.bytes,
+            undefined,
+            ['Logical host rows: 260000. One in-page host slice replaces the loaded window; rows fetched per jump: 2000.'],
+        );
     });
 
     test('keeps the viewport anchored when a 10k page is appended', async ({ page }) => {

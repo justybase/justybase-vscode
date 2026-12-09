@@ -5121,6 +5121,7 @@
     "benchmark:migration": "jest --config Benchmark/jest.config.js --runInBand Benchmark/migrationPerfBenchmark.test.ts",
     "benchmark:result-panel": "jest --config Benchmark/jest.config.js --runInBand Benchmark/resultPanelHydrationBenchmark.test.ts",
     "benchmark:data-grid": "jest --config Benchmark/jest.config.js --runInBand Benchmark/dataGridPerformanceBenchmark.test.ts",
+    "benchmark:data-grid:baseline": "npx tsx Benchmark/dataGridPerformance/baselineCli.ts",
     "benchmark:data-grid:live": "jest --config Benchmark/jest.config.js --runInBand Benchmark/dataGridPerformanceLiveBenchmark.test.ts",
     "benchmark:quality": "jest --config Benchmark/jest.config.js --runInBand Benchmark/qualityRulesBenchmark.test.ts",
     "benchmark:join-knowledge": "jest --config Benchmark/jest.config.js --runInBand Benchmark/joinKnowledgeIndexBenchmark.test.ts",

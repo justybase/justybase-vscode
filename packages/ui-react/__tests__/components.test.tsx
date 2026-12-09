@@ -1031,6 +1031,65 @@ describe('shared React presentation', () => {
     }
   });
 
+  it('falls back to loaded-row virtualization above the virtual row cap', () => {
+    jest.useFakeTimers();
+    try {
+      const rows = Array.from({ length: 2_000 }, (_value, index) => [index + 1]);
+      const onRequestWindow = jest.fn();
+      const { container } = render(
+        <DataGrid
+          resultSetId="over-cap-grid"
+          columns={[{ name: 'ID', type: 'INTEGER' }]}
+          rows={rows}
+          totalRowCount={1_000_001}
+          windowRowStart={0}
+          onRequestWindow={onRequestWindow}
+        />,
+      );
+      const scroller = container.querySelector<HTMLDivElement>('.ui-data-grid-scroll');
+      expect(scroller).not.toBeNull();
+      if (!scroller) return;
+      Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 120 });
+      scroller.scrollTop = 1_000_000 * 26;
+      fireEvent.scroll(scroller);
+      act(() => { jest.runOnlyPendingTimers(); });
+      // Above DATA_GRID_MAX_VIRTUAL_ROWS the host row count would exceed the
+      // Chromium scroll extent, so the grid must not request offset windows.
+      expect(onRequestWindow).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not request offset windows while grouping is active', () => {
+    jest.useFakeTimers();
+    try {
+      const rows = Array.from({ length: 2_000 }, (_value, index) => [index + 1]);
+      const onRequestWindow = jest.fn();
+      const { container } = render(
+        <DataGrid
+          resultSetId="grouped-window-grid"
+          columns={[{ name: 'ID', type: 'INTEGER' }]}
+          rows={rows}
+          totalRowCount={260_000}
+          windowRowStart={0}
+          onRequestWindow={onRequestWindow}
+          view={{ globalFilter: '', columnFilters: {}, sorting: [], grouping: ['ID'] }}
+        />,
+      );
+      const scroller = container.querySelector<HTMLDivElement>('.ui-data-grid-scroll');
+      expect(scroller).not.toBeNull();
+      if (!scroller) return;
+      Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 120 });
+      scroller.scrollTop = 259_000 * 26;
+      fireEvent.scroll(scroller);
+      act(() => { jest.runOnlyPendingTimers(); });
+      expect(onRequestWindow).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('restores the virtual row anchor together with both scroll axes', () => {
     jest.useFakeTimers();
     try {
