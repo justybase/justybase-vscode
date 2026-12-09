@@ -22,64 +22,12 @@
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const Module = require("module");
 const { performance } = require("perf_hooks");
+
+// Installs tsconfig alias + ESM chevrotain resolution and registers tsx so
+// the TypeScript sources below load once, before any timed iteration.
+require("./plainNodeBenchmarkHarness");
 const { TextDocument } = require("vscode-languageserver-textdocument");
-
-const repoRoot = path.resolve(__dirname, "..");
-
-// tsx does not expand tsconfig `paths` for these CommonJS server modules;
-// map the workspace aliases to their TypeScript sources.
-const tsconfig = JSON.parse(
-  fs.readFileSync(path.join(repoRoot, "tsconfig.json"), "utf8"),
-);
-const pathAliases = tsconfig.compilerOptions.paths;
-
-function resolveAlias(request) {
-  for (const [pattern, targets] of Object.entries(pathAliases)) {
-    const target = targets[0];
-    if (pattern.includes("*")) {
-      const [prefix, suffix] = pattern.split("*");
-      if (request.startsWith(prefix) && request.endsWith(suffix)) {
-        const middle = request.slice(
-          prefix.length,
-          request.length - suffix.length,
-        );
-        return path.join(repoRoot, target.replace("*", middle));
-      }
-    } else if (request === pattern) {
-      return path.join(repoRoot, target);
-    }
-  }
-  return undefined;
-}
-
-const originalResolveFilename = Module._resolveFilename;
-Module._resolveFilename = function (request, parent, isMain, options) {
-  // The @chevrotain/* packages ship ESM-only exports (no require/default
-  // condition), so plain CJS resolution fails with
-  // ERR_PACKAGE_PATH_NOT_EXPORTED. Resolve their entry files directly; the
-  // tsx loader below transforms their ESM syntax.
-  const chevrotainPackage = /^@chevrotain\/(.+)$/.exec(request);
-  if (chevrotainPackage) {
-    const entry = path.join(
-      repoRoot,
-      "node_modules/@chevrotain",
-      chevrotainPackage[1],
-      "lib/src/api.js",
-    );
-    if (fs.existsSync(entry)) {
-      return entry;
-    }
-  }
-  const alias = resolveAlias(request);
-  if (alias) {
-    return originalResolveFilename.call(this, alias, parent, isMain, options);
-  }
-  return originalResolveFilename.call(this, request, parent, isMain, options);
-};
-
-require("tsx/cjs");
 
 const {
   createDiagnosticsHandler,

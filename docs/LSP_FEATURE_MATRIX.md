@@ -99,8 +99,8 @@ JOIN completion uses workspace `justybase.sql.joinRelations`, cached declared FK
 
 ## Baseline Notes
 
-- Parser/context regression harness: `Benchmark/suggestBenchmark.test.ts`.
-- End-to-end LSP engine latency (completion, hover, inlay, diagnostics validator): `Benchmark/lspFeatureBenchmark.test.ts` (results written locally to `Benchmark/lspFeature.results.md`, gitignored).
+- Parser/context regression harness: `Benchmark/suggestBenchmark.js` (plain Node).
+- End-to-end LSP engine latency (completion, hover, inlay, diagnostics validator): `Benchmark/lspFeatureBenchmark.js` (plain Node; results written locally to `Benchmark/lspFeature.results.md`, gitignored).
 - Completion includes ordinary and JOIN cold/warm cache scenarios at 200 and 1000 tables; rows report metadata reads and maximum parallel read count and use the standard 150 ms median / 300 ms p95 completion budget.
 - CI enforces Medium/Large budgets when `LSP_BENCHMARK_ENFORCE=1`; full-document XLarge diagnostics keep a separate tier, while the incremental XLarge edit scenario uses the standard diagnostics budget.
 - Benchmark harness sources live under `Benchmark/`; generated timing artifacts (`*.results.md`) are never committed.

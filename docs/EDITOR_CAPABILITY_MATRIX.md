@@ -116,11 +116,11 @@ These features lack parser support and rely on heuristics:
 
 ## Phase 2 Measurement Status
 
-Harness: `Benchmark/suggestBenchmark.test.ts`
+Harness: `Benchmark/suggestBenchmark.js` (plain Node)
 
 Scope: parser/context pipeline only. This measurement coverage excludes LSP transport overhead, metadata I/O, and VS Code rendering costs, so it should be treated as an internal regression floor rather than a full end-to-end request benchmark.
 
-`Benchmark/lspFeatureBenchmark.test.ts` measures end-to-end LSP engine completion, hover, inlay, and diagnostics. Completion now includes ordinary object completion and `JOIN ` for 200 and 1000 cached tables under cold and warm cache states. The report includes metadata reads per request and maximum read concurrency for those scenarios. Completion keeps the standard median ≤150 ms and p95 ≤300 ms limits.
+`Benchmark/lspFeatureBenchmark.js` measures end-to-end LSP engine completion, hover, inlay, and diagnostics in a plain Node process. Completion now includes ordinary object completion and `JOIN ` for 200 and 1000 cached tables under cold and warm cache states. The report includes metadata reads per request and maximum read concurrency for those scenarios. Completion keeps the standard median ≤150 ms and p95 ≤300 ms limits.
 
 ## Current Follow-Through
 
