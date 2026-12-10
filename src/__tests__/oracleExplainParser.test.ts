@@ -5,6 +5,8 @@ import {
 import { oracleAdvancedFeatures } from '../../extensions/oracle/src/oracleDdlGenerator';
 import { oracleDialect } from '../../extensions/oracle/src/oracleDialect';
 import {
+    buildOracleAnalyzeQuery,
+    buildOracleAnalyzeRetrieveQuery,
     buildOracleExplainQuery,
     buildOracleExplainRetrieveQuery,
     isOracleExplainJson,
@@ -180,6 +182,71 @@ describe('oracleExplainParser', () => {
             explainPlanText: JSON.stringify(planTableRows),
         });
         expect(report.recommendations.map((item) => item.id)).toContain('ORTA-001');
+    });
+
+    it('analyze mode executes through DBMS_SQL with a marker and reads back statistics', () => {
+        const query = buildOracleAnalyzeQuery(`SELECT * FROM t WHERE name = 'x'`, 'JBTEST99');
+        expect(query).toContain('DBMS_SQL.PARSE');
+        expect(query).toContain('/*+ GATHER_PLAN_STATISTICS */ /*JBEXPLAIN:JBTEST99*/');
+        expect(query).toContain(`'x'`.replace("'", "''"));
+        expect(query).toContain('DBMS_SQL.FETCH_ROWS');
+
+        const dml = buildOracleAnalyzeQuery('UPDATE t SET name = name WHERE id = 1', 'JBTEST98');
+        expect(dml).toContain('/*+ GATHER_PLAN_STATISTICS */ /*JBEXPLAIN:JBTEST98*/');
+        expect(dml).not.toContain('FETCH_ROWS');
+
+        const withQuery = buildOracleAnalyzeQuery('WITH x AS (SELECT 1 FROM DUAL) SELECT * FROM x', 'JBTEST97');
+        expect(withQuery).toContain('SELECT /*+ GATHER_PLAN_STATISTICS */ /*JBEXPLAIN:JBTEST97*/');
+
+        const retrieve = buildOracleAnalyzeRetrieveQuery('JBTEST99');
+        expect(retrieve).toContain('V$SQL_PLAN_STATISTICS');
+        expect(retrieve).toContain('LAST_OUTPUT_ROWS AS ACTUAL_ROWS');
+        expect(retrieve).toContain("'%JBEXPLAIN:JBTEST99%'");
+        expect(retrieve).toContain('V$SQL_PLAN p');
+    });
+
+    it('parses actual rows and elapsed time from analyze readback rows', () => {
+        const rows = planTableRows.map((row, index) => ({
+            ...row,
+            ACTUAL_ROWS: index === 0 ? 5 : index === 1 ? 5 : 5,
+            ELAPSED_US: index === 0 ? 42000 : undefined,
+        }));
+        const plan = parseOracleExplainJson(JSON.stringify(rows));
+
+        expect(plan.root.actualRows).toBe(5);
+        expect(plan.root.actualTimeMs).toBe(42);
+        expect(plan.root.children[0].actualRows).toBe(5);
+    });
+
+    it('serializes concurrent explains instead of cross-reading plans', () => {
+        const first = oracleExplainProvider.buildQuery('SELECT 1 FROM DUAL');
+        expect(first).toContain('EXPLAIN PLAN SET STATEMENT_ID');
+
+        expect(() => oracleExplainProvider.buildQuery('SELECT 2 FROM DUAL'))
+            .toThrow(/already in progress/u);
+
+        const retrieve = oracleExplainProvider.buildRetrieveQuery!();
+        const firstId = /'([^']+)'/u.exec(first)?.[1];
+        expect(retrieve).toContain(`WHERE STATEMENT_ID = '${firstId}'`);
+
+        // Lock released by the retrieval: the next explain may proceed.
+        expect(() => oracleExplainProvider.buildQuery('SELECT 2 FROM DUAL')).not.toThrow();
+        oracleExplainProvider.buildRetrieveQuery!();
+    });
+
+    it('releases the explain lock on formatError and after the stale timeout', () => {
+        oracleExplainProvider.buildQuery('SELECT 1 FROM DUAL');
+        oracleExplainProvider.formatError?.('ORA-00942: table or view does not exist');
+        expect(() => oracleExplainProvider.buildQuery('SELECT 1 FROM DUAL')).not.toThrow();
+
+        const realNow = Date.now();
+        const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(realNow + 31_000);
+        try {
+            expect(() => oracleExplainProvider.buildQuery('SELECT 1 FROM DUAL')).not.toThrow();
+        } finally {
+            nowSpy.mockRestore();
+            oracleExplainProvider.buildRetrieveQuery!();
+        }
     });
 
     it('advertises EXPLAIN only because the provider exists', () => {

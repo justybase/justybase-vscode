@@ -109,6 +109,7 @@ export function isOraclePlanTableRows(value: unknown): boolean {
 }
 
 function planTableRowToRecord(row: Record<string, unknown>): OraclePlanTree {
+    const elapsedUs = toOptionalNumber(resolveKey(row, 'ELAPSED_US', 'Elapsed_Us', 'elapsed_us'));
     return {
         operation: toOptionalString(resolveKey(row, ...OPERATION_KEYS)) ?? 'Unknown',
         options: toOptionalString(resolveKey(row, 'OPTIONS', 'Options', 'options')),
@@ -122,6 +123,9 @@ function planTableRowToRecord(row: Record<string, unknown>): OraclePlanTree {
         io_cost: toOptionalNumber(resolveKey(row, 'IO_COST', 'Io_Cost', 'io_cost')),
         filter_predicates: toOptionalString(resolveKey(row, 'FILTER_PREDICATES', 'Filter_Predicates', 'filter_predicates')),
         access_predicates: toOptionalString(resolveKey(row, 'ACCESS_PREDICATES', 'Access_Predicates', 'access_predicates')),
+        // EXPLAIN ANALYZE readback (V$SQL_PLAN_STATISTICS) actuals.
+        actual_rows: toOptionalNumber(resolveKey(row, 'ACTUAL_ROWS', 'Actual_Rows', 'actual_rows')),
+        actual_time_ms: elapsedUs === undefined ? undefined : elapsedUs / 1000,
         children: [],
     };
 }
@@ -355,6 +359,117 @@ export function buildOracleExplainRetrieveQuery(statementId?: string): string {
     return columns.join('\n');
 }
 
+/**
+ * Inserts `/*+ GATHER_PLAN_STATISTICS *\/` plus a unique marker comment
+ * after the first top-level DML/SELECT keyword so the executed statement
+ * can be found again in V$SQL by marker. Falls back to a leading marker
+ * comment for inputs without a top-level keyword (e.g. PL/SQL blocks).
+ */
+function insertGatherHintAndMarker(sql: string, marker: string): string {
+    const markerComment = `/*${marker}*/`;
+    let depth = 0;
+    for (let index = 0; index < sql.length; index++) {
+        const char = sql[index];
+        if (char === "'") {
+            index++;
+            while (index < sql.length) {
+                if (sql[index] === "'") {
+                    if (sql[index + 1] === "'") {
+                        index += 2;
+                        continue;
+                    }
+                    break;
+                }
+                index++;
+            }
+            continue;
+        }
+        if (char === '-' && sql[index + 1] === '-') {
+            while (index < sql.length && sql[index] !== '\n') {
+                index++;
+            }
+            continue;
+        }
+        if (char === '/' && sql[index + 1] === '*') {
+            index += 2;
+            while (index < sql.length && !(sql[index] === '*' && sql[index + 1] === '/')) {
+                index++;
+            }
+            index++;
+            continue;
+        }
+        if (char === '(') {
+            depth++;
+        } else if (char === ')') {
+            depth = Math.max(0, depth - 1);
+        } else if (depth === 0 && (index === 0 || !/[\w$#]/u.test(sql[index - 1]))) {
+            const match = /^(SELECT|INSERT|UPDATE|DELETE|MERGE)\b/iu.exec(sql.slice(index, index + 8));
+            if (match) {
+                const at = index + match[0].length;
+                return `${sql.slice(0, at)} /*+ GATHER_PLAN_STATISTICS */ ${markerComment}${sql.slice(at)}`;
+            }
+        }
+    }
+    return `${markerComment} ${sql}`;
+}
+
+/**
+ * EXPLAIN ANALYZE for Oracle: executes the statement for real through
+ * DBMS_SQL with GATHER_PLAN_STATISTICS, then the retrieve query joins
+ * V$SQL_PLAN with V$SQL_PLAN_STATISTICS actuals. Only single statements
+ * are supported; PL/SQL blocks execute but generally produce no inner
+ * statistics rows.
+ */
+export function buildOracleAnalyzeQuery(sql: string, statementId: string): string {
+    const marker = `JBEXPLAIN:${statementId}`;
+    const hinted = insertGatherHintAndMarker(sql.trim(), marker);
+    const quoted = `'${hinted.replace(/'/gu, "''")}'`;
+    const isQuery = /^\s*(SELECT|WITH)\b/iu.test(sql);
+    const lines = [
+        'DECLARE',
+        '  jb_cur NUMBER;',
+        '  jb_ignored NUMBER;',
+        'BEGIN',
+        '  jb_cur := DBMS_SQL.OPEN_CURSOR;',
+        `  DBMS_SQL.PARSE(jb_cur, ${quoted}, DBMS_SQL.NATIVE);`,
+        '  jb_ignored := DBMS_SQL.EXECUTE(jb_cur);',
+    ];
+    if (isQuery) {
+        lines.push(
+            '  LOOP',
+            '    EXIT WHEN DBMS_SQL.FETCH_ROWS(jb_cur) = 0;',
+            '  END LOOP;',
+        );
+    }
+    lines.push('  DBMS_SQL.CLOSE_CURSOR(jb_cur);', 'END;');
+    return lines.join('\n');
+}
+
+export function buildOracleAnalyzeRetrieveQuery(statementId?: string): string {
+    const markerPattern = statementId
+        ? `%JBEXPLAIN:${escapeStatementId(statementId)}%`
+        : '%JBEXPLAIN:%';
+    return [
+        'WITH target AS (',
+        '  SELECT SQL_ID, CHILD_NUMBER FROM V$SQL',
+        `  WHERE SQL_TEXT LIKE '${markerPattern}'`,
+        "    AND SQL_ID <> (SELECT SQL_ID FROM V$SESSION WHERE SID = SYS_CONTEXT('USERENV','SID'))",
+        '  ORDER BY LAST_ACTIVE_TIME DESC',
+        '  FETCH FIRST 1 ROW ONLY',
+        ')',
+        'SELECT p.ID, p.PARENT_ID, p.OPERATION, p.OPTIONS, p.OBJECT_OWNER, p.OBJECT_NAME, p.OBJECT_TYPE,',
+        '       p.COST, p.CARDINALITY, p.BYTES, p.CPU_COST, p.IO_COST,',
+        '       p.FILTER_PREDICATES, p.ACCESS_PREDICATES,',
+        '       t.SQL_ID AS STATEMENT_ID,',
+        '       s.LAST_OUTPUT_ROWS AS ACTUAL_ROWS, s.LAST_ELAPSED_TIME AS ELAPSED_US',
+        'FROM V$SQL_PLAN p',
+        'JOIN target t ON t.SQL_ID = p.SQL_ID AND t.CHILD_NUMBER = p.CHILD_NUMBER',
+        'LEFT JOIN V$SQL_PLAN_STATISTICS s',
+        '  ON s.SQL_ID = p.SQL_ID AND s.CHILD_NUMBER = p.CHILD_NUMBER AND s.OPERATION_ID = p.ID',
+        'ORDER BY p.ID',
+    ].join('\n');
+}
+
 let lastOracleStatementId: string | undefined;
 let oracleStatementCounter = 0;
 
@@ -365,19 +480,66 @@ function nextOracleStatementId(): string {
 }
 
 /**
+ * The provider interface passes no state between buildQuery and
+ * buildRetrieveQuery, so concurrent explains would cross-read each other's
+ * PLAN_TABLE rows. Serialize explains at module level instead: a second
+ * buildQuery while one is in flight fails loudly (and a stale lock left by
+ * a failed execute expires after 30 s or via formatError).
+ */
+interface OracleExplainInFlight {
+    statementId: string;
+    startedAt: number;
+    analyze: boolean;
+}
+
+let oracleExplainInFlight: OracleExplainInFlight | null = null;
+const ORACLE_EXPLAIN_LOCK_TIMEOUT_MS = 30_000;
+
+function acquireOracleExplainLock(analyze: boolean): string {
+    const now = Date.now();
+    if (oracleExplainInFlight && now - oracleExplainInFlight.startedAt < ORACLE_EXPLAIN_LOCK_TIMEOUT_MS) {
+        throw new Error(
+            'Another Oracle EXPLAIN is already in progress. Wait for it to finish and retry '
+            + 'so its PLAN_TABLE rows are not mixed with this statement.',
+        );
+    }
+    const statementId = nextOracleStatementId();
+    oracleExplainInFlight = { statementId, startedAt: now, analyze };
+    lastOracleStatementId = statementId;
+    return statementId;
+}
+
+function releaseOracleExplainLock(statementId?: string): void {
+    if (!statementId || oracleExplainInFlight?.statementId === statementId) {
+        oracleExplainInFlight = null;
+    }
+}
+
+/**
  * Oracle `EXPLAIN PLAN FOR` writes the plan into PLAN_TABLE instead of
  * returning it, so the provider also supplies the retrieval statement. The
  * shared runner executes it on the same connection and hands the rows to
  * `normalizeOutput` as JSON, which is rebuilt into the shared plan tree.
+ * With `analyze`, the statement is executed for real through DBMS_SQL
+ * (side effects happen, exactly like EXPLAIN ANALYZE elsewhere) and the
+ * readback joins executed-plan statistics for actual rows/elapsed time.
  */
 export const oracleExplainProvider: DatabaseExplainProvider = {
-    buildQuery(sql: string): string {
-        const statementId = nextOracleStatementId();
-        lastOracleStatementId = statementId;
-        return buildOracleExplainQuery(sql, statementId);
+    buildQuery(sql: string, options?: { analyze?: boolean }): string {
+        const analyze = options?.analyze === true;
+        const statementId = acquireOracleExplainLock(analyze);
+        return analyze
+            ? buildOracleAnalyzeQuery(sql, statementId)
+            : buildOracleExplainQuery(sql, statementId);
     },
     buildRetrieveQuery(): string {
-        return buildOracleExplainRetrieveQuery(lastOracleStatementId);
+        const inFlight = oracleExplainInFlight;
+        const statementId = inFlight?.statementId ?? lastOracleStatementId;
+        const query = inFlight?.analyze
+            ? buildOracleAnalyzeRetrieveQuery(statementId)
+            : buildOracleExplainRetrieveQuery(statementId);
+        releaseOracleExplainLock(statementId);
+        return query;
     },
     normalizeOutput(output: string): string {
         if (!isOracleExplainJson(output)) {
@@ -386,6 +548,7 @@ export const oracleExplainProvider: DatabaseExplainProvider = {
         return renderOracleExplainPlan(parseOracleExplainJson(output));
     },
     formatError(message: string): string | undefined {
+        releaseOracleExplainLock();
         if (/ORA-00942/i.test(message)) {
             return `${message}\n\nOracle EXPLAIN needs a PLAN_TABLE in the connected schema. Run the utlxplan.sql script shipped with your Oracle installation (\`$ORACLE_HOME/rdbms/admin/utlxplan.sql\`) as that schema owner, then retry.`;
         }

@@ -772,6 +772,43 @@ describeIfConfigured('oracle integration', () => {
 						`DELETE FROM PLAN_TABLE WHERE STATEMENT_ID = '${explainStatementId.replace(/'/g, "''")}'`,
 					);
 				}
+				// Release the provider lock if the explain failed before retrieval.
+				oracleDialect.advancedFeatures?.explain?.formatError?.('');
+			}
+		}, 120000);
+
+		it('runs EXPLAIN ANALYZE through the provider and surfaces actual rows', async () => {
+			const explainProvider = oracleDialect.advancedFeatures?.explain;
+			expect(explainProvider).toBeDefined();
+
+			const qualifiedTable = buildQualifiedName(schemaName, tableName);
+			const explainedSql = `SELECT * FROM ${qualifiedTable} WHERE ID = 1`;
+			const analyzeSql = explainProvider!.buildQuery(explainedSql, { analyze: true });
+			expect(analyzeSql).toContain('DBMS_SQL.PARSE');
+			expect(analyzeSql).toContain('GATHER_PLAN_STATISTICS');
+
+			try {
+				await connection.createCommand(analyzeSql).execute();
+
+				const planRows = await readRows(connection, explainProvider!.buildRetrieveQuery!());
+				expect(planRows.length).toBeGreaterThan(0);
+
+				const parsed = parseOracleExplainJson(JSON.stringify(planRows));
+				expect(parsed.root.operation).toBe('SELECT STATEMENT');
+
+				const nodes: Array<{ operation: string; actualRows?: number; actualTimeMs?: number }> = [];
+				const stack = [parsed.root];
+				while (stack.length > 0) {
+					const node = stack.pop()!;
+					nodes.push(node);
+					stack.push(...node.children);
+				}
+				// The fixture table has exactly one row with ID = 1, and the
+				// executed plan must report actual output rows for it.
+				expect(nodes.some((node) => node.operation.includes('TABLE ACCESS') && node.actualRows === 1)).toBe(true);
+				expect(nodes.some((node) => node.actualTimeMs !== undefined)).toBe(true);
+			} finally {
+				explainProvider!.formatError?.('');
 			}
 		}, 120000);
 	});
