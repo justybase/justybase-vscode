@@ -215,9 +215,13 @@ async function expectReaderHasShape(
     requireRow: boolean,
 ): Promise<void> {
     try {
+        // Streaming readers such as PostgreSQL publish column metadata only
+        // after the first row description, so read once before inspecting
+        // fieldCount (the same order StreamingManager uses in production).
+        const hasRow = await reader.read();
         expect(reader.fieldCount).toBeGreaterThan(0);
         if (requireRow) {
-            expect(await reader.read()).toBe(true);
+            expect(hasRow).toBe(true);
         }
     } finally {
         await reader.close();
@@ -250,18 +254,24 @@ async function readRows(
 ): Promise<Record<string, unknown>[]> {
     const reader = await connection.createCommand(sql).executeReader();
     try {
+        const rows: Record<string, unknown>[] = [];
+        let hasRow = await reader.read();
+        // Read before building the column map: streaming readers such as
+        // PostgreSQL populate metadata with the first row description.
         const columnNames = Array.from(
             { length: reader.fieldCount },
             (_value, index) => reader.getName(index) || `COL_${index}`,
         );
-        const rows: Record<string, unknown>[] = [];
 
-        while (rows.length < limit && await reader.read()) {
+        while (hasRow && rows.length < limit) {
             const row: Record<string, unknown> = {};
             columnNames.forEach((name, index) => {
                 row[name] = reader.getValue(index);
             });
             rows.push(row);
+            if (rows.length < limit) {
+                hasRow = await reader.read();
+            }
         }
 
         return rows;
