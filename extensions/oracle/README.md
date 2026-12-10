@@ -23,7 +23,7 @@ Browse schemas and Oracle objects, edit SQL or PL/SQL, execute statements, and r
 - Metadata for schemas, tables, views, procedures, functions, packages, triggers, sequences, synonyms, constraints, and columns.
 - DDL and migration extraction through `DBMS_METADATA.GET_DDL`, with catalog fallbacks for supported objects.
 - Oracle type-aware import/export, `DBMS_STATS` and table-maintenance helpers, session monitor, explain graph, and tuning advisor.
-- Oracle parser, PL/SQL-aware validation, completion, hover, semantic tokens, snippets, and **ORA001–ORA004** quality rules.
+- Oracle parser, PL/SQL-aware validation, completion, hover, semantic tokens, snippets, and **ORA001–ORA005** quality rules (including NULL-comparison checks).
 
 ### SQL and PL/SQL assistance
 
@@ -55,13 +55,23 @@ Passwords are stored through VS Code Secret Storage. Keep wallet paths and crede
 
 - `SET CATALOG` is emulated for core compatibility and does not switch to another Oracle service.
 - Netezza-only features such as GROOM, distribution metrics, and NZPLSQL tooling are not shown for Oracle connections.
-- Advanced PL/SQL object-type, cursor, and record semantics remain outside the supported parser surface.
+- PL/SQL records, collections, subtypes, explicit cursors, labels, and nested subprograms parse structurally; exotic statement tails still fall back to token sequences, so the database remains the final arbiter for rare forms.
 
 ## Development and integration tests
 
 ```bash
 npm run install:oracle
 npm run test:oracle:integration
+```
+
+On Windows/WSL2 you can spin up an ephemeral Oracle 23ai Free container
+(loopback only) instead of a shared server:
+
+```powershell
+$env:ORACLE_LIVE_TEST_PASSWORD = '<throwaway password>'
+npm run live:oracle:up
+npm run test:oracle:integration
+npm run live:oracle:down
 ```
 
 Live tests use `ORACLE_LIVE_TEST_HOST`, `ORACLE_LIVE_TEST_DATABASE`, `ORACLE_LIVE_TEST_USER`, and `ORACLE_LIVE_TEST_PASSWORD`; port defaults to `1521`. For a local build:

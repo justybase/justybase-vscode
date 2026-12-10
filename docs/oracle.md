@@ -24,7 +24,7 @@ The Oracle pack is published with `"preview": true` in `extensions/oracle/packag
 - TextMate grammar (`dialects/oracle/syntaxes/oracle.tmLanguage.json`) and snippets (`dialects/oracle/snippets/oracle.code-snippets`)
 - Strict Oracle validation, PL/SQL blocks, packages, triggers, and procedure-scope warnings **SQL037–SQL040** where applicable
 - Metadata-aware completion, hover, rename, and semantic tokens when the active connection is Oracle
-- Oracle quality rules **ORA001–ORA004** (for example `SELECT *`, DML without `WHERE`, `ROWNUM` vs `ORDER BY`)
+- Oracle quality rules **ORA001–ORA005** (`SELECT *`, DML without `WHERE`, `ROWNUM` vs `ORDER BY`, comparisons with `NULL` that can never be true), plus shared **SQL025/SQL026** implicit-conversion warnings when column types are known
 
 ### Data workflows
 
@@ -74,7 +74,7 @@ npm run build
 | Area | Oracle | Netezza |
 | --- | --- | --- |
 | Dedicated dialect parser + PL/SQL scope analysis | Advanced (Oracle grammar) | Full (NZ + NZPLSQL) |
-| SQL/NZ/NZP / NZP linter depth | ORA rules + parser diagnostics | Full rule set |
+| SQL/NZ/NZP / NZP linter depth | ORA001–ORA005 + SQL025/SQL026 type-comparison warnings | Full rule set |
 | GROOM, ETL designer, skew/distribution Copilot | No | Yes |
 | Explain / tuning / session monitor / maintenance | Yes (Oracle-specific) | Yes (Netezza-specific) |
 | Optional VSIX | Driver + dialect registration | n/a (built-in) |
@@ -109,6 +109,26 @@ Optional:
 
 Without the four required variables the deep and smoke suites are skipped (`describe.skip`).
 
+#### Ephemeral local container (WSL2 + Docker)
+
+For a throwaway Oracle 23ai Free instance on a Windows/WSL2 machine, use the
+container harness instead of a shared server:
+
+```powershell
+$env:ORACLE_LIVE_TEST_PASSWORD = '<throwaway password>'
+npm run live:oracle:up        # gvenzl/oracle-free:23-slim, loopback only, provisions JBL_LIVE + PLAN_TABLE
+npm run test:oracle:integration
+npm run live:oracle:down      # removes the container and all data
+```
+
+Set `JUSTYBASE_ORACLE_PRIVILEGED=1` before `live:oracle:up` to also grant
+`SELECT_CATALOG_ROLE` + `ALTER SYSTEM` (session-monitor cancel/kill
+verification). The harness discovers the PDB name from the container itself,
+so a machine-level `ORACLE_LIVE_TEST_DATABASE` pointing at another instance
+does not corrupt provisioning; the printed environment block always describes
+the container. Pair with `ORACLE_LIVE_TEST_REQUIRED=true` so missing
+configuration fails loudly instead of skipping.
+
 ### Deep suite coverage (`oracle.integration.test.ts`)
 
 Quality bar for editor paths matches Netezza live E2E style (real catalog + `LspCompletionEngine` / `SqlQualityEngine`). Oracle-only surfaces (indexes, partitions, packages) are tested without forcing a 1:1 Netezza mapping.
@@ -119,7 +139,12 @@ Quality bar for editor paths matches Netezza live E2E style (real catalog + `Lsp
 | Metadata / search | Tables, views, procedures, object/column/source search; sequence/synonym/function/package/trigger/index/partition/LOB | — |
 | DDL | Table/view/procedure + function/package/trigger/sequence/synonym; **advanced disposable fixtures** (composite index, partitioned table, batch migration) | — |
 | Completion | Alias columns from live `ALL_TAB_COLUMNS`, schema-dot tables, Oracle keywords (`DUAL` / `CONNECT BY`, no `GROOM`) | Keyword / PL/SQL / alias unit suites |
-| Linter / validator | ORA001–004, GROOM rejected, SQL037/039, SQL004 unknown column with schema from live `getColumns` | Authoring + `oracleValidator` |
+| Linter / validator | ORA001–005, SQL025/SQL026, GROOM rejected, SQL037/039, SQL004 unknown column with schema from live `getColumns` | Authoring + `oracleValidator` |
 | Explain / tuning | `EXPLAIN PLAN` → parse + `ORTA-001` | Explain parser unit |
 | Import / export | Typed import, failed-import cleanup, SQL/CSV/JSON round-trip, cancel fetch | — |
 | Maintenance / session | Stats, ANALYZE, MOVE; storage + `V$SESSION`/`V$SQL` shapes | — |
+
+Remaining hardening work (parser strictness, scope semantics, version matrix,
+promotion criteria) is tracked as follow-up items in
+[`PROJECT_QUALITY_ROADMAP.md`](PROJECT_QUALITY_ROADMAP.md) under
+"Oracle authoring hardening — follow-up".

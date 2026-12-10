@@ -349,3 +349,70 @@ and commands. The CI workflow now defines PostgreSQL 16/17/18 jobs. Acceptance
 requires their successful runs and changed-code coverage evidence; a local 16
 run does not close the 17/18 oracle work. The host metadata cache migration for
 quoted catalog objects differing only by case remains open.
+
+## Oracle authoring hardening — follow-up — 2026-12-10
+
+Status: core hardening implemented and live-verified against an ephemeral
+Oracle 23ai Free container (`scripts/live/oracleContainer.mjs`, WSL2 + Docker,
+loopback only). Completed in the preceding change: EXPLAIN PLAN provider
+wired (`supportsExplainPlan/Graph`), PL/SQL declaration/cursor/label grammar
+(record/collection types, `%TYPE/%ROWTYPE`, explicit cursors, nested
+subprograms, package-spec members, MERGE and FORALL in blocks), NULL-comparison
+rule ORA005, deferred (non-IMMEDIATE) session kill, labelled-block execution
+fix in `OracleConnection`, and a live-verified matrix corpus
+(`oracleMatrixCases.ts` → parser tests, `oraclePlsqlMatrix.live.integration.test.ts`,
+conformance corpus 82 oracle cases / 2610 total, baseline regenerated).
+Evidence: `test:oracle:integration` 35/35, PL/SQL matrix 46/46, session-monitor
+cancel/kill pass with `SELECT_CATALOG_ROLE` + `ALTER SYSTEM` grants,
+`conformance:full` PASS, `verify:oracle`/`check-types`/`lint` green.
+
+Remaining follow-up, in priority order:
+
+1. **Land the work.** Both repositories carry uncommitted changes
+   (`justybase-vscode` and the sibling `JustyBase.SqlConformance`). Commit per
+   repo conventions (Conventional Commits), run `npm run verify:pr` plus
+   `npm run live:oracle:up` + the oracle live suites once from a clean tree,
+   then remove the container. Acceptance: green PR checks on both repos.
+2. **Shrink token-fallback false accepts.** Standalone anonymous blocks are a
+   token soup by design (perf guardrail < 2000 ms parser construction), so
+   some invalid PL/SQL still parses. Tighten incrementally: structured
+   alternatives for common statement forms first, each gated by matrix
+   negatives (invalid forms the database also rejects) and the parser perf
+   test. Acceptance: new negatives rejected, oracle parser tests and perf
+   budget unchanged.
+3. **Declaration grammar gaps.** Parametric cursor declarations
+   (`CURSOR c(p NUMBER) IS ...`) are not parsed; `TABLE OF` element types are
+   single-word/qualified only (multi-word element types such as
+   `TIMESTAMP WITH TIME ZONE` need an INDEX BY lookahead disambiguation).
+   Acceptance: corpus cases for both forms in parser + live matrix.
+4. **PL/SQL scope semantics.** Cursor names are not registered in procedure
+   scope, and record-field/collection-element accesses have no type checking.
+   Extend `procedureVisitor` scope registration for cursors and types without
+   introducing false SQL039 unused-variable warnings.
+5. **EXPLAIN depth.** The provider's statement id is module state, so two
+   concurrent explains can cross-read `PLAN_TABLE` rows; `DBMS_XPLAN` actuals
+   (the Oracle equivalent of EXPLAIN ANALYZE) are not surfaced. Acceptance:
+   concurrent-explain live test, or a documented limitation with a safe
+   fallback; actuals only with a container-verified provider path.
+6. **Session monitor depth.** Cancel was verified against `DBMS_SESSION.SLEEP`
+   and a workload query still needs a live cancel test (long-running SQL, not
+   sleep). Acceptance: cancel test against a CPU/IO-bound statement in the
+   ephemeral container.
+7. **Version matrix.** All live evidence is 23ai Free (23.26.3.0.0). `BOOLEAN`
+   columns and `INTERSECT`/`EXCEPT` set operations are 23ai-era behaviour;
+   re-run the harness corpora on a 21c XE container and record version-gated
+   divergences (including `SELECT INTO STRICT`, rejected by this build in
+   both placements). Acceptance: per-version matrix results recorded here.
+8. **Full live profile.** Only the Oracle-owned suites ran locally so far.
+   Run the complete oracle profile (`npm run live:run -- --dialect oracle`
+   with writes allowed) including the multidialect suites and the
+   Extension Host companions gate against the container. Acceptance: every
+   oracle suite `pass` (not `not-executed`) under `ORACLE_LIVE_TEST_REQUIRED=true`.
+9. **Promotion criteria.** Oracle remains Preview in the capability matrix.
+   Define measurable promotion gates (conformance counts per priority, live
+   matrix green from a clean container, no silent skips) and record them here
+   before changing the advertised status.
+10. **Perf headroom.** Parser construction passes the < 2000 ms budget after
+    the grammar additions; record the measured cold-construction time when
+    next touched (`JUSTYBASE_PARSER_PERF=1`) so future grammar work has a
+    numeric baseline instead of the budget alone.
