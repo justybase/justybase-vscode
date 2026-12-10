@@ -279,7 +279,7 @@ function validateProcedureFieldAccess(
   rawTokens: IToken[],
 ): void {
   const baseName = host.stripIdentifierQuoting(host.getTokenText(rawTokens[0])).toUpperCase();
-  let resolved = scope.resolveLocalVariableType(baseName);
+  const resolved = scope.resolveLocalVariableType(baseName);
   if (!resolved) {
     return;
   }
