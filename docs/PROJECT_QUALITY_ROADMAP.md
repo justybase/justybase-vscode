@@ -361,7 +361,7 @@ subprograms, package-spec members, MERGE and FORALL in blocks), NULL-comparison
 rule ORA005, deferred (non-IMMEDIATE) session kill, labelled-block execution
 fix in `OracleConnection`, and a live-verified matrix corpus
 (`oracleMatrixCases.ts` → parser tests, `oraclePlsqlMatrix.live.integration.test.ts`,
-conformance corpus 96 oracle cases / 2624 total, baseline regenerated).
+conformance corpus 105 oracle cases / 2633 total, baseline regenerated).
 Evidence: `test:oracle:integration` 35/35, PL/SQL matrix 46/46, session-monitor
 cancel/kill pass with `SELECT_CATALOG_ROLE` + `ALTER SYSTEM` grants,
 `conformance:full` PASS, `verify:oracle`/`check-types`/`lint` green.
@@ -386,11 +386,14 @@ Remaining follow-up, in priority order:
    interactively) stay a token soup by design — making that rule structural
    blows up Chevrotain self-analysis — so invalid forms there still parse
    until executed against the database. Revisit only behind the perf test.
-3. **Declaration grammar gaps.** Parametric cursor declarations
-   (`CURSOR c(p NUMBER) IS ...`) are not parsed; `TABLE OF` element types are
-   single-word/qualified only (multi-word element types such as
-   `TIMESTAMP WITH TIME ZONE` need an INDEX BY lookahead disambiguation).
-   Acceptance: corpus cases for both forms in parser + live matrix.
+3. **Declaration grammar gaps — done 2026-12-10.** Parametric cursor
+   declarations in bodies and package specs (`CURSOR c(p_id NUMBER) IS ...`,
+   `OPEN c(1)`, `%TYPE` parameters) parse, and `TABLE OF` element types accept
+   multi-word forms (`TIMESTAMP WITH TIME ZONE`, `DOUBLE PRECISION`,
+   `NATIONAL CHARACTER VARYING(n)`) with or without `INDEX BY` via a bounded
+   token sequence that stops before `INDEX BY` (the shared `typeName` rule is
+   greedy over words and cannot disambiguate). Corpus cases for both forms
+   are in the parser matrix and the live suite (64/64 on the container).
 4. **PL/SQL scope semantics.** Cursor names are not registered in procedure
    scope, and record-field/collection-element accesses have no type checking.
    Extend `procedureVisitor` scope registration for cursors and types without
