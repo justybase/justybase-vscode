@@ -361,7 +361,7 @@ subprograms, package-spec members, MERGE and FORALL in blocks), NULL-comparison
 rule ORA005, deferred (non-IMMEDIATE) session kill, labelled-block execution
 fix in `OracleConnection`, and a live-verified matrix corpus
 (`oracleMatrixCases.ts` → parser tests, `oraclePlsqlMatrix.live.integration.test.ts`,
-conformance corpus 82 oracle cases / 2610 total, baseline regenerated).
+conformance corpus 96 oracle cases / 2624 total, baseline regenerated).
 Evidence: `test:oracle:integration` 35/35, PL/SQL matrix 46/46, session-monitor
 cancel/kill pass with `SELECT_CATALOG_ROLE` + `ALTER SYSTEM` grants,
 `conformance:full` PASS, `verify:oracle`/`check-types`/`lint` green.
@@ -373,13 +373,19 @@ Remaining follow-up, in priority order:
    repo conventions (Conventional Commits), run `npm run verify:pr` plus
    `npm run live:oracle:up` + the oracle live suites once from a clean tree,
    then remove the container. Acceptance: green PR checks on both repos.
-2. **Shrink token-fallback false accepts.** Standalone anonymous blocks are a
-   token soup by design (perf guardrail < 2000 ms parser construction), so
-   some invalid PL/SQL still parses. Tighten incrementally: structured
-   alternatives for common statement forms first, each gated by matrix
-   negatives (invalid forms the database also rejects) and the parser perf
-   test. Acceptance: new negatives rejected, oracle parser tests and perf
-   budget unchanged.
+2. **Shrink token-fallback false accepts — structured path done 2026-12-10.**
+   CREATE-unit bodies now parse structured alternatives for EXIT/CONTINUE
+   (with label/WHEN), RAISE, CASE statements, implicit and parameterless
+   calls (including named notation `p => expr`), SAVEPOINT / ROLLBACK TO,
+   LOCK TABLE, MERGE and BULK COLLECT, and the per-token fallback statement
+   was removed from `oracleBlockStatement`: garbage statements, broken
+   SELECTs, condition-less IFs, `EXIT WHEN;`, unterminated calls and
+   label-less GOTO are now rejected there (matrix negatives). Parser
+   construction measured 831–992 ms standalone after the change (budget
+   < 2000 ms). Remaining: standalone anonymous blocks (`BEGIN ... END;` run
+   interactively) stay a token soup by design — making that rule structural
+   blows up Chevrotain self-analysis — so invalid forms there still parse
+   until executed against the database. Revisit only behind the perf test.
 3. **Declaration grammar gaps.** Parametric cursor declarations
    (`CURSOR c(p NUMBER) IS ...`) are not parsed; `TABLE OF` element types are
    single-word/qualified only (multi-word element types such as

@@ -55,7 +55,7 @@ Passwords are stored through VS Code Secret Storage. Keep wallet paths and crede
 
 - `SET CATALOG` is emulated for core compatibility and does not switch to another Oracle service.
 - Netezza-only features such as GROOM, distribution metrics, and NZPLSQL tooling are not shown for Oracle connections.
-- PL/SQL records, collections, subtypes, explicit cursors, labels, and nested subprograms parse structurally; exotic statement tails still fall back to token sequences, so the database remains the final arbiter for rare forms.
+- PL/SQL records, collections, subtypes, explicit cursors, labels, nested subprograms, CASE/EXIT/CONTINUE/RAISE statements and implicit calls parse structurally in `CREATE` units, and invalid forms there are rejected instead of decomposing into fallback tokens. Standalone anonymous blocks remain a token soup by design (parser construction budget), so the database is the final arbiter for interactive scripts.
 
 ## Development and integration tests
 
