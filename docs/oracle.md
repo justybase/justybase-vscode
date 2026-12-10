@@ -34,7 +34,7 @@ The Oracle pack is published with `"preview": true` in `extensions/oracle/packag
 
 ### Analysis and operations
 
-- `EXPLAIN PLAN` with explain graph view
+- `EXPLAIN PLAN` with explain graph view, plus EXPLAIN ANALYZE actuals (`DBMS_SQL` execution with `GATHER_PLAN_STATISTICS`, read back from `V$SQL_PLAN_STATISTICS`)
 - Tuning advisor heuristics on normalized plans
 - Session monitor
 - Table maintenance: gather statistics (`DBMS_STATS`), `ALTER TABLE MOVE`, `ANALYZE TABLE`

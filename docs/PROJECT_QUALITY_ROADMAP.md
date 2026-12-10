@@ -407,11 +407,18 @@ Remaining follow-up, in priority order:
    joined the Oracle type profile. Builtin-typed variables are only checked
    for subscripts, not field access; nested-record fields resolve through
    declared field types.
-5. **EXPLAIN depth.** The provider's statement id is module state, so two
-   concurrent explains can cross-read `PLAN_TABLE` rows; `DBMS_XPLAN` actuals
-   (the Oracle equivalent of EXPLAIN ANALYZE) are not surfaced. Acceptance:
-   concurrent-explain live test, or a documented limitation with a safe
-   fallback; actuals only with a container-verified provider path.
+5. **EXPLAIN depth — done 2026-12-10.** Concurrent explains are serialized
+   at provider level: a second `buildQuery` while one is in flight fails
+   loudly instead of cross-reading `PLAN_TABLE` rows (lock released by the
+   retrieval, by `formatError`, or by a 30 s stale takeover). EXPLAIN ANALYZE
+   executes the statement for real through `DBMS_SQL` with
+   `GATHER_PLAN_STATISTICS` and a unique `JBEXPLAIN:<id>` marker comment,
+   then reads back `V$SQL_PLAN` joined with `V$SQL_PLAN_STATISTICS` actuals
+   (last output rows, elapsed microseconds); the marker lookup excludes the
+   retrieval statement itself, which contains the marker in its LIKE
+   pattern. Verified live on the container (actual rows for the fixture
+   table). Single-statement inputs only; PL/SQL blocks execute via DBMS_SQL
+   but generally produce no inner statistics rows.
 6. **Session monitor depth.** Cancel was verified against `DBMS_SESSION.SLEEP`
    and a workload query still needs a live cancel test (long-running SQL, not
    sleep). Acceptance: cancel test against a CPU/IO-bound statement in the
