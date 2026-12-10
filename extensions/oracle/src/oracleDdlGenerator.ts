@@ -741,9 +741,11 @@ import { oracleMaintenanceProvider } from './oracleMaintenanceProvider';
 import { oracleCopilotReferenceProvider } from './oracleReferenceProvider';
 import { oracleSessionMonitorProvider } from './oracleSessionMonitorProvider';
 import { oracleTuningAdvisor } from './oracleTuningAdvisor';
+import { oracleExplainProvider } from './oracleExplainParser';
 
 export const oracleAdvancedFeatures: DatabaseAdvancedFeatures = {
     ddl: oracleDdlProvider,
+    explain: oracleExplainProvider,
     importTypeMapper: oracleImportTypeMapper,
     tuningAdvisor: oracleTuningAdvisor,
     maintenance: oracleMaintenanceProvider,

@@ -1,4 +1,4 @@
-import { clampConfidence } from '@justybase/contracts';
+import { clampConfidence, type DatabaseExplainProvider } from '@justybase/contracts';
 
 export interface OracleExplainNode {
     id: number;
@@ -83,6 +83,100 @@ function buildNode(record: Record<string, unknown>, nextId: () => number): Oracl
     };
 }
 
+type OraclePlanTree = Record<string, unknown> & { children: OraclePlanTree[] };
+
+const OPERATION_KEYS = ['OPERATION', 'Operation', 'operation'] as const;
+const ID_KEYS = ['ID', 'Id', 'id'] as const;
+const PARENT_ID_KEYS = ['PARENT_ID', 'Parent_Id', 'ParentId', 'parent_id', 'parentId'] as const;
+const STATEMENT_ID_KEYS = ['STATEMENT_ID', 'Statement_Id', 'StatementId', 'statement_id', 'statementId'] as const;
+
+/**
+ * Flat PLAN_TABLE rows (the shape the shared EXPLAIN runner retrieves after
+ * `EXPLAIN PLAN FOR`): one row per operator, linked by ID/PARENT_ID.
+ */
+export function isOraclePlanTableRows(value: unknown): boolean {
+    if (!Array.isArray(value) || value.length === 0) {
+        return false;
+    }
+    return value.every((row) => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) {
+            return false;
+        }
+        const record = row as Record<string, unknown>;
+        return resolveKey(record, ...OPERATION_KEYS) !== undefined
+            && resolveKey(record, ...ID_KEYS) !== undefined;
+    });
+}
+
+function planTableRowToRecord(row: Record<string, unknown>): OraclePlanTree {
+    return {
+        operation: toOptionalString(resolveKey(row, ...OPERATION_KEYS)) ?? 'Unknown',
+        options: toOptionalString(resolveKey(row, 'OPTIONS', 'Options', 'options')),
+        object_owner: toOptionalString(resolveKey(row, 'OBJECT_OWNER', 'Object_Owner', 'object_owner')),
+        object_name: toOptionalString(resolveKey(row, 'OBJECT_NAME', 'Object_Name', 'object_name')),
+        object_type: toOptionalString(resolveKey(row, 'OBJECT_TYPE', 'Object_Type', 'object_type')),
+        cost: toOptionalNumber(resolveKey(row, 'COST', 'Cost', 'cost')),
+        cardinality: toFiniteNumber(resolveKey(row, 'CARDINALITY', 'Cardinality', 'cardinality')),
+        bytes: toOptionalNumber(resolveKey(row, 'BYTES', 'Bytes', 'bytes')),
+        cpu_cost: toOptionalNumber(resolveKey(row, 'CPU_COST', 'Cpu_Cost', 'cpu_cost')),
+        io_cost: toOptionalNumber(resolveKey(row, 'IO_COST', 'Io_Cost', 'io_cost')),
+        filter_predicates: toOptionalString(resolveKey(row, 'FILTER_PREDICATES', 'Filter_Predicates', 'filter_predicates')),
+        access_predicates: toOptionalString(resolveKey(row, 'ACCESS_PREDICATES', 'Access_Predicates', 'access_predicates')),
+        children: [],
+    };
+}
+
+/** Rebuilds the nested plan tree from flat PLAN_TABLE rows, keeping every row reachable. */
+export function buildOraclePlanTreeFromRows(
+    rows: readonly Record<string, unknown>[],
+): { plan: OraclePlanTree; statementId?: string } | undefined {
+    if (!isOraclePlanTableRows(rows)) {
+        return undefined;
+    }
+
+    const sorted = [...rows].sort(
+        (left, right) => toFiniteNumber(resolveKey(left, ...ID_KEYS)) - toFiniteNumber(resolveKey(right, ...ID_KEYS)),
+    );
+    const nodesById = new Map<number, OraclePlanTree>();
+    for (const row of sorted) {
+        const id = toFiniteNumber(resolveKey(row, ...ID_KEYS));
+        if (!nodesById.has(id)) {
+            nodesById.set(id, planTableRowToRecord(row));
+        }
+    }
+
+    const roots: OraclePlanTree[] = [];
+    for (const row of sorted) {
+        const id = toFiniteNumber(resolveKey(row, ...ID_KEYS));
+        const node = nodesById.get(id);
+        if (!node) {
+            continue;
+        }
+        const parentRaw = resolveKey(row, ...PARENT_ID_KEYS);
+        const parentId = parentRaw === null || parentRaw === undefined ? undefined : toFiniteNumber(parentRaw);
+        const parent = parentId !== undefined && parentId !== id ? nodesById.get(parentId) : undefined;
+        if (parent) {
+            parent.children.push(node);
+        } else {
+            roots.push(node);
+        }
+    }
+
+    const root = roots[0];
+    if (!root) {
+        return undefined;
+    }
+    // Rows whose parent link is missing would otherwise vanish from the tree.
+    for (const extraRoot of roots.slice(1)) {
+        root.children.push(extraRoot);
+    }
+
+    return {
+        plan: root,
+        statementId: toOptionalString(resolveKey(sorted[0], ...STATEMENT_ID_KEYS)),
+    };
+}
+
 interface OracleEnvelope {
     plan?: Record<string, unknown>;
     statementId?: string;
@@ -99,6 +193,10 @@ function normalizeEnvelope(input: unknown): OracleEnvelope {
 	}
 
     if (Array.isArray(parsed)) {
+        const tree = buildOraclePlanTreeFromRows(parsed as Record<string, unknown>[]);
+        if (tree) {
+            return tree;
+        }
         const first = parsed[0];
         if (first && typeof first === 'object') {
             return { plan: first as Record<string, unknown> };
@@ -139,6 +237,9 @@ export function isOracleExplainJson(text: string): boolean {
         let parsed: unknown = JSON.parse(trimmed);
 
         if (Array.isArray(parsed)) {
+            if (isOraclePlanTableRows(parsed)) {
+                return true;
+            }
             parsed = parsed[0];
         }
 
@@ -180,14 +281,20 @@ export function parseOracleExplainJson(input: string | unknown): OracleExplainPl
 
 function formatExplainNodeLabel(node: OracleExplainNode): string {
     const optionsSuffix = node.options ? ` ${node.options}` : '';
-    const objectSuffix = node.objectName ? ` ${node.objectName}` : '';
-    const costPart = node.cost !== undefined ? `cost=${node.cost}` : 'cost=?';
+    // Shared plan-text shape: the generic Explain Plan graph parser matches
+    // `<type> table "<owner>.<name>" (cost=A..B rows=N width=W conf=C)`.
+    const tableSuffix = node.objectName
+        ? ` table "${node.objectOwner ? `${node.objectOwner}.` : ''}${node.objectName}"`
+        : '';
+    const cost = node.cost ?? 0;
+    const rows = Math.round(node.cardinality);
+    const width = node.bytes !== undefined && rows > 0 ? Math.round(node.bytes / rows) : 0;
     const confidence =
         node.actualRows !== undefined && node.cardinality > 0
             ? clampConfidence(1 / (1 + Math.abs(Math.log10(Math.max(node.actualRows, 1) / Math.max(node.cardinality, 1)))))
             : 1;
 
-    return `${node.operation}${optionsSuffix}${objectSuffix} (${costPart} card=${Math.round(node.cardinality)} bytes=${node.bytes ?? 0} conf=${confidence.toFixed(2)})`;
+    return `${node.operation}${optionsSuffix}${tableSuffix} (cost=${cost}..${cost} rows=${rows} width=${width} conf=${confidence.toFixed(2)})`;
 }
 
 function flattenExplainText(node: OracleExplainNode, depth = 0): string[] {
@@ -218,15 +325,73 @@ export function renderOracleExplainPlan(plan: OracleExplainPlan): string {
     return lines.join('\n');
 }
 
-export function buildOracleExplainQuery(sql: string): string {
-    return `EXPLAIN PLAN FOR ${sql.trim()}`;
+function escapeStatementId(statementId: string): string {
+    return statementId.replace(/'/gu, "''");
 }
 
-export function buildOracleExplainRetrieveQuery(): string {
-    return [
-        'SELECT ID, PARENT_ID, OPERATION, OPTIONS, OBJECT_OWNER, OBJECT_NAME, OBJECT_TYPE,',
-        '       COST, CARDINALITY, BYTES, CPU_COST, IO_COST, FILTER_PREDICATES, ACCESS_PREDICATES',
-        'FROM PLAN_TABLE',
-        'ORDER BY ID',
-    ].join('\n');
+export function buildOracleExplainQuery(sql: string, statementId?: string): string {
+    const trimmed = sql.trim();
+    return statementId
+        ? `EXPLAIN PLAN SET STATEMENT_ID = '${escapeStatementId(statementId)}' FOR ${trimmed}`
+        : `EXPLAIN PLAN FOR ${trimmed}`;
 }
+
+export function buildOracleExplainRetrieveQuery(statementId?: string): string {
+    const columns = [
+        'SELECT ID, PARENT_ID, OPERATION, OPTIONS, OBJECT_OWNER, OBJECT_NAME, OBJECT_TYPE,',
+        '       COST, CARDINALITY, BYTES, CPU_COST, IO_COST, FILTER_PREDICATES, ACCESS_PREDICATES,',
+        '       STATEMENT_ID',
+        'FROM PLAN_TABLE',
+    ];
+    // PLAN_TABLE is shared across sessions: scope the readback to the
+    // statement this provider just explained, falling back to the newest
+    // plan timestamp when no statement id was recorded.
+    columns.push(
+        statementId
+            ? `WHERE STATEMENT_ID = '${escapeStatementId(statementId)}'`
+            : 'WHERE TIMESTAMP = (SELECT MAX(TIMESTAMP) FROM PLAN_TABLE)',
+    );
+    columns.push('ORDER BY ID');
+    return columns.join('\n');
+}
+
+let lastOracleStatementId: string | undefined;
+let oracleStatementCounter = 0;
+
+function nextOracleStatementId(): string {
+    oracleStatementCounter += 1;
+    // PLAN_TABLE.STATEMENT_ID is VARCHAR2(30).
+    return `JB${Date.now().toString(36).toUpperCase()}${oracleStatementCounter}`.slice(0, 30);
+}
+
+/**
+ * Oracle `EXPLAIN PLAN FOR` writes the plan into PLAN_TABLE instead of
+ * returning it, so the provider also supplies the retrieval statement. The
+ * shared runner executes it on the same connection and hands the rows to
+ * `normalizeOutput` as JSON, which is rebuilt into the shared plan tree.
+ */
+export const oracleExplainProvider: DatabaseExplainProvider = {
+    buildQuery(sql: string): string {
+        const statementId = nextOracleStatementId();
+        lastOracleStatementId = statementId;
+        return buildOracleExplainQuery(sql, statementId);
+    },
+    buildRetrieveQuery(): string {
+        return buildOracleExplainRetrieveQuery(lastOracleStatementId);
+    },
+    normalizeOutput(output: string): string {
+        if (!isOracleExplainJson(output)) {
+            return output;
+        }
+        return renderOracleExplainPlan(parseOracleExplainJson(output));
+    },
+    formatError(message: string): string | undefined {
+        if (/ORA-00942/i.test(message)) {
+            return `${message}\n\nOracle EXPLAIN needs a PLAN_TABLE in the connected schema. Run the utlxplan.sql script shipped with your Oracle installation (\`$ORACLE_HOME/rdbms/admin/utlxplan.sql\`) as that schema owner, then retry.`;
+        }
+        if (/ORA-01031/i.test(message)) {
+            return `${message}\n\nThe connected Oracle user must be able to write to PLAN_TABLE and read its contents for EXPLAIN PLAN.`;
+        }
+        return undefined;
+    },
+};

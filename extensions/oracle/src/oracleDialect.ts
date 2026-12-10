@@ -22,10 +22,9 @@ export const oracleDialect: DatabaseDialect = {
   defaultPort: 1521,
   supportsRawTcpTunnel: true,
   capabilities: createDatabaseCapabilities({
-    // Oracle needs `EXPLAIN PLAN FOR` plus plan-table reads; enable this once a
-    // dedicated provider exists (see PROVIDER_BACKED_CAPABILITIES).
-    supportsExplainPlan: false,
-    supportsExplainGraph: false,
+    // Backed by oracleExplainProvider (EXPLAIN PLAN FOR + PLAN_TABLE readback).
+    supportsExplainPlan: true,
+    supportsExplainGraph: true,
     supportsTuningAdvisor: true,
     supportsProcedures: true,
     supportsTableMaintenance: true,

@@ -1,4 +1,19 @@
-import { buildColumnTypeName } from '../../../../extensions/oracle/src/oracleConnection';
+import { buildColumnTypeName, normalizeExecutableSql } from '../../../../extensions/oracle/src/oracleConnection';
+
+describe('Oracle executable SQL normalization', () => {
+    it('preserves the terminating semicolon of labelled PL/SQL blocks', () => {
+        expect(normalizeExecutableSql('<<outer>> BEGIN NULL; END outer;'))
+            .toBe('<<outer>> BEGIN NULL; END outer;');
+        expect(normalizeExecutableSql('<<outer>> DECLARE v NUMBER; BEGIN NULL; END outer;'))
+            .toBe('<<outer>> DECLARE v NUMBER; BEGIN NULL; END outer;');
+    });
+
+    it('preserves semicolons of anonymous blocks and strips them elsewhere', () => {
+        expect(normalizeExecutableSql('BEGIN NULL; END;')).toBe('BEGIN NULL; END;');
+        expect(normalizeExecutableSql('SELECT 1 FROM DUAL;')).toBe('SELECT 1 FROM DUAL');
+        expect(normalizeExecutableSql('DELETE FROM t WHERE id = 1;')).toBe('DELETE FROM t WHERE id = 1');
+    });
+});
 
 describe('Oracle result metadata type names', () => {
     it('preserves NUMBER precision and scale', () => {

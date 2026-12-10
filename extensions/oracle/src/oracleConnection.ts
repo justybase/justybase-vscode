@@ -178,11 +178,13 @@ function buildConnectionDebugSummary(config: DatabaseConnectionConfig): string {
 }
 
 function shouldPreserveTrailingSemicolon(sql: string): boolean {
-    return /^\s*(BEGIN|DECLARE)\b/i.test(sql)
+    // Labelled PL/SQL blocks (`<<outer>> BEGIN ... END outer;`) also need
+    // their terminating semicolon: without it the block is incomplete.
+    return /^\s*(<<[^>]+>>\s*)?(BEGIN|DECLARE)\b/i.test(sql)
         || /^\s*CREATE(\s+OR\s+REPLACE)?\s+(PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b/i.test(sql);
 }
 
-function normalizeExecutableSql(sql: string): string {
+export function normalizeExecutableSql(sql: string): string {
     const trimmed = sql.trim();
     if (!trimmed) {
         return trimmed;
