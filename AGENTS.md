@@ -398,6 +398,8 @@ GitHub Actions has no database, so live suites are local-only. Use the fail-loud
 npm run live:doctor
 npm run live:run -- --dialect netezza
 npm run conformance:full
+# Ephemeral Oracle 23ai Free container in WSL2 (loopback only; password via env):
+# npm run live:oracle:up   /   live:oracle:status   /   live:oracle:down
 ```
 
 The runner exits non-zero when an explicitly selected dialect is unconfigured, and a suite that silently skips is reported as `not-executed`. Do not add database-backed gates to `.github/workflows/`.
