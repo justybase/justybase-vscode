@@ -44,7 +44,7 @@ The schema tree shows an action only when the connected dialect advertises it; e
 | Space reclaim (Maintenance ▸) | GROOM | Reorganize Table (REORG) | Vacuum Table | Move Table | — | Optimize Table |
 | Statistics (Maintenance ▸) | `GENERATE STATISTICS` | RUNSTATS: all columns, with distribution, sampled 10 %, or saved profile | Analyze Table (`ANALYZE`) | `DBMS_STATS.GATHER_TABLE_STATS` | `UPDATE STATISTICS` | Analyze Table (`ANALYZE TABLE`) |
 
-¹ Needs `SELECT` on `V$SESSION` (Oracle) or `performance_schema` (MySQL) for the connected account; without it the action reports the database error. Oracle Cancel/Kill was verified against Oracle 23ai Free (ephemeral container) with `SELECT_CATALOG_ROLE` + `ALTER SYSTEM` grants; kill uses the deferred form because `IMMEDIATE` also drops the monitor connection in thin mode.
+¹ Needs `SELECT` on `V$SESSION` (Oracle) or `performance_schema` (MySQL) for the connected account; without it the action reports the database error. Oracle Cancel/Kill was verified against Oracle 23ai Free (ephemeral container) with `SELECT_CATALOG_ROLE` + `ALTER SYSTEM` grants, including interruption of a CPU-bound statement (not only sleep); kill uses the deferred form because `IMMEDIATE` also drops the monitor connection in thin mode.
 ² Netezza materialized views are kept current on insert; **Refresh** re-sorts the unsorted tail of the view.
 
 ClickHouse offers Optimize Table and session kill; Vertica, DuckDB and SQLite keep their own maintenance actions listed in the matrix above.

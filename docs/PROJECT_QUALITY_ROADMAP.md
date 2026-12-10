@@ -419,10 +419,14 @@ Remaining follow-up, in priority order:
    pattern. Verified live on the container (actual rows for the fixture
    table). Single-statement inputs only; PL/SQL blocks execute via DBMS_SQL
    but generally produce no inner statistics rows.
-6. **Session monitor depth.** Cancel was verified against `DBMS_SESSION.SLEEP`
-   and a workload query still needs a live cancel test (long-running SQL, not
-   sleep). Acceptance: cancel test against a CPU/IO-bound statement in the
-   ephemeral container.
+6. **Session monitor depth — done 2026-12-10.** Cancel and kill are now
+   verified live against a CPU-bound statement (a ~20 s POWER/LOG aggregation
+   over CONNECT BY), not only `DBMS_SESSION.SLEEP`: cancel aborts it with
+   ORA-01013 and leaves the session usable; deferred kill terminates it
+   mid-workload while the monitor connection stays healthy. The test repeats
+   cancel/kill until the workload promise settles, because the thin driver
+   reports ACTIVE already during DESCRIBE and an idle gap follows before
+   fetch execution begins, so a single early cancel can land in the gap.
 7. **Version matrix.** All live evidence is 23ai Free (23.26.3.0.0). `BOOLEAN`
    columns and `INTERSECT`/`EXCEPT` set operations are 23ai-era behaviour;
    re-run the harness corpora on a 21c XE container and record version-gated
