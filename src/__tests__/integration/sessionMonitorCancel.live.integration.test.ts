@@ -4,6 +4,7 @@ import { postgresqlSessionMonitorProvider } from '../../../extensions/postgresql
 import { oracleSessionMonitorProvider } from '../../../extensions/oracle/src/oracleSessionMonitorProvider';
 import { mssqlSessionMonitorProvider } from '../../../extensions/mssql/src/mssqlSessionMonitorProvider';
 import { db2SessionMonitorProvider } from '../../../extensions/db2/src/db2SessionMonitorProvider';
+import { withTimeout } from './connectionLifecycleHelpers';
 
 /**
  * Live check of session-monitor Cancel and Kill: connection A runs a long
@@ -103,15 +104,33 @@ for (const testCase of cases) {
 const oracleWorkloadSql =
     'SELECT SUM(POWER(LEVEL, 1.5) + LOG(10, LEVEL + 1)) FROM DUAL CONNECT BY LEVEL <= 1500000';
 
+/**
+ * Errors expected once the target session is gone or already marked for kill.
+ * Anything else (for example ORA-01031 for a missing ALTER SYSTEM grant) is a
+ * configuration problem and must surface immediately instead of being retried.
+ */
+function isExpectedSessionGoneError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    return /ORA-000(28|30|31)|NJS-500|was not found/iu.test(message);
+}
+
 async function waitForOracleRunning(
     monitor: DatabaseConnection,
     sessionId: number,
-): Promise<number> {
-    // Two consecutive ACTIVE polls: the thin driver reports ACTIVE already
-    // during the DESCRIBE phase, before the lazy fetch execution starts.
-    // Sustained ACTIVE means the workload is really executing server-side.
+    running: Promise<string>,
+): Promise<void> {
+    // The thin driver reports ACTIVE already during DESCRIBE, and an idle gap
+    // can follow before fetch execution begins, so two consecutive ACTIVE
+    // polls are only a warm-up heuristic. cancelUntilSettled() below is what
+    // guarantees the interruption; this helper just waits for a plausible
+    // window and surfaces a workload that settled (or failed) too early.
+    let outcome: string | undefined;
+    void running.then((value) => { outcome = value; });
     let consecutiveActive = 0;
     for (let attempt = 0; attempt < 75; attempt++) {
+        if (outcome !== undefined) {
+            throw new Error(`Oracle workload settled before it could be interrupted: ${outcome}`);
+        }
         const found = await rows(
             monitor,
             `SELECT SERIAL# AS SERIAL, STATUS, SQL_ID FROM V$SESSION WHERE SID = ${sessionId}`,
@@ -120,7 +139,7 @@ async function waitForOracleRunning(
         if (row.SQL_ID && row.STATUS === 'ACTIVE') {
             consecutiveActive += 1;
             if (consecutiveActive >= 2) {
-                return Number(row.SERIAL);
+                return;
             }
         } else {
             consecutiveActive = 0;
@@ -134,13 +153,13 @@ async function waitForOracleRunning(
     const config = oracleHarness.config!;
     const target = oracleHarness.createConnection(config);
     const monitor = oracleHarness.createConnection(config);
-    await target.connect();
-    await monitor.connect();
     const services = {
         query: async <T extends Record<string, unknown>>(sql: string) => (await rows(monitor, sql)) as T[],
         execute: async (sql: string) => { await rows(monitor, sql); },
     };
     try {
+        await target.connect();
+        await monitor.connect();
         try {
             await rows(monitor, 'SELECT 1 AS X FROM V$SESSION WHERE ROWNUM = 1');
         } catch (error) {
@@ -160,7 +179,7 @@ async function waitForOracleRunning(
         async function startWorkload(): Promise<{ running: Promise<string> }> {
             const running = rows(target, oracleWorkloadSql)
                 .then(() => 'completed', (error: Error) => error.message);
-            await waitForOracleRunning(monitor, sessionId);
+            await waitForOracleRunning(monitor, sessionId, running);
             return { running };
         }
 
@@ -168,12 +187,18 @@ async function waitForOracleRunning(
         // actively executing. The thin driver goes through a DESCRIBE phase
         // (session briefly ACTIVE) and an idle gap before fetch execution
         // begins, so keep cancelling until the workload promise settles.
+        // Errors after the session is gone are expected; anything else (for
+        // example a missing ALTER SYSTEM grant) surfaces immediately.
         async function cancelUntilSettled(running: Promise<string>): Promise<void> {
             let settled = false;
             void running.then(() => { settled = true; });
             for (let attempt = 0; attempt < 40 && !settled; attempt++) {
-                await oracleSessionMonitorProvider.cancelQuery!(undefined, services, sessionId)
-                    .catch(() => undefined);
+                try {
+                    await oracleSessionMonitorProvider.cancelQuery!(undefined, services, sessionId);
+                } catch (error) {
+                    if (settled) return;
+                    if (!isExpectedSessionGoneError(error)) throw error;
+                }
                 await new Promise(resolve => setTimeout(resolve, 300));
             }
         }
@@ -182,26 +207,25 @@ async function waitForOracleRunning(
             let settled = false;
             void running.then(() => { settled = true; });
             for (let attempt = 0; attempt < 40 && !settled; attempt++) {
-                await oracleSessionMonitorProvider.killSession(undefined, services, sessionId)
-                    .catch(() => undefined);
+                try {
+                    await oracleSessionMonitorProvider.killSession(undefined, services, sessionId);
+                } catch (error) {
+                    if (settled) return;
+                    if (!isExpectedSessionGoneError(error)) throw error;
+                }
                 await new Promise(resolve => setTimeout(resolve, 300));
             }
-        }
-
-        async function settleWithin(running: Promise<string>, ms: number): Promise<string> {
-            return await Promise.race([
-                running,
-                new Promise<string>((_resolve, reject) => {
-                    setTimeout(() => reject(new Error(`workload did not stop within ${ms} ms`)), ms);
-                }),
-            ]);
         }
 
         // Cancel: statement aborts promptly, session stays usable.
         const { running: cancellable } = await startWorkload();
         const cancelStarted = Date.now();
         await cancelUntilSettled(cancellable);
-        const cancelOutcome = await settleWithin(cancellable, 20000);
+        const cancelOutcome = await withTimeout(
+            cancellable,
+            20000,
+            'Oracle workload did not stop within 20000 ms after cancel.',
+        );
         expect(cancelOutcome).not.toBe('completed');
         expect(cancelOutcome).toMatch(/ORA-01013|cancel/iu);
         expect(Date.now() - cancelStarted).toBeLessThan(15000);
@@ -210,12 +234,16 @@ async function waitForOracleRunning(
         // Kill: session dies mid-workload; the monitor connection stays healthy.
         const { running: killable } = await startWorkload();
         await killUntilSettled(killable);
-        const killOutcome = await settleWithin(killable, 20000);
+        const killOutcome = await withTimeout(
+            killable,
+            20000,
+            'Oracle workload did not stop within 20000 ms after kill.',
+        );
         expect(killOutcome).not.toBe('completed');
         await expect(rows(target, 'SELECT 1 AS X FROM DUAL')).rejects.toThrow();
         await expect(rows(monitor, 'SELECT 1 AS X FROM DUAL')).resolves.toHaveLength(1);
     } finally {
         await target.close().catch(() => undefined);
-        await monitor.close();
+        await monitor.close().catch(() => undefined);
     }
 }, 120000);
