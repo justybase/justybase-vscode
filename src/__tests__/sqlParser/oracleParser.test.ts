@@ -151,6 +151,17 @@ END;`);
     expect(result.actionableParserErrors.length).toBeGreaterThan(0);
   });
 
+  it.each([
+    ["named notation in PL/SQL call", "CREATE OR REPLACE PROCEDURE p AS BEGIN pkg.proc(p => 1, q => 'x'); END;"],
+    ["named notation in SELECT call", "SELECT pkg.f(p => 1) FROM dual;"],
+    ["positional comparison argument stays positional", "SELECT pkg.f(p = 1) FROM dual;"],
+  ])("parses %s without actionable errors", (_name, sql) => {
+    const result = parse(sql);
+
+    expect(result.lexResult.errors).toHaveLength(0);
+    expect(result.actionableParserErrors).toHaveLength(0);
+  });
+
   it.each(ORACLE_MATRIX_POSITIVE_CASES.map((testCase) => [testCase.id, testCase.sql] as const))(
     "parses live-verified Oracle construct: %s",
     (_id, sql) => {

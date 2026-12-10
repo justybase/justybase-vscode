@@ -1935,7 +1935,26 @@ export class BaseSqlParser extends CstParser {
             this.AT_LEAST_ONE_SEP({
               SEP: Comma,
               DEF: () => {
-                this.SUBRULE(this.expression);
+                this.OR1([
+                  {
+                    // Named notation `p => expr` (Oracle/DB2 PL): the
+                    // LA(3) check keeps `p = 1` comparisons positional.
+                    GATE: () =>
+                      (this.LA(1).tokenType === Identifier || this.LA(1).tokenType === QuotedIdentifier)
+                      && this.LA(2).tokenType === Equals
+                      && this.LA(3).tokenType === GreaterThan,
+                    ALT: () => {
+                      this.OR2([
+                        { ALT: () => this.CONSUME(Identifier) },
+                        { ALT: () => this.CONSUME(QuotedIdentifier) },
+                      ]);
+                      this.CONSUME(Equals);
+                      this.CONSUME(GreaterThan);
+                      this.SUBRULE(this.expression);
+                    },
+                  },
+                  { ALT: () => this.SUBRULE1(this.expression) },
+                ]);
               },
             });
           },

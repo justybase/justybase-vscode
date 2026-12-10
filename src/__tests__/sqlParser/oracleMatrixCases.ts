@@ -57,6 +57,15 @@ export const ORACLE_MATRIX_POSITIVE_CASES: OracleMatrixCase[] = [
     { id: 'loop-exit-when', sql: `BEGIN WHILE TRUE LOOP EXIT WHEN 1 = 1; END LOOP; END;`, liveExpect: 'ok' },
     { id: 'continue-when', sql: `BEGIN FOR i IN 1..3 LOOP CONTINUE WHEN i = 2; NULL; END LOOP; END;`, liveExpect: 'ok' },
     { id: 'case-statement', sql: `BEGIN CASE WHEN 1 = 1 THEN NULL; ELSE NULL; END CASE; END;`, liveExpect: 'ok' },
+    { id: 'case-selector', sql: `BEGIN CASE 1 WHEN 1 THEN NULL; ELSE NULL; END CASE; END;`, liveExpect: 'ok' },
+    proc('proc-exit-continue', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS BEGIN FOR i IN 1..3 LOOP CONTINUE WHEN i = 2; EXIT WHEN i = 3; END LOOP; END;`, 'BEGIN p_jbl_mx; END;'),
+    proc('proc-case-statement', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS BEGIN CASE WHEN 1 = 1 THEN NULL; ELSE NULL; END CASE; END;`, 'BEGIN p_jbl_mx; END;'),
+    // Implicit procedure calls and transaction statements in blocks.
+    { id: 'implicit-call', sql: `BEGIN DBMS_OUTPUT.PUT_LINE('x'); END;`, liveExpect: 'ok' },
+    { id: 'paramless-call', sql: `BEGIN DBMS_OUTPUT.DISABLE; END;`, liveExpect: 'ok' },
+    proc('proc-implicit-call', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS BEGIN DBMS_OUTPUT.PUT_LINE('x'); END;`, 'BEGIN p_jbl_mx; END;'),
+    { id: 'savepoint-rollback-to', sql: `BEGIN SAVEPOINT s1; ROLLBACK TO s1; END;`, liveExpect: 'ok' },
+    { id: 'lock-table-in-block', sql: `BEGIN LOCK TABLE t IN EXCLUSIVE MODE; END;`, liveExpect: 'ok' },
     { id: 'pls-integer-boolean', sql: `DECLARE a PLS_INTEGER := 1; b BOOLEAN := TRUE; BEGIN NULL; END;`, liveExpect: 'ok' },
     // DML forms inside blocks.
     { id: 'merge-in-block', sql: `BEGIN MERGE INTO t USING (SELECT 1 AS id, 'x' AS name FROM DUAL) s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.name = s.name WHEN NOT MATCHED THEN INSERT VALUES (s.id, s.name); END;`, liveExpect: 'ok' },
@@ -85,5 +94,31 @@ export const ORACLE_MATRIX_REJECTED_CASES: Array<{ id: string; sql: string }> = 
     {
         id: 'unterminated-anonymous-block',
         sql: `BEGIN NULL;`,
+    },
+    // Structured-path garbage: inside CREATE PROCEDURE bodies these forms
+    // must not decompose into per-token statements.
+    {
+        id: 'structured-garbage-statement',
+        sql: `CREATE OR REPLACE PROCEDURE p_strict AS BEGIN FOO BAR BAZ; END;`,
+    },
+    {
+        id: 'structured-broken-select',
+        sql: `CREATE OR REPLACE PROCEDURE p_strict AS BEGIN SELECT FROM WHERE; END;`,
+    },
+    {
+        id: 'structured-if-without-condition',
+        sql: `CREATE OR REPLACE PROCEDURE p_strict AS BEGIN IF THEN NULL; END IF; END;`,
+    },
+    {
+        id: 'structured-exit-when-missing-condition',
+        sql: `CREATE OR REPLACE PROCEDURE p_strict AS BEGIN WHILE TRUE LOOP EXIT WHEN; END LOOP; END;`,
+    },
+    {
+        id: 'structured-unterminated-call',
+        sql: `CREATE OR REPLACE PROCEDURE p_strict AS BEGIN DBMS_OUTPUT.PUT_LINE(; END;`,
+    },
+    {
+        id: 'structured-goto-missing-label',
+        sql: `CREATE OR REPLACE PROCEDURE p_strict AS BEGIN GOTO; END;`,
     },
 ];

@@ -1529,6 +1529,41 @@ export class SqlVisitor
     return;
   }
 
+  oracleExitStatement(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleExitStatement(this, ctx);
+  }
+
+  oracleContinueStatement(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleContinueStatement(this, ctx);
+  }
+
+  oracleRaiseStatement(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleRaiseStatement(this, ctx);
+  }
+
+  oracleCaseStatement(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleCaseStatement(this, ctx);
+  }
+
+  oracleCallStatement(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleCallStatement(this, ctx);
+  }
+
+  oracleSavepointStatement(): void {
+    // Savepoint names carry no scope symbols.
+    return;
+  }
+
+  oracleRollbackToStatement(): void {
+    // Savepoint names carry no scope symbols.
+    return;
+  }
+
+  oracleBulkCollectStatement(): void {
+    // Bulk-collect targets are not scope-validated beyond the token stream.
+    return;
+  }
+
   oracleBlockBody(ctx: Record<string, CstNode[]>): void {
     procedureVisitor.oracleBlockBody(this, ctx);
   }

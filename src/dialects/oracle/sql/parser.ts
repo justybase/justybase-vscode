@@ -99,6 +99,8 @@ const ORACLE_PROGRAM_TOKENS: TokenType[] = [
     // triggers, FETCH, MERGE in blocks, %TYPE/%ROWTYPE via Modulo).
     baseLexer.Type,
     baseLexer.Table,
+    baseLexer.To,
+    baseLexer.Lock,
     baseLexer.LabelStart,
     baseLexer.LabelEnd,
     baseLexer.Constant,
@@ -147,6 +149,14 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oraclePragmaDeclaration!: AnyRule;
     oracleCursorStatement!: AnyRule;
     oracleLabelDefinition!: AnyRule;
+    oracleExitStatement!: AnyRule;
+    oracleContinueStatement!: AnyRule;
+    oracleRaiseStatement!: AnyRule;
+    oracleCaseStatement!: AnyRule;
+    oracleCallStatement!: AnyRule;
+    oracleSavepointStatement!: AnyRule;
+    oracleRollbackToStatement!: AnyRule;
+    oracleBulkCollectStatement!: AnyRule;
     oracleRecordField!: AnyRule;
     oracleProgramTokenSequence!: AnyRule;
     oracleBlockBody!: AnyRule;
@@ -365,12 +375,22 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     ALT: () => this.SUBRULE(this.commitStatement),
                 },
                 {
+                    GATE: () => this.LA(1).tokenType === baseLexer.Rollback
+                        && tokenImage(this.LA(2)) === 'TO',
+                    ALT: () => this.SUBRULE(this.oracleRollbackToStatement),
+                },
+                {
                     GATE: () => this.LA(1).tokenType === baseLexer.Rollback,
                     ALT: () => this.SUBRULE(this.rollbackStatement),
                 },
                 {
                     GATE: () => this.LA(1).tokenType === baseLexer.Begin,
                     ALT: () => this.SUBRULE(this.oracleAnonymousBlock),
+                },
+                {
+                    GATE: () => this.LA(1).tokenType === baseLexer.Select
+                        && this.isOracleBulkCollectStart(),
+                    ALT: () => this.SUBRULE(this.oracleBulkCollectStatement),
                 },
                 {
                     GATE: () => this.LA(1).tokenType === baseLexer.Select,
@@ -402,6 +422,39 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     ALT: () => this.SUBRULE(this.assignmentStatement),
                 },
                 {
+                    GATE: () => this.LA(1).tokenType === baseLexer.Case,
+                    ALT: () => this.SUBRULE(this.oracleCaseStatement),
+                },
+
+                {
+                    GATE: () => this.LA(1).tokenType === baseLexer.Exit,
+                    ALT: () => this.SUBRULE(this.oracleExitStatement),
+                },
+                {
+                    GATE: () => tokenImage(this.LA(1)) === 'CONTINUE',
+                    ALT: () => this.SUBRULE(this.oracleContinueStatement),
+                },
+                {
+                    GATE: () => this.LA(1).tokenType === baseLexer.Raise,
+                    ALT: () => this.SUBRULE(this.oracleRaiseStatement),
+                },
+                {
+                    GATE: () => tokenImage(this.LA(1)) === 'SAVEPOINT',
+                    ALT: () => this.SUBRULE(this.oracleSavepointStatement),
+                },
+                {
+                    GATE: () => this.LA(1).tokenType === baseLexer.Lock,
+                    ALT: () => this.SUBRULE(this.lockStatement),
+                },
+                {
+                    // Identifier-led implicit calls; statement keywords that
+                    // lex as identifiers keep their own alternatives above.
+                    GATE: () => this.isIdentifierLike(this.LA(1))
+                        && !['GOTO', 'OPEN', 'CLOSE', 'FORALL', 'CONTINUE', 'SAVEPOINT']
+                            .includes(tokenImage(this.LA(1))),
+                    ALT: () => this.SUBRULE(this.oracleCallStatement),
+                },
+                {
                     GATE: () => ['OPEN', 'FETCH', 'CLOSE', 'GOTO', 'FORALL'].includes(tokenImage(this.LA(1))),
                     ALT: () => this.SUBRULE(this.oracleCursorStatement),
                 },
@@ -414,7 +467,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     GATE: () => this.LA(1).tokenType === baseLexer.LabelStart,
                     ALT: () => this.SUBRULE(this.oracleLabelDefinition),
                 },
-                { ALT: () => this.SUBRULE(this.oracleTokenStatement) },
             ]);
             this.OPTION(() => this.CONSUME(baseLexer.Semicolon));
         });
@@ -515,11 +567,121 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.CONSUME(baseLexer.LabelEnd);
         });
 
+        this.RULE('oracleExitStatement', () => {
+            this.CONSUME(baseLexer.Exit);
+            this.OPTION({
+                GATE: () => this.isIdentifierLike(this.LA(1)),
+                DEF: () => this.SUBRULE(this.identifier),
+            });
+            this.OPTION1({
+                GATE: () => this.LA(1).tokenType === baseLexer.When,
+                DEF: () => {
+                    this.CONSUME(baseLexer.When);
+                    this.SUBRULE(this.expression);
+                },
+            });
+        });
+
+        this.RULE('oracleContinueStatement', () => {
+            this.CONSUME(baseLexer.Identifier);
+            this.OPTION({
+                GATE: () => this.isIdentifierLike(this.LA(1)),
+                DEF: () => this.SUBRULE(this.identifier),
+            });
+            this.OPTION1({
+                GATE: () => this.LA(1).tokenType === baseLexer.When,
+                DEF: () => {
+                    this.CONSUME(baseLexer.When);
+                    this.SUBRULE(this.expression);
+                },
+            });
+        });
+
+        this.RULE('oracleRaiseStatement', () => {
+            this.CONSUME(baseLexer.Raise);
+            this.OPTION({
+                GATE: () => this.isIdentifierLike(this.LA(1)),
+                DEF: () => this.SUBRULE(this.qualifiedName),
+            });
+        });
+
+        // SELECT ... BULK COLLECT INTO is PL/SQL-only syntax the shared
+        // select grammar does not model; keep the tail a bounded token
+        // sequence terminated by the enclosing statement semicolon.
+        this.RULE('oracleBulkCollectStatement', () => {
+            this.CONSUME(baseLexer.Select);
+            this.MANY({
+                GATE: () => this.LA(1).tokenType !== baseLexer.Semicolon,
+                DEF: () => this.SUBRULE(this.oracleProgramToken),
+            });
+        });
+
+        this.RULE('oracleSavepointStatement', () => {
+            this.CONSUME(baseLexer.Identifier);
+            this.SUBRULE(this.identifier);
+        });
+
+        this.RULE('oracleRollbackToStatement', () => {
+            this.CONSUME(baseLexer.Rollback);
+            this.CONSUME(baseLexer.To);
+            this.OPTION({
+                GATE: () => tokenImage(this.LA(1)) === 'SAVEPOINT',
+                DEF: () => this.CONSUME(baseLexer.Identifier),
+            });
+            this.SUBRULE(this.identifier);
+        });
+
+        this.RULE('oracleCallStatement', () => {
+            this.SUBRULE(this.qualifiedName);
+            this.OR([
+                {
+                    GATE: () => this.LA(1).tokenType === baseLexer.LParen,
+                    ALT: () => {
+                        this.CONSUME(baseLexer.LParen);
+                        this.OPTION(() => this.SUBRULE(this.functionArguments));
+                        this.CONSUME(baseLexer.RParen);
+                    },
+                },
+                // Parameterless call: the semicolon is mandatory here so a
+                // bare name cannot decompose into successive statements.
+                { ALT: () => this.CONSUME(baseLexer.Semicolon) },
+            ]);
+        });
+
+        this.RULE('oracleCaseStatement', () => {
+            this.CONSUME(baseLexer.Case);
+            this.OPTION({
+                GATE: () => this.LA(1).tokenType !== baseLexer.When,
+                DEF: () => this.SUBRULE(this.expression),
+            });
+            // Bodies reuse oracleConditionalBody (stops at WHEN/ELSE/END):
+            // bespoke MANY loops here made Chevrotain self-analysis explode.
+            this.AT_LEAST_ONE({
+                GATE: () => this.LA(1).tokenType === baseLexer.When,
+                DEF: () => {
+                    this.CONSUME(baseLexer.When);
+                    this.SUBRULE1(this.expression);
+                    this.CONSUME(baseLexer.Then);
+                    this.SUBRULE(this.oracleConditionalBody);
+                },
+            });
+            this.OPTION1({
+                GATE: () => this.LA(1).tokenType === baseLexer.Else,
+                DEF: () => {
+                    this.CONSUME(baseLexer.Else);
+                    this.SUBRULE2(this.oracleConditionalBody);
+                },
+            });
+            this.CONSUME(baseLexer.End);
+            this.CONSUME1(baseLexer.Case);
+        });
+
         this.RULE('oracleConditionalBody', () => {
             this.MANY({
                 GATE: () => {
                     const image = tokenImage(this.LA(1));
                     return image !== 'ELSIF'
+                        && image !== 'WHEN'
                         && image !== 'ELSE'
                         && this.LA(1).tokenType !== baseLexer.End;
                 },
@@ -1572,10 +1734,56 @@ export class OracleSqlParser extends NetezzaSqlParser {
         return token.tokenType === baseLexer.As || token.tokenType === baseLexer.Is;
     }
 
+    private isOracleBulkCollectStart(): boolean {
+        // `SELECT <projection> BULK COLLECT INTO ...`: BULK is not at a
+        // fixed offset, so scan the projection span for the BULK COLLECT pair.
+        for (let lookahead = 2; lookahead <= 12; lookahead++) {
+            const image = tokenImage(this.LA(lookahead));
+            if (image === 'BULK' && tokenImage(this.LA(lookahead + 1)) === 'COLLECT') {
+                return true;
+            }
+            if (!image || image === 'FROM' || image === 'INTO' || this.LA(lookahead).tokenType === baseLexer.Semicolon) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     private isOracleAssignmentStart(): boolean {
-        return this.isOracleEndLabel(this.LA(1))
-            && (this.LA(2).tokenType === baseLexer.Assign
-                || this.LA(2).tokenType === baseLexer.Equals);
+        if (!this.isOracleEndLabel(this.LA(1))) {
+            return false;
+        }
+        // Dotted and indexed targets are assignments too:
+        // `v.field := 1`, `v(1) := 5`, `pkg.v.a(2) := 3`.
+        let lookahead = 2;
+        let depth = 0;
+        for (let steps = 0; steps < 512; steps++) {
+            const token = this.LA(lookahead);
+            if (!token.image || token.tokenType.name === 'EOF') {
+                break;
+            }
+            if (depth > 0) {
+                if (token.tokenType === baseLexer.LParen) {
+                    depth += 1;
+                } else if (token.tokenType === baseLexer.RParen) {
+                    depth -= 1;
+                }
+                lookahead += 1;
+                continue;
+            }
+            if (token.tokenType === baseLexer.Dot && this.isIdentifierLike(this.LA(lookahead + 1))) {
+                lookahead += 2;
+                continue;
+            }
+            if (token.tokenType === baseLexer.LParen) {
+                depth = 1;
+                lookahead += 1;
+                continue;
+            }
+            break;
+        }
+        const tokenType = this.LA(lookahead).tokenType;
+        return tokenType === baseLexer.Assign || tokenType === baseLexer.Equals;
     }
 
     private isOracleOuterBlockEnd(): boolean {

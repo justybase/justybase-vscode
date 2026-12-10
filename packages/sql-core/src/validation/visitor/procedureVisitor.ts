@@ -232,6 +232,9 @@ export function oraclePackageMember(
   if (ctx.oraclePackageRoutine) {
     host.visit(ctx.oraclePackageRoutine[0]);
   }
+  if (ctx.oracleDeclaration) {
+    host.visit(ctx.oracleDeclaration[0]);
+  }
 }
 
 export function oraclePackageRoutine(
@@ -667,6 +670,15 @@ export function oracleBlockStatement(
     ctx.oracleNullStatement,
     ctx.oracleCursorStatement,
     ctx.oracleLabelDefinition,
+    ctx.oracleCaseStatement,
+    ctx.oracleExitStatement,
+    ctx.oracleContinueStatement,
+    ctx.oracleRaiseStatement,
+    ctx.oracleCallStatement,
+    ctx.oracleSavepointStatement,
+    ctx.oracleRollbackToStatement,
+    ctx.oracleBulkCollectStatement,
+    ctx.lockStatement,
     ctx.mergeStatement,
     ctx.commitStatement,
     ctx.rollbackStatement,
@@ -842,6 +854,45 @@ export function oracleCursorStatement(
   if (ctx.selectStatement) {
     host.visit(ctx.selectStatement[0]);
   }
+}
+
+export function oracleExitStatement(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  ctx.expression?.forEach((expression) => host.visit(expression));
+}
+
+export function oracleContinueStatement(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  ctx.expression?.forEach((expression) => host.visit(expression));
+}
+
+export function oracleRaiseStatement(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  if (ctx.qualifiedName) {
+    host.visit(ctx.qualifiedName[0]);
+  }
+}
+
+export function oracleCaseStatement(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  ctx.expression?.forEach((expression) => host.visit(expression));
+  ctx.oracleConditionalBody?.forEach((body) => host.visit(body));
+}
+
+export function oracleCallStatement(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  host.visit(ctx.qualifiedName[0]);
+  ctx.functionArguments?.forEach((args) => host.visit(args));
 }
 
 export function oracleCursorDeclaration(

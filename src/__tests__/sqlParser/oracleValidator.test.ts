@@ -132,17 +132,28 @@ describe('Oracle SQL validator', () => {
           <<lbl>> NULL;
           GOTO lbl;
         END IF;
+        WHILE TRUE LOOP EXIT WHEN n > 10; CONTINUE WHEN n < 0; END LOOP;
+        IF n < 0 THEN RAISE e; END IF;
+        CASE WHEN n > 0 THEN NULL; ELSE NULL; END CASE;
+        DBMS_OUTPUT.PUT_LINE('x');
+        SAVEPOINT s1;
+        ROLLBACK TO s1;
+        SELECT employee_id BULK COLLECT INTO n FROM employees;
         CLOSE c;
         v.a := n;
+      EXCEPTION
+        WHEN e THEN RAISE;
+        WHEN OTHERS THEN RAISE;
       END;
     `);
 
     // Parse-clean; the only errors are the validator's pre-existing
     // unknown-data-type diagnostics for the local types used above
-    // (t_rec, t_tab, employees%ROWTYPE), not grammar failures.
+    // (t_rec, t_tab, employees%ROWTYPE) and unknown-package diagnostics,
+    // not grammar failures.
     const codes = result.errors.map((error) => error.code);
     expect(codes).not.toContain('PAR001');
-    expect(codes.every((code) => code === 'SQL013')).toBe(true);
+    expect(codes.every((code) => code === 'SQL013' || code === 'SQL011')).toBe(true);
 
     const packageResult = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(`
       CREATE OR REPLACE PACKAGE pkg_cover AS
