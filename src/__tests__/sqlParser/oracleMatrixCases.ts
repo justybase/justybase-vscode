@@ -25,6 +25,9 @@ export const ORACLE_MATRIX_POSITIVE_CASES: OracleMatrixCase[] = [
     { id: 'for-over-cursor', sql: `DECLARE CURSOR c IS SELECT id FROM t; BEGIN FOR r IN c LOOP NULL; END LOOP; END;`, liveExpect: 'ok' },
     { id: 'cursor-attributes', sql: `DECLARE CURSOR c IS SELECT id FROM t; v NUMBER; BEGIN OPEN c; FETCH c INTO v; IF c%FOUND THEN NULL; END IF; CLOSE c; END;`, liveExpect: 'ok' },
     proc('proc-explicit-cursor', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS CURSOR c IS SELECT id FROM t; v NUMBER; BEGIN OPEN c; FETCH c INTO v; CLOSE c; END;`, 'BEGIN p_jbl_mx; END;'),
+    { id: 'parametric-cursor', sql: `DECLARE CURSOR c(p_id NUMBER) IS SELECT id FROM t WHERE id = p_id; v NUMBER; BEGIN OPEN c(1); FETCH c INTO v; CLOSE c; END;`, liveExpect: 'ok' },
+    { id: 'parametric-cursor-percenttype', sql: `DECLARE CURSOR c(p_id t.id%TYPE) IS SELECT id FROM t WHERE id = p_id; v NUMBER; BEGIN OPEN c(1); FETCH c INTO v; CLOSE c; END;`, liveExpect: 'ok' },
+    proc('proc-parametric-cursor', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS CURSOR c(p_id NUMBER, p_name VARCHAR2 DEFAULT 'x') IS SELECT id FROM t WHERE id = p_id; v NUMBER; BEGIN OPEN c(1); FETCH c INTO v; CLOSE c; END;`, 'BEGIN p_jbl_mx; END;'),
     // Local types: records, collections, ref cursors, subtypes.
     { id: 'record-type', sql: `DECLARE TYPE t_rec IS RECORD (a NUMBER, b VARCHAR2(10)); v t_rec; BEGIN v.a := 1; v.b := 'x'; END;`, liveExpect: 'ok' },
     { id: 'rowtype-select-into', sql: `DECLARE r t%ROWTYPE; BEGIN SELECT * INTO r FROM t WHERE id = 1; END;`, liveExpect: 'ok' },
@@ -35,6 +38,11 @@ export const ORACLE_MATRIX_POSITIVE_CASES: OracleMatrixCase[] = [
     { id: 'forall-save-exceptions', sql: `DECLARE TYPE t_tab IS TABLE OF NUMBER; v t_tab := t_tab(98); BEGIN FORALL i IN 1..1 SAVE EXCEPTIONS INSERT INTO t VALUES (v(i), 'x'); END;`, liveExpect: 'ok' },
     { id: 'ref-cursor', sql: `DECLARE TYPE rc IS REF CURSOR; v rc; BEGIN OPEN v FOR SELECT id FROM t; CLOSE v; END;`, liveExpect: 'ok' },
     { id: 'plain-subtype', sql: `DECLARE SUBTYPE pos IS NUMBER(10); v pos := 1; BEGIN NULL; END;`, liveExpect: 'ok' },
+    { id: 'table-of-tstz-indexby', sql: `DECLARE TYPE t_tab IS TABLE OF TIMESTAMP WITH TIME ZONE INDEX BY PLS_INTEGER; v t_tab; BEGIN v(1) := SYSTIMESTAMP; END;`, liveExpect: 'ok' },
+    { id: 'table-of-double-indexby', sql: `DECLARE TYPE t_tab IS TABLE OF DOUBLE PRECISION INDEX BY PLS_INTEGER; v t_tab; BEGIN v(1) := 1.5; END;`, liveExpect: 'ok' },
+    { id: 'table-of-tstz-nested', sql: `DECLARE TYPE t_tab IS TABLE OF TIMESTAMP WITH TIME ZONE; v t_tab := t_tab(SYSTIMESTAMP); BEGIN NULL; END;`, liveExpect: 'ok' },
+    { id: 'table-of-varchar-indexby', sql: `DECLARE TYPE t_tab IS TABLE OF VARCHAR2(10) INDEX BY PLS_INTEGER; v t_tab; BEGIN v(1) := 'x'; END;`, liveExpect: 'ok' },
+    proc('proc-table-of-tstz', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS TYPE t_tab IS TABLE OF TIMESTAMP WITH TIME ZONE INDEX BY PLS_INTEGER; v t_tab; BEGIN v(1) := SYSTIMESTAMP; END;`, 'BEGIN p_jbl_mx; END;'),
     proc('proc-record-type', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS TYPE t_rec IS RECORD (a NUMBER, b VARCHAR2(10)); v t_rec; BEGIN v.a := 1; END;`, 'BEGIN p_jbl_mx; END;'),
     proc('proc-subtype-assoc-array', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS SUBTYPE pos IS NUMBER(10); TYPE t_tab IS TABLE OF pos INDEX BY PLS_INTEGER; v t_tab; BEGIN v(1) := 5; END;`, 'BEGIN p_jbl_mx; END;'),
     proc('proc-bulk-collect', `CREATE OR REPLACE PROCEDURE p_jbl_mx AS TYPE t_tab IS TABLE OF NUMBER; v t_tab; BEGIN SELECT id BULK COLLECT INTO v FROM t; END;`, 'BEGIN p_jbl_mx; END;'),
@@ -75,6 +83,7 @@ export const ORACLE_MATRIX_POSITIVE_CASES: OracleMatrixCase[] = [
     { id: 'trigger-referencing-when', sql: `CREATE OR REPLACE TRIGGER trg_jbl_mx BEFORE UPDATE OF name ON t REFERENCING OLD AS o NEW AS n FOR EACH ROW WHEN (n.id > 0) BEGIN NULL; END;`, liveExpect: 'ok' },
     { id: 'package-spec-types', sql: `CREATE OR REPLACE PACKAGE pkg_jbl_mx AS TYPE t_rec IS RECORD (a NUMBER); CURSOR c RETURN t_rec; gc CONSTANT NUMBER := 1; FUNCTION f RETURN NUMBER; END pkg_jbl_mx;`, liveExpect: 'ok' },
     { id: 'package-body-types', sql: `CREATE OR REPLACE PACKAGE BODY pkg_jbl_mx AS TYPE t_ignored IS RECORD (a NUMBER); FUNCTION f RETURN NUMBER IS BEGIN RETURN gc; END; END pkg_jbl_mx;`, liveExpect: 'ok' },
+    { id: 'package-spec-parametric-cursor', sql: `CREATE OR REPLACE PACKAGE pkg_jbl_mx2 AS TYPE t_rec IS RECORD (a NUMBER); CURSOR c(p_id NUMBER) RETURN t_rec; END pkg_jbl_mx2;`, liveExpect: 'ok' },
 ];
 
 /**

@@ -43,6 +43,7 @@ describeIfConfigured('oracle PL/SQL matrix (live)', () => {
 	}, 120000);
 
 	afterAll(async () => {
+		await tryExecute(connection, 'DROP PACKAGE pkg_jbl_mx2');
 		await tryExecute(connection, 'DROP PACKAGE pkg_jbl_mx');
 		await tryExecute(connection, 'DROP TRIGGER trg_jbl_mx');
 		await tryExecute(connection, 'DROP PROCEDURE p_jbl_mx');

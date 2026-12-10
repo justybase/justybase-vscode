@@ -100,6 +100,7 @@ const ORACLE_PROGRAM_TOKENS: TokenType[] = [
     baseLexer.Type,
     baseLexer.Table,
     baseLexer.To,
+    baseLexer.With,
     baseLexer.Lock,
     baseLexer.LabelStart,
     baseLexer.LabelEnd,
@@ -145,7 +146,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oracleCursorDeclaration!: AnyRule;
     oracleSubtypeDeclaration!: AnyRule;
     oracleTypeReference!: AnyRule;
-    oracleTableElementType!: AnyRule;
     oraclePragmaDeclaration!: AnyRule;
     oracleCursorStatement!: AnyRule;
     oracleLabelDefinition!: AnyRule;
@@ -485,6 +485,14 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     ALT: () => {
                         this.CONSUME(baseLexer.Identifier);
                         this.SUBRULE(this.identifier);
+                        this.OPTION3({
+                            GATE: () => this.LA(1).tokenType === baseLexer.LParen,
+                            DEF: () => {
+                                this.CONSUME(baseLexer.LParen);
+                                this.OPTION2(() => this.SUBRULE(this.functionArguments));
+                                this.CONSUME(baseLexer.RParen);
+                            },
+                        });
                         this.OPTION({
                             GATE: () => this.LA(1).tokenType === baseLexer.For,
                             DEF: () => {
@@ -963,9 +971,16 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     ALT: () => {
                         this.CONSUME(baseLexer.Table);
                         this.CONSUME(baseLexer.Of);
-                        // Not oracleTypeReference: the shared typeName rule is
-                        // greedy over words and would swallow INDEX of INDEX BY.
-                        this.SUBRULE1(this.oracleTableElementType);
+                        // Element type is a bounded token sequence: the
+                        // shared typeName rule is greedy over words and
+                        // would swallow INDEX of INDEX BY, and multi-word
+                        // types (TIMESTAMP WITH TIME ZONE, DOUBLE PRECISION)
+                        // do not fit a single-identifier element rule.
+                        this.MANY({
+                            GATE: () => this.LA(1).tokenType !== baseLexer.Semicolon
+                                && !(tokenImage(this.LA(1)) === 'INDEX' && tokenImage(this.LA(2)) === 'BY'),
+                            DEF: () => this.SUBRULE(this.oracleProgramToken),
+                        });
                         this.OPTION({
                             GATE: () => tokenImage(this.LA(1)) === 'INDEX',
                             DEF: () => {
@@ -1021,6 +1036,32 @@ export class OracleSqlParser extends NetezzaSqlParser {
         this.RULE('oracleCursorDeclaration', () => {
             this.CONSUME(baseLexer.Identifier);
             this.SUBRULE(this.identifier);
+            // Optional query parameters: CURSOR c(p_id NUMBER, p_name VARCHAR2 DEFAULT 'x') IS ...
+            this.OPTION2({
+                GATE: () => this.LA(1).tokenType === baseLexer.LParen,
+                DEF: () => {
+                    this.CONSUME(baseLexer.LParen);
+                    this.AT_LEAST_ONE_SEP({
+                        SEP: baseLexer.Comma,
+                        DEF: () => {
+                            this.SUBRULE1(this.identifier);
+                            this.SUBRULE(this.oracleTypeReference);
+                            this.OPTION3(() => {
+                                this.CONSUME(baseLexer.Not);
+                                this.CONSUME(baseLexer.Null);
+                            });
+                            this.OPTION4(() => {
+                                this.OR([
+                                    { ALT: () => this.CONSUME(baseLexer.Assign) },
+                                    { ALT: () => this.CONSUME(baseLexer.Default) },
+                                ]);
+                                this.SUBRULE(this.expression);
+                            });
+                        },
+                    });
+                    this.CONSUME(baseLexer.RParen);
+                },
+            });
             this.OPTION({
                 GATE: () => this.LA(1).tokenType === baseLexer.Return,
                 DEF: () => this.SUBRULE(this.procedureSignatureSpec),
@@ -1050,38 +1091,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
         this.RULE('oracleTypeReference', () => {
             this.SUBRULE(this.typeName);
             this.OPTION({
-                GATE: () => this.LA(1).tokenType === baseLexer.Modulo,
-                DEF: () => {
-                    this.CONSUME(baseLexer.Modulo);
-                    this.OR([
-                        { ALT: () => this.CONSUME(baseLexer.Type) },
-                        { ALT: () => this.CONSUME(baseLexer.Identifier) },
-                    ]);
-                },
-            });
-        });
-
-        this.RULE('oracleTableElementType', () => {
-            this.SUBRULE(this.identifier);
-            this.MANY({
-                GATE: () => this.LA(1).tokenType === baseLexer.Dot,
-                DEF: () => {
-                    this.CONSUME(baseLexer.Dot);
-                    this.SUBRULE1(this.identifier);
-                },
-            });
-            this.OPTION({
-                GATE: () => this.LA(1).tokenType === baseLexer.LParen,
-                DEF: () => {
-                    this.CONSUME(baseLexer.LParen);
-                    this.MANY1({
-                        GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
-                        DEF: () => this.SUBRULE(this.oracleProgramToken),
-                    });
-                    this.CONSUME(baseLexer.RParen);
-                },
-            });
-            this.OPTION1({
                 GATE: () => this.LA(1).tokenType === baseLexer.Modulo,
                 DEF: () => {
                     this.CONSUME(baseLexer.Modulo);

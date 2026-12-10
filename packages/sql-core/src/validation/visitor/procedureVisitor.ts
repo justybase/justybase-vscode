@@ -830,7 +830,6 @@ export function oracleTypeDeclaration(
   ctx: Record<string, CstNode[]>,
 ): void {
   ctx.oracleRecordField?.forEach((field) => host.visit(field));
-  ctx.oracleTableElementType?.forEach((element) => host.visit(element));
   ctx.oracleTypeReference?.forEach((reference) => host.visit(reference));
   ctx.expression?.forEach((expression) => host.visit(expression));
   if (ctx.procedureSignatureSpec) {
@@ -899,6 +898,7 @@ export function oracleCursorDeclaration(
   host: ProcedureVisitorHost,
   ctx: Record<string, CstNode[]>,
 ): void {
+  ctx.oracleTypeReference?.forEach((reference) => host.visit(reference));
   if (ctx.procedureSignatureSpec) {
     host.visit(ctx.procedureSignatureSpec[0]);
   }
@@ -912,13 +912,6 @@ export function oracleSubtypeDeclaration(
   ctx: Record<string, CstNode[]>,
 ): void {
   host.visit(ctx.oracleTypeReference[0]);
-}
-
-export function oracleTableElementType(
-  host: ProcedureVisitorHost,
-  ctx: Record<string, CstNode[]>,
-): void {
-  ctx.identifier?.forEach((identifier) => host.visit(identifier));
 }
 
 export function oracleTypeReference(

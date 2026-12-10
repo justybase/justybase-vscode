@@ -118,6 +118,8 @@ describe('Oracle SQL validator', () => {
         TYPE rc2 IS REF CURSOR RETURN t_rec;
         SUBTYPE pos IS NUMBER(10);
         CURSOR c IS SELECT employee_id FROM employees;
+        CURSOR cp(p_id NUMBER) IS SELECT employee_id FROM employees WHERE employee_id = p_id;
+        TYPE t_ts IS TABLE OF TIMESTAMP WITH TIME ZONE INDEX BY PLS_INTEGER;
         e EXCEPTION;
         PRAGMA EXCEPTION_INIT(e, -20001);
         r employees%ROWTYPE;
@@ -139,6 +141,9 @@ describe('Oracle SQL validator', () => {
         SAVEPOINT s1;
         ROLLBACK TO s1;
         SELECT employee_id BULK COLLECT INTO n FROM employees;
+        OPEN cp(1);
+        FETCH cp INTO n;
+        CLOSE cp;
         CLOSE c;
         v.a := n;
       EXCEPTION

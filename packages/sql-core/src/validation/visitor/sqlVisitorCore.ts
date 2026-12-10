@@ -1507,10 +1507,6 @@ export class SqlVisitor
     procedureVisitor.oracleTypeReference(this, ctx);
   }
 
-  oracleTableElementType(ctx: Record<string, CstNode[]>): void {
-    procedureVisitor.oracleTableElementType(this, ctx);
-  }
-
   oracleRecordField(ctx: Record<string, CstNode[]>): void {
     procedureVisitor.oracleRecordField(this, ctx);
   }
