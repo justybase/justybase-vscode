@@ -9,9 +9,32 @@ export interface ProcedureScopeDiagnostic {
   severity: "error" | "warning" | "information";
 }
 
+/** A locally declared PL/SQL type (RECORD, collection, REF CURSOR, SUBTYPE). */
+export interface ProcedureLocalType {
+  kind: "record" | "collection" | "refCursor" | "subtype";
+  /** RECORD fields: upper-cased field name to its declared type text. */
+  fields?: ReadonlyMap<string, string>;
+  /** SUBTYPE base type text (upper-cased, parameter list stripped). */
+  baseType?: string;
+}
+
+export interface ResolvedLocalVariableType {
+  /** Type exactly as declared for the variable (upper-cased, no parameters). */
+  declaredType: string;
+  /** Terminal type name after following SUBTYPE aliases. */
+  resolvedTypeName: string;
+  def: ProcedureLocalType;
+}
+
+function normalizeTypeKey(name: string): string {
+  return name.trim().replace(/^"|"$/g, "").toUpperCase().split("(")[0].trim();
+}
+
 export class ProcedureScopeBuilder {
   private readonly parameters = new Map<string, { mode: ProcedureParamMode; assigned: boolean; token: IToken }>();
   private readonly variables = new Map<string, { token: IToken; used: boolean }>();
+  private readonly types = new Map<string, ProcedureLocalType>();
+  private readonly variableTypes = new Map<string, string>();
   private hasReturnsClause = false;
   private hasReturnStatement = false;
   private returnsToken: IToken | undefined;
@@ -27,6 +50,8 @@ export class ProcedureScopeBuilder {
   reset(): void {
     this.parameters.clear();
     this.variables.clear();
+    this.types.clear();
+    this.variableTypes.clear();
     this.hasReturnsClause = false;
     this.hasReturnStatement = false;
     this.returnsToken = undefined;
@@ -40,6 +65,91 @@ export class ProcedureScopeBuilder {
   registerVariable(name: string, token: IToken): void {
     const key = name.toUpperCase();
     if (!this.variables.has(key)) this.variables.set(key, { token, used: false });
+  }
+
+  /** Explicit cursors share the variable namespace for usage tracking. */
+  registerCursor(name: string, token: IToken): void {
+    this.registerVariable(name, token);
+  }
+
+  registerType(name: string, def: ProcedureLocalType): void {
+    const key = normalizeTypeKey(name);
+    if (key && !this.types.has(key)) this.types.set(key, def);
+  }
+
+  hasType(name: string): boolean {
+    return this.types.has(normalizeTypeKey(name));
+  }
+
+  getType(name: string): ProcedureLocalType | undefined {
+    return this.types.get(normalizeTypeKey(name));
+  }
+
+  registerVariableType(variableName: string, typeName: string): void {
+    const key = variableName.toUpperCase();
+    const normalized = normalizeTypeKey(typeName);
+    if (normalized && !this.variableTypes.has(key)) {
+      this.variableTypes.set(key, normalized);
+    }
+  }
+
+  getVariableType(variableName: string): string | undefined {
+    return this.variableTypes.get(variableName.toUpperCase());
+  }
+
+  /**
+   * Resolves a variable's declared type through SUBTYPE aliases to the
+   * terminal local type definition, or undefined when the declared type is
+   * not a locally registered type (builtin, %TYPE/%ROWTYPE, external).
+   */
+  resolveLocalVariableType(variableName: string): ResolvedLocalVariableType | undefined {
+    const declaredType = this.getVariableType(variableName);
+    if (!declaredType) return undefined;
+    const resolved = this.resolveLocalType(declaredType);
+    if (!resolved) return undefined;
+    return { declaredType, resolvedTypeName: resolved.resolvedTypeName, def: resolved.def };
+  }
+
+  /** Follows SUBTYPE aliases from a type name to its terminal local definition. */
+  resolveLocalType(typeName: string): { resolvedTypeName: string; def: ProcedureLocalType } | undefined {
+    let current = normalizeTypeKey(typeName);
+    for (let depth = 0; depth < 8; depth++) {
+      const def = this.types.get(current);
+      if (!def) return undefined;
+      if (def.kind !== "subtype") {
+        return { resolvedTypeName: current, def };
+      }
+      if (!def.baseType) return undefined;
+      current = normalizeTypeKey(def.baseType);
+    }
+    return undefined;
+  }
+
+  reportUnknownRecordField(token: IToken, typeName: string, fieldName: string): void {
+    this.diagnostics.push({
+      code: "SQL042",
+      message: `Record type '${typeName}' has no field '${fieldName}'`,
+      token,
+      severity: "error",
+    });
+  }
+
+  reportInvalidFieldAccess(token: IToken, variableName: string, typeName: string): void {
+    this.diagnostics.push({
+      code: "SQL043",
+      message: `Variable '${variableName}' of type '${typeName}' has no fields`,
+      token,
+      severity: "error",
+    });
+  }
+
+  reportInvalidSubscript(token: IToken, variableName: string, typeName: string): void {
+    this.diagnostics.push({
+      code: "SQL043",
+      message: `Variable '${variableName}' of type '${typeName}' cannot be subscripted`,
+      token,
+      severity: "error",
+    });
   }
 
   markNameUsed(name: string): void {

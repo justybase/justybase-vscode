@@ -152,13 +152,12 @@ describe('Oracle SQL validator', () => {
       END;
     `);
 
-    // Parse-clean; the only errors are the validator's pre-existing
-    // unknown-data-type diagnostics for the local types used above
-    // (t_rec, t_tab, employees%ROWTYPE) and unknown-package diagnostics,
-    // not grammar failures.
+    // Parse-clean with scope semantics applied: local types (t_rec, t_tab),
+    // %ROWTYPE bases and PLS_INTEGER are no longer unknown-data-type errors;
+    // only the unknown-package diagnostic for DBMS_OUTPUT may remain.
     const codes = result.errors.map((error) => error.code);
     expect(codes).not.toContain('PAR001');
-    expect(codes.every((code) => code === 'SQL013' || code === 'SQL011')).toBe(true);
+    expect(codes).toEqual([]);
 
     const packageResult = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(`
       CREATE OR REPLACE PACKAGE pkg_cover AS
@@ -168,6 +167,129 @@ describe('Oracle SQL validator', () => {
       END pkg_cover;
     `);
     expect(packageResult.errors.map((error) => error.code)).not.toContain('PAR001');
+  });
+
+  it('registers explicit cursors and reports unused ones (SQL039)', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+
+    const unused = validator.validate(`
+      CREATE OR REPLACE PROCEDURE p AS
+        CURSOR c_unused IS SELECT 1 FROM DUAL;
+      BEGIN
+        NULL;
+      END;
+    `);
+    expect(unused.warnings.filter((w) => w.code === 'SQL039').map((w) => w.message))
+      .toEqual([expect.stringContaining('C_UNUSED')]);
+
+    const used = validator.validate(`
+      CREATE OR REPLACE PROCEDURE p AS
+        CURSOR c IS SELECT 1 FROM DUAL;
+        v NUMBER;
+      BEGIN
+        OPEN c;
+        FETCH c INTO v;
+        CLOSE c;
+      END;
+    `);
+    expect(used.warnings.map((w) => w.code)).not.toContain('SQL039');
+    expect(used.errors.map((e) => e.code)).not.toContain('PAR001');
+  });
+
+  it('registers FOR loop variables and attributes cursor use from the header', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+    const result = validator.validate(`
+      CREATE OR REPLACE PROCEDURE p AS
+        CURSOR c IS SELECT 1 AS id FROM DUAL;
+        v NUMBER;
+      BEGIN
+        FOR r IN c LOOP
+          v := r.id;
+        END LOOP;
+        FOR i IN 1..3 LOOP
+          NULL;
+        END LOOP;
+      END;
+    `);
+
+    const unused = result.warnings.filter((w) => w.code === 'SQL039').map((w) => w.message);
+    // Loop variable i is never referenced; cursor c and record r are used.
+    expect(unused).toEqual([expect.stringContaining("'I'")]);
+    expect(result.errors.map((e) => e.code)).not.toContain('PAR001');
+  });
+
+  it('validates record field access against locally declared RECORD types (SQL042)', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+    const wrap = (body: string) => `
+      CREATE OR REPLACE PROCEDURE p AS
+        TYPE t_inner IS RECORD (x NUMBER);
+        TYPE t_outer IS RECORD (inner1 t_inner, n NUMBER);
+        SUBTYPE my_outer IS t_outer;
+        v my_outer;
+      BEGIN
+        ${body}
+      END;
+    `;
+
+    const ok = validator.validate(wrap('v.inner1.x := 1; v.n := 2;'));
+    expect(ok.errors.map((e) => e.code)).not.toContain('SQL042');
+    expect(ok.errors.map((e) => e.code)).not.toContain('SQL013');
+
+    const typo = validator.validate(wrap('v.inner1.y := 1;'));
+    expect(typo.errors.filter((e) => e.code === 'SQL042').map((e) => e.message))
+      .toEqual([expect.stringContaining('T_INNER')]);
+
+    const unknownTop = validator.validate(wrap('v.zzz := 1;'));
+    expect(unknownTop.errors.filter((e) => e.code === 'SQL042').map((e) => e.message))
+      .toEqual([expect.stringContaining('T_OUTER')]);
+  });
+
+  it('validates collection subscripts against declared types (SQL043)', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+    const wrap = (body: string) => `
+      CREATE OR REPLACE PROCEDURE p AS
+        TYPE t_rec IS RECORD (a NUMBER);
+        TYPE t_tab IS TABLE OF NUMBER INDEX BY PLS_INTEGER;
+        rec t_rec;
+        coll t_tab;
+        n NUMBER;
+      BEGIN
+        ${body}
+      END;
+    `;
+
+    const ok = validator.validate(wrap('coll(1) := 5; n := coll(2);'));
+    expect(ok.errors.map((e) => e.code)).not.toContain('SQL043');
+    expect(ok.errors.map((e) => e.code)).not.toContain('SQL013');
+
+    const subscriptOnRecord = validator.validate(wrap('rec(1) := 5;'));
+    expect(subscriptOnRecord.errors.map((e) => e.code)).toContain('SQL043');
+
+    const subscriptOnRecordExpr = validator.validate(wrap('n := rec(1);'));
+    expect(subscriptOnRecordExpr.errors.map((e) => e.code)).toContain('SQL043');
+
+    const fieldOnCollection = validator.validate(wrap('coll.x := 5;'));
+    expect(fieldOnCollection.errors.map((e) => e.code)).toContain('SQL043');
+  });
+
+  it('does not report local types or %ROWTYPE bases as unknown data types', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+    const result = validator.validate(`
+      CREATE OR REPLACE PROCEDURE p AS
+        TYPE t_rec IS RECORD (a NUMBER);
+        SUBTYPE pos IS NUMBER(10);
+        v t_rec;
+        w pos;
+        r employees%ROWTYPE;
+        big PLS_INTEGER;
+      BEGIN
+        v.a := w;
+        big := 1;
+      END;
+    `);
+
+    expect(result.errors.map((e) => e.code)).not.toContain('SQL013');
+    expect(result.errors.map((e) => e.code)).not.toContain('PAR001');
   });
 
   it('checks Oracle function returns and OUT parameter assignment', () => {

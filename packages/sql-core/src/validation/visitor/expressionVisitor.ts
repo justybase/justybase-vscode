@@ -14,9 +14,10 @@ import {
 import {
   validateComparisonExpressionTypes,
 } from "./typeComparisonVisitor";
-import { getOrderedReferenceTokens } from "../referenceTokenCollector";
+import { getOrderedCstTokens, getOrderedReferenceTokens } from "../referenceTokenCollector";
 import { stripIdentifierQuoting } from "../identifierUtils";
 import type { TableInfo } from "../types";
+import type { ProcedureScopeBuilder } from "../procedureScopeBuilder";
 import type { SqlVisitorHost } from "./sqlVisitorHost";
 
 function matchesColumnIdentifier(host: SqlVisitorHost, name: string | undefined, column: string, token: IToken): boolean {
@@ -266,6 +267,48 @@ export function expressionList(
   }
 }
 
+/**
+ * PL/SQL record-field validation in non-SQL procedure context: walks a
+ * dotted reference (`v.field.subfield`) against locally declared RECORD
+ * types registered in the procedure scope. Unknown (unregistered) base
+ * types are left alone.
+ */
+function validateProcedureFieldAccess(
+  host: SqlVisitorHost,
+  scope: ProcedureScopeBuilder,
+  rawTokens: IToken[],
+): void {
+  const baseName = host.stripIdentifierQuoting(host.getTokenText(rawTokens[0])).toUpperCase();
+  let resolved = scope.resolveLocalVariableType(baseName);
+  if (!resolved) {
+    return;
+  }
+  let def = resolved.def;
+  let typeName = resolved.resolvedTypeName;
+  for (let index = 1; index + 1 < rawTokens.length; index += 2) {
+    if (rawTokens[index].tokenType.name !== "Dot") {
+      return;
+    }
+    const fieldToken = rawTokens[index + 1];
+    const fieldName = host.stripIdentifierQuoting(host.getTokenText(fieldToken)).toUpperCase();
+    if (def.kind !== "record") {
+      scope.reportInvalidFieldAccess(fieldToken, baseName, typeName);
+      return;
+    }
+    const fieldType = def.fields?.get(fieldName);
+    if (fieldType === undefined) {
+      scope.reportUnknownRecordField(fieldToken, typeName, fieldName);
+      return;
+    }
+    const next = scope.resolveLocalType(fieldType);
+    if (!next) {
+      return;
+    }
+    def = next.def;
+    typeName = next.resolvedTypeName;
+  }
+}
+
 export function columnReference(
   host: SqlVisitorHost,
   ctx: Record<string, CstNode[] | IToken[]>,
@@ -282,6 +325,11 @@ export function columnReference(
       procedureScope.markNameUsed(
         host.stripIdentifierQuoting(host.getTokenText(rawTokens[0])),
       );
+      if (rawTokens.length >= 2) {
+        // Reference tokens exclude Dot separators; field validation needs
+        // the dotted token stream.
+        validateProcedureFieldAccess(host, procedureScope, getOrderedCstTokens(ctx));
+      }
     }
     return;
   }
@@ -556,6 +604,36 @@ export function functionCall(
       : host.getTokenText(fnToken);
     upper = fnName.toUpperCase();
 
+    // PL/SQL subscript / constructor handling: in procedure context a call
+    // shape on a locally declared variable is a collection subscript, and
+    // on a locally declared type is a constructor call — neither is an
+    // unknown-function error.
+    let handledAsProcedureSubscript = false;
+    const procedureScope = host.getInProcedureContext() && !host.getInProcedureSqlContext()
+      ? host.getProcedureScope()
+      : undefined;
+    if (procedureScope && fnToken && identifierTokens.length === 1) {
+      if (procedureScope.hasType(upper)) {
+        handledAsProcedureSubscript = true;
+      } else {
+        const resolvedVariable = procedureScope.resolveLocalVariableType(upper);
+        if (resolvedVariable) {
+          if (resolvedVariable.def.kind !== "collection") {
+            procedureScope.reportInvalidSubscript(fnToken, upper, resolvedVariable.resolvedTypeName);
+          }
+          procedureScope.markNameUsed(upper);
+          handledAsProcedureSubscript = true;
+        } else {
+          const declaredType = procedureScope.getVariableType(upper);
+          if (declaredType && host.getValidationProfile().getTypeSpec(declaredType)) {
+            procedureScope.reportInvalidSubscript(fnToken, upper, declaredType);
+            procedureScope.markNameUsed(upper);
+            handledAsProcedureSubscript = true;
+          }
+        }
+      }
+    }
+
     if (host.getInWhere() && AGGREGATE_FUNCTIONS.has(upper)) {
       const argsCst = ctx.functionArguments?.[0] as CstNode | undefined;
       const isScalarMinMax =
@@ -574,6 +652,7 @@ export function functionCall(
     }
 
     if (
+      !handledAsProcedureSubscript &&
       host.getValidationProfile().databaseKind !== 'postgresql' &&
       !host.getInPerformContext() &&
       upper !== "ROLLUP" &&

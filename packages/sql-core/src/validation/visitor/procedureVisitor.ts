@@ -352,6 +352,15 @@ export function oracleBlockBody(
   blockStatements.forEach((statement) => host.visit(statement));
 }
 
+/** Joins a CST node's tokens in source order (e.g. `TIMESTAMP WITH TIME ZONE`). */
+function getTypeTextFromNode(host: ProcedureVisitorHost, node: CstNode): string | undefined {
+  const tokens: IToken[] = [];
+  collectOracleCstTokens(host, node, tokens);
+  tokens.sort((left, right) => (left.startOffset ?? 0) - (right.startOffset ?? 0));
+  const text = tokens.map((token) => token.image ?? "").join(" ").trim();
+  return text.length > 0 ? text : undefined;
+}
+
 function collectOracleCstTokens(
   host: ProcedureVisitorHost,
   node: CstNode,
@@ -399,6 +408,24 @@ export function scanOracleBlockTokens(scope: ProcedureScopeBuilder, tokens: ITok
     if (image === 'RETURN') {
       scope.setHasReturn();
       continue;
+    }
+
+    // FOR loop variables are registered here (the scan runs before the CST
+    // visit): `FOR r IN ...` — registration itself is not a use, so skip
+    // marking the loop variable token.
+    if (image === 'FOR') {
+      const varToken = tokens[index + 1];
+      const inToken = tokens[index + 2];
+      if (
+        varToken
+        && (varToken.tokenType.name === 'Identifier' || varToken.tokenType.name === 'QuotedIdentifier')
+        && inToken
+        && tokenImage(inToken) === 'IN'
+      ) {
+        scope.registerVariable(unquoteIdentifier(varToken.image ?? ''), varToken);
+        index += 2;
+        continue;
+      }
     }
 
     if (image === 'SELECT') {
@@ -829,6 +856,37 @@ export function oracleTypeDeclaration(
   host: ProcedureVisitorHost,
   ctx: Record<string, CstNode[]>,
 ): void {
+  const scope = host.getProcedureScope();
+  const nameNode = ctx.identifier?.[0];
+  const typeName = nameNode ? host.visitAs<string>(nameNode) : undefined;
+  if (typeName && scope) {
+    if (ctx.oracleRecordField) {
+      const fields = new Map<string, string>();
+      for (const field of ctx.oracleRecordField) {
+        const fieldNode = field.children?.identifier?.[0] as CstNode | undefined;
+        const fieldToken = fieldNode ? host.getFirstTokenFromCst(fieldNode) : undefined;
+        const fieldTypeNode = field.children?.oracleTypeReference?.[0] as CstNode | undefined;
+        const fieldType = fieldTypeNode ? getTypeTextFromNode(host, fieldTypeNode) : undefined;
+        if (fieldToken?.image) {
+          fields.set(tokenImage(fieldToken), fieldType ?? "");
+        }
+      }
+      scope.registerType(typeName, { kind: "record", fields });
+    } else if (ctx.Table || ctx.oracleProgramToken) {
+      // TABLE OF ... token-loop form.
+      scope.registerType(typeName, { kind: "collection" });
+    } else if (((ctx.Identifier ?? []) as unknown as IToken[]).some((token) => tokenImage(token) === "VARRAY")) {
+      scope.registerType(typeName, { kind: "collection" });
+    } else if (((ctx.Identifier ?? []) as unknown as IToken[]).some((token) => tokenImage(token) === "REF")) {
+      scope.registerType(typeName, { kind: "refCursor" });
+    } else if (ctx.oracleTypeReference) {
+      const baseType = getTypeTextFromNode(host, ctx.oracleTypeReference[0]);
+      scope.registerType(typeName, { kind: "subtype", baseType });
+    }
+  }
+  if (nameNode) {
+    host.visit(nameNode);
+  }
   ctx.oracleRecordField?.forEach((field) => host.visit(field));
   ctx.oracleTypeReference?.forEach((reference) => host.visit(reference));
   ctx.expression?.forEach((expression) => host.visit(expression));
@@ -898,6 +956,15 @@ export function oracleCursorDeclaration(
   host: ProcedureVisitorHost,
   ctx: Record<string, CstNode[]>,
 ): void {
+  const identifier = ctx.identifier?.[0];
+  if (identifier) {
+    const name = host.visitAs<string>(identifier);
+    const token = host.getFirstTokenFromCst(identifier);
+    if (name && token) {
+      host.getProcedureScope()?.registerCursor(name, token);
+    }
+    host.visit(identifier);
+  }
   ctx.oracleTypeReference?.forEach((reference) => host.visit(reference));
   if (ctx.procedureSignatureSpec) {
     host.visit(ctx.procedureSignatureSpec[0]);
@@ -912,13 +979,31 @@ export function oracleSubtypeDeclaration(
   ctx: Record<string, CstNode[]>,
 ): void {
   host.visit(ctx.oracleTypeReference[0]);
+  const nameNode = ctx.identifier?.[0];
+  const name = nameNode ? host.visitAs<string>(nameNode) : undefined;
+  const baseType = getTypeTextFromNode(host, ctx.oracleTypeReference[0]);
+  if (name && baseType) {
+    host.getProcedureScope()?.registerType(name, { kind: "subtype", baseType });
+  }
 }
 
 export function oracleTypeReference(
   host: ProcedureVisitorHost,
   ctx: Record<string, CstNode[]>,
 ): void {
-  host.visit(ctx.typeName[0]);
+  // %TYPE / %ROWTYPE reference an object, not a data type: never SQL013 it.
+  if (ctx.Modulo) {
+    return;
+  }
+  const typeName = ctx.typeName?.[0];
+  if (!typeName) {
+    return;
+  }
+  const token = host.getFirstTokenFromCst(typeName);
+  if (token && host.getProcedureScope()?.hasType(tokenImage(token))) {
+    return;
+  }
+  host.visit(typeName);
 }
 
 export function oracleVariableDeclaration(
@@ -926,17 +1011,25 @@ export function oracleVariableDeclaration(
   ctx: Record<string, CstNode[]>,
 ): void {
   const identifier = ctx.identifier?.[0];
+  let declaredName: string | undefined;
   if (identifier) {
-    const name = host.visitAs<string>(identifier);
+    declaredName = host.visitAs<string>(identifier);
     const token = host.getFirstTokenFromCst(identifier);
-    if (name && token) {
-      host.getProcedureScope()?.registerVariable(name, token);
+    if (declaredName && token) {
+      host.getProcedureScope()?.registerVariable(declaredName, token);
     }
     host.visit(identifier);
   }
   const typeReference = ctx.oracleTypeReference?.[0];
   if (typeReference) {
     host.visit(typeReference);
+    // %TYPE/%ROWTYPE bases are object names, not trackable declared types.
+    if (declaredName && !typeReference.children?.Modulo) {
+      const typeText = getTypeTextFromNode(host, typeReference);
+      if (typeText) {
+        host.getProcedureScope()?.registerVariableType(declaredName, typeText);
+      }
+    }
   }
   if (ctx.expression) {
     ctx.expression.forEach((expression) => host.visit(expression));
@@ -997,11 +1090,12 @@ function visitOracleArgument(
   mode: ProcedureParamMode,
 ): void {
   const identifier = ctx.identifier?.[0];
+  let declaredName: string | undefined;
   if (identifier) {
-    const name = host.visitAs<string>(identifier);
+    declaredName = host.visitAs<string>(identifier);
     const token = host.getFirstTokenFromCst(identifier);
-    if (name && token) {
-      host.getProcedureScope()?.registerParameter(name, mode, token);
+    if (declaredName && token) {
+      host.getProcedureScope()?.registerParameter(declaredName, mode, token);
     }
     host.visit(identifier);
   }
@@ -1009,7 +1103,17 @@ function visitOracleArgument(
     host.visit(ctx.procedureArgumentMode[0]);
   }
   if (ctx.typeName) {
-    host.visit(ctx.typeName[0]);
+    const typeToken = host.getFirstTokenFromCst(ctx.typeName[0]);
+    const scope = host.getProcedureScope();
+    if (!(typeToken && scope?.hasType(tokenImage(typeToken)))) {
+      host.visit(ctx.typeName[0]);
+    }
+    if (declaredName && typeToken) {
+      const typeText = getTypeTextFromNode(host, ctx.typeName[0]);
+      if (typeText) {
+        scope?.registerVariableType(declaredName, typeText);
+      }
+    }
   }
   if (ctx.oracleParameterDefault) {
     host.visit(ctx.oracleParameterDefault[0]);

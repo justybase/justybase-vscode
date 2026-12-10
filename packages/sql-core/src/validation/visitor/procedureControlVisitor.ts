@@ -25,6 +25,20 @@ export function assignmentStatement(
       procedureScope.markNameUsed(
         unquoteIdentifier(host.getTokenText(tokens[0])),
       );
+      // Subscript assignment target `v(1) := ...`: only collections may be
+      // subscripted (record constructors are call-shaped, not assignments).
+      if (ctx.LParen && host.getInProcedureContext() && !host.getInProcedureSqlContext()) {
+        const baseName = unquoteIdentifier(host.getTokenText(tokens[0])).toUpperCase();
+        const resolved = procedureScope.resolveLocalVariableType(baseName);
+        if (resolved && resolved.def.kind !== "collection") {
+          procedureScope.reportInvalidSubscript(tokens[0], baseName, resolved.resolvedTypeName);
+        } else if (!resolved) {
+          const declaredType = procedureScope.getVariableType(baseName);
+          if (declaredType && host.getValidationProfile().getTypeSpec(declaredType)) {
+            procedureScope.reportInvalidSubscript(tokens[0], baseName, declaredType);
+          }
+        }
+      }
     }
   }
   if (ctx.columnReference) {

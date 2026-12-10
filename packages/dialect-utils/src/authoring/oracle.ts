@@ -68,6 +68,15 @@ const ORACLE_SPECIAL_BUILTIN_VALUE_OVERLAYS = new Set<string>([
 
 const ORACLE_TYPE_SPECS: Readonly<Record<string, DatabaseSqlTypeSpec>> = {
     NUMBER: { canonical: 'NUMBER', paramsMin: 0, paramsMax: 2 },
+    // PL/SQL predefined integer subtypes/pseudo-types (no SQL column form).
+    PLS_INTEGER: { canonical: 'PLS_INTEGER', paramsMin: 0, paramsMax: 0 },
+    BINARY_INTEGER: { canonical: 'BINARY_INTEGER', paramsMin: 0, paramsMax: 0 },
+    SIMPLE_INTEGER: { canonical: 'SIMPLE_INTEGER', paramsMin: 0, paramsMax: 0 },
+    NATURAL: { canonical: 'NATURAL', paramsMin: 0, paramsMax: 0 },
+    POSITIVE: { canonical: 'POSITIVE', paramsMin: 0, paramsMax: 0 },
+    NATURALN: { canonical: 'NATURALN', paramsMin: 0, paramsMax: 0 },
+    POSITIVEN: { canonical: 'POSITIVEN', paramsMin: 0, paramsMax: 0 },
+    SIGNTYPE: { canonical: 'SIGNTYPE', paramsMin: 0, paramsMax: 0 },
     FLOAT: { canonical: 'FLOAT', paramsMin: 0, paramsMax: 1 },
     BINARY_FLOAT: { canonical: 'BINARY_FLOAT', paramsMin: 0, paramsMax: 0 },
     BINARY_DOUBLE: { canonical: 'BINARY_DOUBLE', paramsMin: 0, paramsMax: 0 },

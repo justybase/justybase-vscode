@@ -671,6 +671,11 @@ export class SqlVisitor
     typeInfo: { name: string; params: string[] },
     token: IToken,
   ): void {
+    // Locally declared PL/SQL types are known to the procedure scope even
+    // though they are not builtin dialect types.
+    if (this.getProcedureScope()?.hasType(typeInfo.name)) {
+      return;
+    }
     const spec = this.validationProfile.getTypeSpec(typeInfo.name);
     if (!spec) {
       this.addError(
@@ -1570,6 +1575,11 @@ export class SqlVisitor
 
   oracleTokenStatement(): void {
     // Unsupported PL/SQL statements remain syntax-checked token sequences.
+  }
+
+  oracleProgramToken(): void {
+    // Token-soup leaves carry no validation semantics.
+    return;
   }
 
   oracleConditionalBody(ctx: Record<string, CstNode[]>): void {
