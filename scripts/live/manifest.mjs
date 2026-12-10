@@ -325,6 +325,13 @@ export const LIVE_SUITES = [
         destructive: true,
     },
     {
+        id: 'oracle/plpgsql-matrix',
+        file: 'src/__tests__/integration/oraclePlsqlMatrix.live.integration.test.ts',
+        dialects: ['oracle'],
+        mode: 'fixtures',
+        ungatedWrites: true,
+    },
+    {
         id: 'postgresql/conformance',
         file: 'src/__tests__/integration/postgresqlConformance.live.integration.test.ts',
         dialects: ['postgresql'],

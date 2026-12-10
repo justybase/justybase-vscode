@@ -665,6 +665,11 @@ export function oracleBlockStatement(
     ctx.executeImmediateStatement,
     ctx.returnStatement,
     ctx.oracleNullStatement,
+    ctx.oracleCursorStatement,
+    ctx.oracleLabelDefinition,
+    ctx.mergeStatement,
+    ctx.commitStatement,
+    ctx.rollbackStatement,
     ctx.oracleTokenStatement,
   ].find((entries) => entries?.length);
   if (child) {
@@ -673,6 +678,7 @@ export function oracleBlockStatement(
       ctx.insertStatement,
       ctx.updateStatement,
       ctx.deleteStatement,
+      ctx.mergeStatement,
     ].includes(child);
     const previousSqlContext = host.getInProcedureSqlContext();
     if (isSqlStatement) {
@@ -793,7 +799,82 @@ export function oracleVariableDeclarations(
   host: ProcedureVisitorHost,
   ctx: Record<string, CstNode[]>,
 ): void {
-  ctx.oracleVariableDeclaration?.forEach((declaration) => host.visit(declaration));
+  const declarations = ctx.oracleDeclaration ?? ctx.oracleVariableDeclaration;
+  declarations?.forEach((declaration) => host.visit(declaration));
+}
+
+export function oracleDeclaration(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  const kinds = [ctx.oracleTypeDeclaration, ctx.oracleCursorDeclaration, ctx.oracleSubtypeDeclaration, ctx.oraclePragmaDeclaration, ctx.oracleVariableDeclaration];
+  for (const kind of kinds) {
+    kind?.forEach((declaration) => host.visit(declaration));
+  }
+}
+
+export function oracleTypeDeclaration(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  ctx.oracleRecordField?.forEach((field) => host.visit(field));
+  ctx.oracleTableElementType?.forEach((element) => host.visit(element));
+  ctx.oracleTypeReference?.forEach((reference) => host.visit(reference));
+  ctx.expression?.forEach((expression) => host.visit(expression));
+  if (ctx.procedureSignatureSpec) {
+    host.visit(ctx.procedureSignatureSpec[0]);
+  }
+}
+
+export function oracleRecordField(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  host.visit(ctx.identifier[0]);
+  host.visit(ctx.oracleTypeReference[0]);
+  ctx.expression?.forEach((expression) => host.visit(expression));
+}
+
+export function oracleCursorStatement(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  if (ctx.selectStatement) {
+    host.visit(ctx.selectStatement[0]);
+  }
+}
+
+export function oracleCursorDeclaration(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  if (ctx.procedureSignatureSpec) {
+    host.visit(ctx.procedureSignatureSpec[0]);
+  }
+  if (ctx.selectStatement) {
+    host.visit(ctx.selectStatement[0]);
+  }
+}
+
+export function oracleSubtypeDeclaration(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  host.visit(ctx.oracleTypeReference[0]);
+}
+
+export function oracleTableElementType(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  ctx.identifier?.forEach((identifier) => host.visit(identifier));
+}
+
+export function oracleTypeReference(
+  host: ProcedureVisitorHost,
+  ctx: Record<string, CstNode[]>,
+): void {
+  host.visit(ctx.typeName[0]);
 }
 
 export function oracleVariableDeclaration(
@@ -809,8 +890,9 @@ export function oracleVariableDeclaration(
     }
     host.visit(identifier);
   }
-  if (ctx.typeName) {
-    host.visit(ctx.typeName[0]);
+  const typeReference = ctx.oracleTypeReference?.[0];
+  if (typeReference) {
+    host.visit(typeReference);
   }
   if (ctx.expression) {
     ctx.expression.forEach((expression) => host.visit(expression));

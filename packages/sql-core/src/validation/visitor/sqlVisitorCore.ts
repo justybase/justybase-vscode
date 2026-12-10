@@ -1487,6 +1487,48 @@ export class SqlVisitor
     procedureVisitor.oracleVariableDeclaration(this, ctx);
   }
 
+  oracleDeclaration(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleDeclaration(this, ctx);
+  }
+
+  oracleTypeDeclaration(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleTypeDeclaration(this, ctx);
+  }
+
+  oracleCursorDeclaration(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleCursorDeclaration(this, ctx);
+  }
+
+  oracleSubtypeDeclaration(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleSubtypeDeclaration(this, ctx);
+  }
+
+  oracleTypeReference(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleTypeReference(this, ctx);
+  }
+
+  oracleTableElementType(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleTableElementType(this, ctx);
+  }
+
+  oracleRecordField(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleRecordField(this, ctx);
+  }
+
+  oraclePragmaDeclaration(): void {
+    // PRAGMA declarations carry no scope symbols.
+    return;
+  }
+
+  oracleCursorStatement(ctx: Record<string, CstNode[]>): void {
+    procedureVisitor.oracleCursorStatement(this, ctx);
+  }
+
+  oracleLabelDefinition(): void {
+    // Labels carry no scope symbols.
+    return;
+  }
+
   oracleBlockBody(ctx: Record<string, CstNode[]>): void {
     procedureVisitor.oracleBlockBody(this, ctx);
   }

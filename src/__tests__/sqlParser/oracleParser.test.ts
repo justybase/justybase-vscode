@@ -4,6 +4,7 @@ import { describe, expect, it } from "@jest/globals";
 jest.unmock("chevrotain");
 
 import { ORACLE_SQL_PARSING_RUNTIME, parseSqlStatements } from "../../sqlParser";
+import { ORACLE_MATRIX_POSITIVE_CASES, ORACLE_MATRIX_REJECTED_CASES } from "./oracleMatrixCases";
 import { SqlLexer as directOracleLexer } from "../../dialects/oracle/sql/lexer";
 import { createSqlParserInstance as createOracleParser } from "../../dialects/oracle/sql/parser";
 
@@ -149,6 +150,26 @@ END;`);
 
     expect(result.actionableParserErrors.length).toBeGreaterThan(0);
   });
+
+  it.each(ORACLE_MATRIX_POSITIVE_CASES.map((testCase) => [testCase.id, testCase.sql] as const))(
+    "parses live-verified Oracle construct: %s",
+    (_id, sql) => {
+      const result = parse(sql);
+
+      expect(result.lexResult.errors).toHaveLength(0);
+      expect(result.actionableParserErrors).toHaveLength(0);
+      expect(result.cst).toBeDefined();
+    },
+  );
+
+  it.each(ORACLE_MATRIX_REJECTED_CASES.map((testCase) => [testCase.id, testCase.sql] as const))(
+    "rejects Oracle construct the database also rejects: %s",
+    (_id, sql) => {
+      const result = parse(sql);
+
+      expect(result.actionableParserErrors.length).toBeGreaterThan(0);
+    },
+  );
 
   it.each([
     "CREATE OR REPLACE PACKAGE BODY pkg AS BEGIN NULL;",

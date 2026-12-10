@@ -528,10 +528,20 @@ export class ParserSqlContextCollector {
       return;
     }
 
-    for (const declaration of getChildNodesByKey(
+    // Variable declarations sit under oracleDeclaration dispatcher nodes
+    // (TYPE/CURSOR/SUBTYPE/PRAGMA share the declarations list).
+    const directDeclarations = getChildNodesByKey(
       declarationsNode,
       "oracleVariableDeclaration",
-    )) {
+    );
+    const wrappedDeclarations = getChildNodesByKey(
+      declarationsNode,
+      "oracleDeclaration",
+    ).flatMap((declaration) =>
+      getChildNodesByKey(declaration, "oracleVariableDeclaration"),
+    );
+
+    for (const declaration of [...directDeclarations, ...wrappedDeclarations]) {
       const identifier = this.getIdentifierToken(declaration);
       if (identifier) {
         this.setLocalDefinition(

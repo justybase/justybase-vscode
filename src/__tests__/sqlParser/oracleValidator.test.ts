@@ -72,6 +72,88 @@ describe('Oracle SQL validator', () => {
     expect(result.warnings.map((warning) => warning.code)).not.toContain('SQL039');
   });
 
+  it('warns on implicit type conversions in Oracle comparisons (SQL025/SQL026)', () => {
+    const schema = createMockSchemaProvider([
+      {
+        database: 'ORCL',
+        schema: 'HR',
+        name: 'EMPLOYEES',
+        columns: [
+          { name: 'EMPLOYEE_ID', dataType: 'NUMBER(6)' },
+          { name: 'LAST_NAME', dataType: 'VARCHAR2(25)' },
+        ],
+      },
+    ]);
+    const validator = new SqlValidator(schema, oracleSqlAuthoring.validation);
+
+    const numericVsString = validator.validate(
+      "SELECT * FROM HR.EMPLOYEES e WHERE e.EMPLOYEE_ID = 'A'",
+    );
+    expect(numericVsString.warnings.map((warning) => warning.code)).toContain('SQL025');
+
+    const textVsNumericEquality = validator.validate(
+      'SELECT * FROM HR.EMPLOYEES e WHERE e.LAST_NAME = 5',
+    );
+    expect(textVsNumericEquality.warnings.map((warning) => warning.code)).toContain('SQL025');
+
+    const textVsNumericOrdered = validator.validate(
+      'SELECT * FROM HR.EMPLOYEES e WHERE e.LAST_NAME > 5',
+    );
+    expect(textVsNumericOrdered.warnings.map((warning) => warning.code)).toContain('SQL026');
+
+    const cleanComparison = validator.validate(
+      "SELECT * FROM HR.EMPLOYEES e WHERE e.EMPLOYEE_ID = 5 AND e.LAST_NAME = 'King'",
+    );
+    expect(cleanComparison.warnings.map((warning) => warning.code)).not.toContain('SQL025');
+    expect(cleanComparison.warnings.map((warning) => warning.code)).not.toContain('SQL026');
+  });
+
+  it('walks PL/SQL declaration and cursor constructs through the visitor', () => {
+    const result = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(`
+      CREATE OR REPLACE PROCEDURE p_cover AS
+        TYPE t_rec IS RECORD (a NUMBER, b VARCHAR2(10));
+        TYPE t_tab IS TABLE OF t_rec.a%TYPE INDEX BY PLS_INTEGER;
+        TYPE t_var IS VARRAY(10) OF NUMBER;
+        TYPE rc IS REF CURSOR;
+        TYPE rc2 IS REF CURSOR RETURN t_rec;
+        SUBTYPE pos IS NUMBER(10);
+        CURSOR c IS SELECT employee_id FROM employees;
+        e EXCEPTION;
+        PRAGMA EXCEPTION_INIT(e, -20001);
+        r employees%ROWTYPE;
+        v t_rec;
+        n NUMBER := 0;
+        result_cursor rc;
+      BEGIN
+        OPEN c;
+        OPEN result_cursor FOR SELECT employee_id FROM employees;
+        FETCH c INTO n;
+        IF c%FOUND THEN
+          <<lbl>> NULL;
+          GOTO lbl;
+        END IF;
+        CLOSE c;
+        v.a := n;
+      END;
+    `);
+
+    // Parse-clean; the only errors are the validator's pre-existing
+    // unknown-data-type diagnostics for the local types used above
+    // (t_rec, t_tab, employees%ROWTYPE), not grammar failures.
+    const codes = result.errors.map((error) => error.code);
+    expect(codes).not.toContain('PAR001');
+    expect(codes.every((code) => code === 'SQL013')).toBe(true);
+
+    const packageResult = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(`
+      CREATE OR REPLACE PACKAGE pkg_cover AS
+        TYPE t_rec IS RECORD (a NUMBER);
+        CURSOR c RETURN t_rec;
+        gc CONSTANT NUMBER := 1;
+      END pkg_cover;
+    `);
+    expect(packageResult.errors.map((error) => error.code)).not.toContain('PAR001');
+  });
+
   it('checks Oracle function returns and OUT parameter assignment', () => {
     const result = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(`
       CREATE OR REPLACE FUNCTION missing_return RETURN NUMBER IS

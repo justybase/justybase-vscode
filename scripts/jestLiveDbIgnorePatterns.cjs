@@ -13,6 +13,7 @@ module.exports = [
   "clickhouse.integration.test.ts",
   "mssql.integration.test.ts",
   "oracle.integration.test.ts",
+  "oraclePlsqlMatrix.live.integration.test.ts",
   "db2.integration.test.ts",
   "vertica.integration.test.ts",
   "access.integration.test.ts",
