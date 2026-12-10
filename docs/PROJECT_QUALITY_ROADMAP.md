@@ -394,10 +394,19 @@ Remaining follow-up, in priority order:
    token sequence that stops before `INDEX BY` (the shared `typeName` rule is
    greedy over words and cannot disambiguate). Corpus cases for both forms
    are in the parser matrix and the live suite (64/64 on the container).
-4. **PL/SQL scope semantics.** Cursor names are not registered in procedure
-   scope, and record-field/collection-element accesses have no type checking.
-   Extend `procedureVisitor` scope registration for cursors and types without
-   introducing false SQL039 unused-variable warnings.
+4. **PL/SQL scope semantics — done 2026-12-10.** Explicit cursors are now
+   registered in procedure scope (unused cursors report SQL039; OPEN/FETCH/
+   CLOSE and FOR-loop header uses are tracked by the token scan, and FOR loop
+   variables are registered there too, fixing a validator crash on FOR loops
+   in CREATE units). Local RECORD/collection/REF CURSOR/SUBTYPE types are
+   registered with field maps; field accesses are validated through SUBTYPE
+   chains (**SQL042** unknown record field, **SQL043** field/subscript access
+   on a non-record/non-collection variable), local type names no longer
+   report SQL013, `%TYPE`/`%ROWTYPE` bases are not treated as data types, and
+   PL/SQL integer pseudo-types (PLS_INTEGER, NATURAL, POSITIVE, SIGNTYPE, …)
+   joined the Oracle type profile. Builtin-typed variables are only checked
+   for subscripts, not field access; nested-record fields resolve through
+   declared field types.
 5. **EXPLAIN depth.** The provider's statement id is module state, so two
    concurrent explains can cross-read `PLAN_TABLE` rows; `DBMS_XPLAN` actuals
    (the Oracle equivalent of EXPLAIN ANALYZE) are not surfaced. Acceptance:

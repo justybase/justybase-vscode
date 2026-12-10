@@ -22,7 +22,7 @@ The Oracle pack is published with `"preview": true` in `extensions/oracle/packag
 
 - Oracle Chevrotain lexer and parser extending the shared Netezza parser base
 - TextMate grammar (`dialects/oracle/syntaxes/oracle.tmLanguage.json`) and snippets (`dialects/oracle/snippets/oracle.code-snippets`)
-- Strict Oracle validation, PL/SQL blocks, packages, triggers, and procedure-scope warnings **SQL037–SQL040** where applicable
+- Strict Oracle validation, PL/SQL blocks, packages, triggers, and procedure-scope warnings **SQL037–SQL040** plus **SQL042/SQL043** (unknown RECORD field / invalid field or subscript access against locally declared types) where applicable
 - Metadata-aware completion, hover, rename, and semantic tokens when the active connection is Oracle
 - Oracle quality rules **ORA001–ORA005** (`SELECT *`, DML without `WHERE`, `ROWNUM` vs `ORDER BY`, comparisons with `NULL` that can never be true), plus shared **SQL025/SQL026** implicit-conversion warnings when column types are known
 
@@ -139,7 +139,7 @@ Quality bar for editor paths matches Netezza live E2E style (real catalog + `Lsp
 | Metadata / search | Tables, views, procedures, object/column/source search; sequence/synonym/function/package/trigger/index/partition/LOB | — |
 | DDL | Table/view/procedure + function/package/trigger/sequence/synonym; **advanced disposable fixtures** (composite index, partitioned table, batch migration) | — |
 | Completion | Alias columns from live `ALL_TAB_COLUMNS`, schema-dot tables, Oracle keywords (`DUAL` / `CONNECT BY`, no `GROOM`) | Keyword / PL/SQL / alias unit suites |
-| Linter / validator | ORA001–005, SQL025/SQL026, GROOM rejected, SQL037/039, SQL004 unknown column with schema from live `getColumns` | Authoring + `oracleValidator` |
+| Linter / validator | ORA001–005, SQL025/SQL026, GROOM rejected, SQL037/039, SQL042/SQL043 record-field/subscript checks, SQL004 unknown column with schema from live `getColumns` | Authoring + `oracleValidator` |
 | Explain / tuning | `EXPLAIN PLAN` → parse + `ORTA-001` | Explain parser unit |
 | Import / export | Typed import, failed-import cleanup, SQL/CSV/JSON round-trip, cancel fetch | — |
 | Maintenance / session | Stats, ANALYZE, MOVE; storage + `V$SESSION`/`V$SQL` shapes | — |
