@@ -432,11 +432,30 @@ Remaining follow-up, in priority order:
    re-run the harness corpora on a 21c XE container and record version-gated
    divergences (including `SELECT INTO STRICT`, rejected by this build in
    both placements). Acceptance: per-version matrix results recorded here.
-8. **Full live profile.** Only the Oracle-owned suites ran locally so far.
-   Run the complete oracle profile (`npm run live:run -- --dialect oracle`
-   with writes allowed) including the multidialect suites and the
-   Extension Host companions gate against the container. Acceptance: every
-   oracle suite `pass` (not `not-executed`) under `ORACLE_LIVE_TEST_REQUIRED=true`.
+8. **Full live profile — done 2026-12-10.** All nine Oracle-relevant suites
+   pass in one runner invocation: 137/137 tests, 0 failed, 0
+   `not-executed` (catalog-dependencies 5, ddl-conformance 5,
+   materialized-view-refresh 4, migration 12, optional-dialects 32,
+   schema-reports 5, schema-tree-table-folders 5, session-monitor-cancel 5,
+   oracle/plpgsql-matrix 64). The run used `--suite` to select exactly those
+   suites with `--profile all --allow-destructive` and
+   `JUSTYBASE_LIVE_ALLOW_WRITES=1`; with `--dialect oracle` alone the runner's
+   all-dialects preflight excludes every multidialect suite, so the original
+   command needed the explicit suite list. Environment: ephemeral WSL Ubuntu
+   containers for Oracle 23ai Free, Db2 11.5.8, PostgreSQL 16, MySQL 8.4,
+   MSSQL 2022 and Vertica 9.2 (the official Vertica CE image is no longer
+   published; `jbfavre/vertica` provides the `docker` database expected by
+   the harness); Netezza 11.2.2.1 ran on `192.168.0.94:5480`
+   (`NZ_DEV2_HOST`) because no ephemeral Netezza image exists. The Netezza
+   run used a dedicated database created for the test
+   (`JBL_LIVE_PROFILE_<timestamp>`); only that self-created database was
+   dropped afterwards, and `JUST_DATA`/`JUST_DATA_2` were left untouched.
+   The Extension Host companions gate passed separately (database-free). The profile exposed a latent harness
+   assumption: PostgreSQL's streaming reader publishes column metadata with
+   the first row description, so the multidialect harness now reads once
+   before inspecting `fieldCount` and building column maps (the production
+   `StreamingManager` already did this); that fixed three false failures in
+   `optional-dialects`.
 9. **Promotion criteria.** Oracle remains Preview in the capability matrix.
    Define measurable promotion gates (conformance counts per priority, live
    matrix green from a clean container, no silent skips) and record them here
