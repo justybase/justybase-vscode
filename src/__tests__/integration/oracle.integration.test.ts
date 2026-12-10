@@ -11,7 +11,6 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { OracleConnection } from '../../../extensions/oracle/src/oracleConnection';
 import { oracleDialect } from '../../../extensions/oracle/src/oracleDialect';
 import {
-	buildOracleExplainQuery,
 	parseOracleExplainJson,
 	renderOracleExplainPlan,
 } from '../../../extensions/oracle/src/oracleExplainParser';
@@ -142,90 +141,6 @@ function createMockConnectionManager(config: DatabaseConnectionConfig): Connecti
 		getActiveConnectionName: () => 'oracle-live-test',
 		getConnection: async () => toConnectionDetails(config),
 	} as unknown as ConnectionManager;
-}
-
-function toOptionalNumber(value: unknown): number | undefined {
-	if (typeof value === 'number' && Number.isFinite(value)) {
-		return value;
-	}
-	if (typeof value === 'string' && value.trim().length > 0) {
-		const parsed = Number(value);
-		return Number.isFinite(parsed) ? parsed : undefined;
-	}
-	return undefined;
-}
-
-function toOptionalString(value: unknown): string | undefined {
-	return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
-}
-
-/** Convert flat PLAN_TABLE rows (ID/PARENT_ID) into the nested JSON shape expected by parseOracleExplainJson. */
-function buildOracleExplainTreeFromPlanTableRows(
-	rows: ReadonlyArray<Record<string, unknown>>,
-): Record<string, unknown> {
-	if (rows.length === 0) {
-		throw new Error('PLAN_TABLE returned no rows for the explained statement.');
-	}
-
-	type MutableNode = Record<string, unknown> & { children: MutableNode[] };
-	const nodesById = new Map<number, MutableNode>();
-
-	for (const row of rows) {
-		const id = toOptionalNumber(row.ID);
-		if (id === undefined) {
-			continue;
-		}
-
-		nodesById.set(id, {
-			operation: toOptionalString(row.OPERATION) ?? 'Unknown',
-			options: toOptionalString(row.OPTIONS),
-			object_owner: toOptionalString(row.OBJECT_OWNER),
-			object_name: toOptionalString(row.OBJECT_NAME),
-			object_type: toOptionalString(row.OBJECT_TYPE),
-			cost: toOptionalNumber(row.COST),
-			cardinality: toOptionalNumber(row.CARDINALITY) ?? 0,
-			bytes: toOptionalNumber(row.BYTES),
-			cpu_cost: toOptionalNumber(row.CPU_COST),
-			io_cost: toOptionalNumber(row.IO_COST),
-			filter_predicates: toOptionalString(row.FILTER_PREDICATES),
-			access_predicates: toOptionalString(row.ACCESS_PREDICATES),
-			children: [],
-		});
-	}
-
-	let root: MutableNode | undefined;
-	for (const row of rows) {
-		const id = toOptionalNumber(row.ID);
-		if (id === undefined) {
-			continue;
-		}
-		const node = nodesById.get(id);
-		if (!node) {
-			continue;
-		}
-
-		const parentId = toOptionalNumber(row.PARENT_ID);
-		if (parentId === undefined) {
-			root = node;
-			continue;
-		}
-
-		const parent = nodesById.get(parentId);
-		if (parent) {
-			parent.children.push(node);
-		} else if (!root) {
-			root = node;
-		}
-	}
-
-	if (!root) {
-		root = nodesById.values().next().value;
-	}
-	if (!root) {
-		throw new Error('Unable to build Oracle explain tree from PLAN_TABLE rows.');
-	}
-
-	return { plan: root };
 }
 
 function isOraclePermissionOrMissingObjectError(error: unknown): boolean {
@@ -800,58 +715,64 @@ describeIfConfigured('oracle integration', () => {
 	});
 
 	describe('explain and tuning advisor', () => {
-		it('runs EXPLAIN PLAN, parses the plan tree, and surfaces SELECT * tuning advice', async () => {
-			const statementId = `JBL_${stamp}`.slice(0, 30);
+		it('runs EXPLAIN PLAN through the dialect provider, parses the plan tree, and surfaces SELECT * tuning advice', async () => {
 			const qualifiedTable = buildQualifiedName(schemaName, tableName);
 			const explainedSql = `SELECT * FROM ${qualifiedTable} WHERE ID = 1`;
 
-			await tryExecute(
-				connection,
-				`DELETE FROM PLAN_TABLE WHERE STATEMENT_ID = '${statementId.replace(/'/g, "''")}'`,
-			);
+			const explainProvider = oracleDialect.advancedFeatures?.explain;
+			expect(explainProvider).toBeDefined();
 
-			await connection
-				.createCommand(
-					`EXPLAIN PLAN SET STATEMENT_ID = '${statementId.replace(/'/g, "''")}' FOR ${explainedSql}`,
-				)
-				.execute();
+			const explainSql = explainProvider!.buildQuery(explainedSql);
+			expect(explainSql).toContain('EXPLAIN PLAN SET STATEMENT_ID');
 
-			const planRows = await readRows(
-				connection,
-				[
-					'SELECT ID, PARENT_ID, OPERATION, OPTIONS, OBJECT_OWNER, OBJECT_NAME, OBJECT_TYPE,',
-					'       COST, CARDINALITY, BYTES, CPU_COST, IO_COST, FILTER_PREDICATES, ACCESS_PREDICATES',
-					'FROM PLAN_TABLE',
-					`WHERE STATEMENT_ID = '${statementId.replace(/'/g, "''")}'`,
-					'ORDER BY ID',
-				].join('\n'),
-			);
-			expect(planRows.length).toBeGreaterThan(0);
-			expect(planRows.some((row) => String(row.OPERATION ?? '').length > 0)).toBe(true);
+			let explainStatementId: string | undefined;
+			try {
+				await connection.createCommand(explainSql).execute();
 
-			const explainEnvelope = buildOracleExplainTreeFromPlanTableRows(planRows);
-			const explainPlanText = JSON.stringify(explainEnvelope);
-			const parsed = parseOracleExplainJson(explainPlanText);
-			expect(parsed.root.operation.length).toBeGreaterThan(0);
-			expect(renderOracleExplainPlan(parsed)).toContain(parsed.root.operation);
+				const planRows = await readRows(connection, explainProvider!.buildRetrieveQuery!());
+				expect(planRows.length).toBeGreaterThan(0);
+				expect(planRows.some((row) => String(row.OPERATION ?? '').length > 0)).toBe(true);
 
-			// Sanity-check the shared query builder still matches the EXPLAIN PLAN FOR shape.
-			expect(buildOracleExplainQuery(explainedSql)).toContain('EXPLAIN PLAN FOR');
+				// The retrieval rows are already the persisted plan: the provider parser
+				// rebuilds the tree from ID/PARENT_ID without a test-only adapter.
+				const explainPlanText = JSON.stringify(planRows);
+				const parsed = parseOracleExplainJson(explainPlanText);
+				explainStatementId = parsed.statementId;
+				expect(parsed.root.operation.length).toBeGreaterThan(0);
+				expect(renderOracleExplainPlan(parsed)).toContain(parsed.root.operation);
 
-			const tuningAdvisor = oracleDialect.advancedFeatures?.tuningAdvisor;
-			expect(tuningAdvisor).toBeDefined();
-			const report = tuningAdvisor!.analyze({
-				sql: explainedSql,
-				explainPlanText,
-			});
-			expect(report.recommendations.map((item) => item.id)).toEqual(
-				expect.arrayContaining(['ORTA-001']),
-			);
+				// Every PLAN_TABLE row must remain reachable in the rebuilt tree.
+				const collected: string[] = [];
+				const stack = [parsed.root];
+				while (stack.length > 0) {
+					const node = stack.pop()!;
+					collected.push(node.operation);
+					stack.push(...node.children);
+				}
+				expect(collected).toHaveLength(planRows.length);
+				expect(collected.filter((operation) => operation.length > 0)).toHaveLength(planRows.length);
 
-			await tryExecute(
-				connection,
-				`DELETE FROM PLAN_TABLE WHERE STATEMENT_ID = '${statementId.replace(/'/g, "''")}'`,
-			);
+				const normalized = explainProvider!.normalizeOutput!(explainPlanText);
+				expect(normalized).toContain(parsed.root.operation);
+				expect(normalized).toMatch(/\(cost=[\d.]+[.][\d.]+ rows=\d+ width=\d+ conf=[\d.]+\)/);
+
+				const tuningAdvisor = oracleDialect.advancedFeatures?.tuningAdvisor;
+				expect(tuningAdvisor).toBeDefined();
+				const report = tuningAdvisor!.analyze({
+					sql: explainedSql,
+					explainPlanText,
+				});
+				expect(report.recommendations.map((item) => item.id)).toEqual(
+					expect.arrayContaining(['ORTA-001']),
+				);
+			} finally {
+				if (explainStatementId) {
+					await tryExecute(
+						connection,
+						`DELETE FROM PLAN_TABLE WHERE STATEMENT_ID = '${explainStatementId.replace(/'/g, "''")}'`,
+					);
+				}
+			}
 		}, 120000);
 	});
 
@@ -1208,7 +1129,7 @@ describeIfConfigured('oracle integration', () => {
 					),
 				).toBe(true);
 			} catch (error: unknown) {
-				if (isOraclePermissionOrMissingObjectError(error)) {
+				if (isOraclePermissionOrMissingObjectError(error) && process.env.ORACLE_LIVE_TEST_REQUIRED !== 'true') {
 					console.warn(
 						`Skipping Oracle getSessions assertion: ${error instanceof Error ? error.message : String(error)}`,
 					);
@@ -1248,7 +1169,7 @@ describeIfConfigured('oracle integration', () => {
 					expect(queries[0]).toHaveProperty('QS_SQL');
 				}
 			} catch (error: unknown) {
-				if (isOraclePermissionOrMissingObjectError(error)) {
+				if (isOraclePermissionOrMissingObjectError(error) && process.env.ORACLE_LIVE_TEST_REQUIRED !== 'true') {
 					console.warn(
 						`Skipping Oracle getQueries assertion: ${error instanceof Error ? error.message : String(error)}`,
 					);

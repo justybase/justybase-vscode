@@ -346,7 +346,9 @@ describe('oracleSessionMonitorProvider', () => {
 
         await oracleSessionMonitorProvider.killSession(context, services, 15);
 
-        expect(lastSql()).toBe("ALTER SYSTEM KILL SESSION '15,4711' IMMEDIATE");
+        // Deferred kill on purpose: IMMEDIATE also tears down the calling
+        // (monitor) connection in thin mode (ORA-00031) — verified live.
+        expect(lastSql()).toBe("ALTER SYSTEM KILL SESSION '15,4711'");
     });
 
     it('cancels the running Oracle statement without killing the session', async () => {

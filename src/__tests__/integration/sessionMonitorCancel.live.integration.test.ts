@@ -64,6 +64,11 @@ for (const testCase of cases) {
                 try {
                     await rows(monitor, 'SELECT 1 AS X FROM V$SESSION WHERE ROWNUM = 1');
                 } catch (error) {
+                    // With a required live run (ephemeral harness), missing
+                    // privileges are a configuration error, not a skip.
+                    if (process.env.ORACLE_LIVE_TEST_REQUIRED === 'true') {
+                        throw error;
+                    }
                     console.warn(`Skipping Oracle cancel/kill: the live user cannot read V$SESSION (${(error as Error).message}).`);
                     return;
                 }

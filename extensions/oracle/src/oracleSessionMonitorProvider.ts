@@ -135,7 +135,11 @@ export const oracleSessionMonitorProvider: DatabaseSessionMonitorProvider = {
     async killSession(context, services, sessionId) {
         validatePositiveIntegerSessionId(sessionId, 'Oracle');
         const serial = await readOracleSessionSerial(services, sessionId);
-        await executeSessionMonitorStatement(context, services, `ALTER SYSTEM KILL SESSION '${sessionId},${serial}' IMMEDIATE`);
+        // No IMMEDIATE: with the thin driver it also tears down the calling
+        // (monitor) connection with ORA-00031/NJS-500. Deferred kill still
+        // interrupts the target at its next call and leaves the monitor
+        // session usable (verified live against Oracle 23ai Free).
+        await executeSessionMonitorStatement(context, services, `ALTER SYSTEM KILL SESSION '${sessionId},${serial}'`);
     },
 
     async cancelQuery(context, services, sessionId) {
