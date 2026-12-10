@@ -3,6 +3,7 @@ import {
     createDeleteFromPattern,
     createDeleteWithoutWhereRule,
     createIdentifierPattern,
+    createKeywordRule,
     createRownumWithOrderByRule,
     createSelectStarRule,
     createStatementEndScanner,
@@ -49,9 +50,19 @@ export const ruleORA004: LintRule = createRownumWithOrderByRule({
     statementEnd,
 });
 
+export const ruleORA005: LintRule = createKeywordRule({
+    id: 'ORA005',
+    name: 'Comparison With NULL',
+    description:
+        'Comparing with NULL using =, <>, !=, >= or <= is always UNKNOWN in Oracle, so the predicate can never be true. Use IS NULL or IS NOT NULL instead.',
+    defaultSeverity: LintSeverity.Warning,
+    keywordPattern: /(?:(?:<>|!=|>=|<=|=)\s*NULL\b|\bNULL\s*(?:<>|!=|>=|<=|=))/gi,
+});
+
 export const oracleSqlQualityRules: readonly LintRule[] = [
     ruleORA001,
     ruleORA002,
     ruleORA003,
     ruleORA004,
+    ruleORA005,
 ];

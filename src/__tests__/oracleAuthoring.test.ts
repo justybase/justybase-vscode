@@ -9,7 +9,7 @@ describe('Oracle SQL authoring', () => {
     expect(authoring.validation.getTypeSpec('VARCHAR2')?.warnIfNoLength).toBe(true);
     expect(authoring.validation.builtinFunctions.has('REGEXP_LIKE')).toBe(true);
     expect(authoring.signatures.get('TO_DATE')?.[0].parameters).toEqual(['value', 'format?']);
-    expect(authoring.qualityRules.map((rule) => rule.id)).toEqual(['ORA001', 'ORA002', 'ORA003', 'ORA004']);
+    expect(authoring.qualityRules.map((rule) => rule.id)).toEqual(['ORA001', 'ORA002', 'ORA003', 'ORA004', 'ORA005']);
     expect(authoring.staticAssets?.grammarPath).toBe('dialects/oracle/syntaxes/oracle.tmLanguage.json');
   });
 
@@ -24,6 +24,23 @@ describe('Oracle SQL authoring', () => {
     const issues = rules.flatMap((rule) => rule.check('DELETE FROM "APP"."ORDERS"; UPDATE ORDERS SET STATUS = 1; SELECT * FROM ORDERS WHERE ROWNUM <= 10 ORDER BY CREATED_AT;'));
 
     expect(issues.map((issue) => issue.ruleId)).toEqual(['ORA001', 'ORA002', 'ORA003', 'ORA004']);
+  });
+
+  it('flags comparisons with NULL but accepts IS NULL / IS NOT NULL', () => {
+    const rules = getDatabaseSqlAuthoring('oracle').qualityRules;
+    const ora005 = (sql: string) =>
+      rules.flatMap((rule) => rule.check(sql)).filter((issue) => issue.ruleId === 'ORA005');
+
+    expect(ora005('SELECT * FROM t WHERE x = NULL')).toHaveLength(1);
+    expect(ora005('SELECT * FROM t WHERE x <> NULL')).toHaveLength(1);
+    expect(ora005('SELECT * FROM t WHERE x != NULL')).toHaveLength(1);
+    expect(ora005('SELECT * FROM t WHERE x >= NULL')).toHaveLength(1);
+    expect(ora005('SELECT * FROM t WHERE NULL = x')).toHaveLength(1);
+    expect(ora005('SELECT * FROM t WHERE x IS NULL')).toHaveLength(0);
+    expect(ora005('SELECT * FROM t WHERE x IS NOT NULL')).toHaveLength(0);
+    expect(ora005("SELECT * FROM t WHERE note = 'x = NULL'")).toHaveLength(0);
+    expect(ora005('SELECT * FROM t WHERE x = NULLIF(y, 1)')).toHaveLength(0);
+    expect(ora005('-- x = NULL\nSELECT * FROM t WHERE y = 1')).toHaveLength(0);
   });
 
   it('does not treat semicolons in strings or comments as statement terminators', () => {
