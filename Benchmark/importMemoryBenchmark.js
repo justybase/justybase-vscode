@@ -122,6 +122,7 @@ function saveResults() {
   lines.push("- **Consume \u0394MB**: heap delta after fully consuming the stream. Should be near zero (stream is drained and GC'd).");
   lines.push("- **Peak \u0394MB**: highest heap footprint increase over baseline during the entire import pipeline.");
   lines.push("");
+  lines.push("All deltas are sampled after a forced GC, so they measure retained heap rather than uncollected allocation churn (which varies with runner heap sizing and GC timing).");
   lines.push("For true streaming, all deltas should be independent of file size (within buffer overhead).");
 
   fs.writeFileSync(outPath, lines.join("\n"), "utf8");
@@ -130,13 +131,19 @@ function saveResults() {
 
 async function measureStreamingImport(csvPath, { readRowCountFromImporter = false } = {}) {
   const importer = new NetezzaImporter(csvPath, "BENCH_TABLE");
-  if (readRowCountFromImporter) {
-    tryGc();
-  }
+  // All heap samples below are taken after a forced GC. Without it,
+  // heapUsed includes uncollected allocation churn from parsing (for a
+  // 100 MB CSV that alone varied 105-184 MB run-to-run locally and hit
+  // 167 MB on the GitHub runner, against a 150 MB budget), which depends
+  // on runner heap sizing and GC timing rather than on what the importer
+  // retains. Post-GC deltas measure retained heap, which is the O(1)
+  // streaming property this benchmark exists to prove.
+  tryGc();
   const memBeforeAnalysis = process.memoryUsage();
   const t0 = performance.now();
   await importer.analyzeDataTypes();
   const analysisTime = performance.now() - t0;
+  tryGc();
   const memAfterAnalysis = process.memoryUsage();
   const analysisHeapDelta = memAfterAnalysis.heapUsed - memBeforeAnalysis.heapUsed;
   const measuredRowCount = readRowCountFromImporter ? importer.getRowsCount() : undefined;
@@ -145,6 +152,7 @@ async function measureStreamingImport(csvPath, { readRowCountFromImporter = fals
   const t1 = performance.now();
   const stream = await importer.createDataStream();
   const streamTime = performance.now() - t1;
+  tryGc();
   const memAfterStream = process.memoryUsage();
   const streamHeapDelta = memAfterStream.heapUsed - memBeforeStream.heapUsed;
 
@@ -222,8 +230,10 @@ async function main() {
       {
         const importer = new NetezzaImporter(csvPath, "BENCH_TABLE");
         await importer.analyzeDataTypes();
+        tryGc();
         const memBase = process.memoryUsage();
         const stream = await importer.createDataStream();
+        tryGc();
         const memAfterStream = process.memoryUsage();
         streamPeakDelta = memAfterStream.heapUsed - memBase.heapUsed;
         await consumeStream(stream);
@@ -274,7 +284,17 @@ async function main() {
         `\n    peak \u0394: ${formatBytes(m.peakHeap)}`,
       );
       check(m.streamHeapDelta < 10 * 1024 * 1024, `100MB stream heap delta ${formatBytes(m.streamHeapDelta)} exceeds 10 MB (streaming must stay O(1))`);
-      check(m.peakHeap < 150 * 1024 * 1024, `100MB peak heap ${formatBytes(m.peakHeap)} exceeds 150 MB`);
+      // Retained-peak budget, recalibrated 2026-12-11: peak is now sampled
+      // after forced GC (see measureStreamingImport), so it measures what
+      // the pipeline keeps, not uncollected churn. Three local runs gave a
+      // retained peak of ~0 MB (deltas within +/-3 MB of GC compaction
+      // noise); 50 MB leaves >10x headroom over that noise while still
+      // catching materialization regressions (the getAllRows path retains
+      // ~142 MB per 10 MB of CSV, i.e. ~1.4 GB at 100 MB). The previous
+      // 150 MB limit applied to garbage-inclusive heapUsed and failed
+      // nondeterministically (105-184 MB across identical local runs,
+      // 167 MB on the GitHub runner) depending on GC timing.
+      check(m.peakHeap < 50 * 1024 * 1024, `100MB retained peak heap ${formatBytes(m.peakHeap)} exceeds 50 MB`);
     }
   } finally {
     saveResults();
