@@ -111,6 +111,7 @@ export interface MessageHandlerCallbacks {
         removeLimit?: boolean,
     ) => Promise<boolean | void>;
     onExportAllRows?: (request: AllRowsExportRequest) => Promise<void>;
+    onExportJupyterNotebook?: (sourceUri: string, resultSetIndex: number) => Promise<void>;
     onRequestDatabaseAggregations?: (
         sourceUri: string,
         resultSetIndex: number,
@@ -478,6 +479,14 @@ export class ResultPanelMessageHandler {
                     return;
                 }
                 void this._duckDbResultBridge.queryLocally(message.data);
+                return;
+
+            case 'exportJupyterNotebook':
+                if (!this._callbacks.onExportJupyterNotebook) {
+                    vscode.window.showErrorMessage('Jupyter notebook export is not available in this view.');
+                    return;
+                }
+                void this._callbacks.onExportJupyterNotebook(message.sourceUri, message.resultSetIndex);
                 return;
 
             case 'exportCsv':

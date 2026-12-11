@@ -144,6 +144,7 @@ function validateWebviewMessage(message: MessageRecord): boolean {
             return hasString(message, 'resultId');
         case 'refreshResult':
         case 'clearRefreshFailure':
+        case 'exportJupyterNotebook':
             return hasString(message, 'sourceUri') && isIndex(message.resultSetIndex);
         case 'requestDatabaseAggregations':
             return hasString(message, 'sourceUri') && isIndex(message.resultSetIndex)

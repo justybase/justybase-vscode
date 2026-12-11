@@ -2234,6 +2234,18 @@ export class SharedResultPanelController {
         });
     }
 
+    /** Asks the host to write this result as a Jupyter notebook (`df = <select>`). */
+    public exportJupyterNotebook(result: UiResultSurfaceState | undefined): void {
+        if (!result) return;
+        const ref = this.refs.get(sourceIndexKey(result.sourceId, result.statementIndex));
+        if (!ref) return;
+        postHostMessage({
+            command: 'exportJupyterNotebook',
+            sourceUri: result.sourceId,
+            resultSetIndex: ref.resultSetIndex,
+        });
+    }
+
     /**
      * Renders the filtered grid to a PNG (up to 500 rows) and copies it to the
      * clipboard, matching the legacy "Copy grid as image" action. When the
@@ -4189,6 +4201,7 @@ function SharedMoreMenu({
     onCopyAs,
     onCopyAsImage,
     onQueryLocally,
+    onExportJupyterNotebook,
     onGroupAnalysis,
     onAggregateAnalysis,
     onFindColumn,
@@ -4201,6 +4214,7 @@ function SharedMoreMenu({
     readonly onCopyAs?: (format: SharedClipboardFormat) => void;
     readonly onCopyAsImage?: () => void;
     readonly onQueryLocally?: () => void;
+    readonly onExportJupyterNotebook?: () => void;
     readonly onGroupAnalysis?: () => void;
     readonly onAggregateAnalysis?: () => void;
     readonly onFindColumn?: () => void;
@@ -4232,12 +4246,13 @@ function SharedMoreMenu({
             {onRedoFilter && <button type="button" role="menuitem" onClick={() => { setOpen(false); onRedoFilter(); }}>Redo filter (Alt+Y)</button>}
             {onClearFilters && <button type="button" role="menuitem" onClick={() => { setOpen(false); onClearFilters(); }}>Clear all filters</button>}
             {onExportAllResults && <button type="button" role="menuitem" onClick={() => { setOpen(false); onExportAllResults(); }}>All result sets → Excel workbook…</button>}
-            {(onCopyAs || onCopyAsImage || onQueryLocally) && <hr />}
+            {(onCopyAs || onCopyAsImage || onQueryLocally || onExportJupyterNotebook) && <hr />}
             {onCopyAs && <>
                 <span className="ui-result-more-heading" role="presentation">Copy as</span>
                 {SHARED_COPY_AS_FORMATS.map(option => <button type="button" role="menuitem" key={option.id} onClick={() => { setOpen(false); onCopyAs(option.id); }}>{option.label}</button>)}
             </>}
             {onCopyAsImage && <button type="button" role="menuitem" onClick={() => { setOpen(false); onCopyAsImage(); }}>Copy grid as image (up to 500 rows)</button>}
+            {onExportJupyterNotebook && <button type="button" role="menuitem" onClick={() => { setOpen(false); onExportJupyterNotebook(); }}>To Jupyter notebook…</button>}
             {onQueryLocally && <button type="button" role="menuitem" onClick={() => { setOpen(false); onQueryLocally(); }}>Query Locally (DuckDB)…</button>}
         </div>}
     </div>;
@@ -5293,6 +5308,7 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                                 onRedoFilter={controller.canRedoFilter(activeResult) ? () => controller.redoFilter(activeResult) : undefined}
                                 onCopyAs={format => controller.copyActiveAs(format)}
                                 onCopyAsImage={() => void controller.copyGridAsImage(activeResult)}
+                                onExportJupyterNotebook={() => controller.exportJupyterNotebook(activeResult)}
                                 onQueryLocally={canQueryLocally ? () => controller.queryLocallyDuckDB(activeResult) : undefined}
                                 onGroupAnalysis={canHostAnalyze ? () => runAnalysis('group') : undefined}
                                 onAggregateAnalysis={canHostAnalyze ? () => runAnalysis('aggregate') : undefined}

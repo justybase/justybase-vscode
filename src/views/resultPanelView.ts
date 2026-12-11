@@ -33,6 +33,8 @@ import {
 } from './resultPanelMessageHandler';
 import { ResultsHtmlGenerator, ViewScriptUris } from './resultsHtmlGenerator';
 import { DuckDbResultBridge } from '../services/duckdbResultBridge';
+import { buildJupyterNotebook } from '../export/jupyterNotebook';
+import { resolveConnectionDatabaseKind } from '../core/connectionFactory';
 import { ResultSet } from '../types';
 import { analyzeEditSource } from '../results/editSourceDetector';
 import { buildEditStatements } from '../results/editStatements';
@@ -335,6 +337,8 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
             onRefreshResult: (sourceUri, resultSetIndex, limitValue, removeLimit) =>
                 this._handleRefreshResult(sourceUri, resultSetIndex, limitValue, removeLimit),
             onExportAllRows: request => this._handleAllRowsExport(request),
+            onExportJupyterNotebook: (sourceUri, resultSetIndex) =>
+                this._exportJupyterNotebook(sourceUri, resultSetIndex),
             onRequestDatabaseAggregations: (sourceUri, resultSetIndex, aggregations, querySpec, timeoutSeconds, isRetry) =>
                 this._handleDatabaseAggregations(sourceUri, resultSetIndex, aggregations, querySpec, timeoutSeconds, isRetry),
             onRequestDatabaseFilterValues: (sourceUri, resultSetIndex, columnIndex, querySpec, timeoutSeconds, isRetry) =>
@@ -777,6 +781,17 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
 
   public triggerSelectAll() {
     this._postMessageToWebview({ command: 'selectAll' });
+  }
+
+  /** Exports the active result set of the active source as a Jupyter notebook. */
+  public async exportActiveResultToJupyterNotebook(): Promise<void> {
+    const sourceUri = this._stateManager.activeSourceUri;
+    if (!sourceUri) {
+        vscode.window.showErrorMessage('Open a result in the Result Panel first.');
+        return;
+    }
+    const resultSetIndex = this._stateManager.getActiveResultSetIndex(sourceUri) ?? 0;
+    await this._exportJupyterNotebook(sourceUri, resultSetIndex);
   }
 
   public addMdExportResult(sourceUri: string, content: string) {
@@ -1416,6 +1431,72 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
         } catch (error: unknown) {
             const message = error instanceof Error ? error.message : String(error);
             vscode.window.showErrorMessage(`ALL rows export failed: ${message}`);
+        }
+    }
+
+    /**
+     * Build a Jupyter notebook that re-runs this result's SQL into `df`
+     * (pandas) and save it where the user picks. The notebook contains no
+     * password: the connection cell prompts for it at run time.
+     */
+    private async _exportJupyterNotebook(sourceUri: string, resultSetIndex: number): Promise<void> {
+        const resultSet = this._stateManager.resultsMap.get(sourceUri)?.[resultSetIndex];
+        if (!resultSet || resultSet.isLog || resultSet.isError || resultSet.isTextContent) {
+            vscode.window.showErrorMessage('This result set cannot be turned into a notebook.');
+            return;
+        }
+        const sql = resultSet.sql?.trim();
+        if (!sql) {
+            vscode.window.showErrorMessage('This result set has no SQL to re-run in a notebook.');
+            return;
+        }
+        if (!this._connectionManager) {
+            vscode.window.showErrorMessage('Jupyter notebook export needs a database connection.');
+            return;
+        }
+        try {
+            const connectionName = this._connectionNameForResultSource(sourceUri);
+            if (!connectionName) {
+                vscode.window.showErrorMessage('No database connection is associated with this result.');
+                return;
+            }
+            const details = await this._connectionManager.getConnection(connectionName);
+            if (!details) {
+                vscode.window.showErrorMessage(`Connection '${connectionName}' was not found.`);
+                return;
+            }
+            const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            const defaultName = `Result_${resultSetIndex + 1}_${stamp}.ipynb`;
+            const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri;
+            const target = await vscode.window.showSaveDialog({
+                defaultUri: workspaceFolder ? vscode.Uri.joinPath(workspaceFolder, defaultName) : vscode.Uri.file(defaultName),
+                filters: { 'Jupyter Notebook': ['ipynb'] },
+                title: 'Export result to Jupyter notebook',
+            });
+            if (!target) return;
+
+            const notebook = buildJupyterNotebook({
+                sql,
+                ...(resultSet.refreshSql?.trim() ? { refreshSql: resultSet.refreshSql } : {}),
+                connection: {
+                    host: details.host,
+                    port: details.port,
+                    database: details.database,
+                    user: details.user,
+                    name: details.name ?? connectionName,
+                    dbType: details.dbType,
+                },
+                dialect: resolveConnectionDatabaseKind(details.dbType),
+                sourceName: (() => {
+                    try { return vscode.workspace.asRelativePath(sourceUri, false); } catch { return sourceUri; }
+                })(),
+                rowCount: resultSet.totalRowCount,
+            });
+            await vscode.workspace.fs.writeFile(target, Buffer.from(notebook, 'utf8'));
+            await vscode.commands.executeCommand('vscode.open', target);
+            vscode.window.showInformationMessage(`Jupyter notebook saved to ${target.fsPath}`);
+        } catch (error: unknown) {
+            vscode.window.showErrorMessage(`Jupyter notebook export failed: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
 

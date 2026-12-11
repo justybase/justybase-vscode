@@ -871,6 +871,11 @@ export function registerCoreCommands(ctx: CoreCommandsContext): vscode.Disposabl
 		resultPanelProvider.triggerSelectAll();
 	}),
 
+// Export the active result as a Jupyter notebook (df = <select>)
+  vscode.commands.registerCommand('justybase.results.toJupyterNotebook', () => {
+    void resultPanelProvider.exportActiveResultToJupyterNotebook();
+  }),
+
   // ETL Designer Commands
         vscode.commands.registerCommand('netezza.openEtlDesigner', () => {
             EtlDesignerView.setConnectionManager(connectionManager);

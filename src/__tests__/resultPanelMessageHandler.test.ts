@@ -896,6 +896,16 @@ describe('ResultPanelMessageHandler', () => {
 
             expect(queryLocally).toHaveBeenCalledWith(exportData);
         });
+
+        it('should route exportJupyterNotebook to the host callback', () => {
+            const onExportJupyterNotebook = jest.fn().mockResolvedValue(undefined);
+            callbacks.onExportJupyterNotebook = onExportJupyterNotebook;
+            handler = new ResultPanelMessageHandler(stateManager, exportManager, callbacks, duckDbResultBridge);
+
+            handler.handleMessage({ command: 'exportJupyterNotebook', sourceUri: 'file:///test.sql', resultSetIndex: 2 });
+
+            expect(onExportJupyterNotebook).toHaveBeenCalledWith('file:///test.sql', 2);
+        });
     });
 
     describe('excel operations', () => {

@@ -235,6 +235,7 @@ describe('result panel protocol', () => {
             ['empty source', { command: 'switchSource', sourceUri: '' }],
             ['wrong-typed rows', { command: 'appendRows', resultSetIndex: 0, rows: 'not-rows' }],
             ['unknown format', { command: 'export', sourceUri: 'file:///a.sql', resultSetIndex: 0, format: 'exe' }],
+            ['jupyter without index', { command: 'exportJupyterNotebook', sourceUri: 'file:///a.sql' }],
             ['unknown aggregation action', { command: 'diskQuery', sourceUri: 'file:///a.sql', resultSetIndex: 0, requestId: 1, action: 'drop' }],
         ])('rejects a known command with an invalid payload (%s)', (_label, payload) => {
             expect(loadRuntime().parseResultPanelWebviewMessage(payload)).toBeUndefined();

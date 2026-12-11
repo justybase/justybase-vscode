@@ -382,6 +382,14 @@ Export can use raw values or display-formatted values, controlled by `justybase.
 
 The grid can export query results to XLSB, XLSX, CSV, CSV.GZ, CSV.ZST, JSON, XML, SQL INSERT, Markdown, and Parquet.
 
+### Jupyter notebook
+
+**More → To Jupyter notebook…** (or the palette command **JustyBase: Result to Jupyter Notebook…**) writes a `.ipynb` file that re-runs the SQL behind the active result into a pandas DataFrame named `df`, followed by `df.shape`, `df.head()`, `df.info()` and `df.describe()` cells. It asks where to save (default `Result_<n>_<date>.ipynb` in the workspace) and opens the notebook in VS Code.
+
+- The notebook contains the exact SQL and the owning connection's host, port, database and user. **The password is never written to the file** — the connection cell reads `NZ_PASSWORD` or prompts with `getpass`. Host/port/database/user can be overridden with the `NZ_HOST`, `NZ_PORT`, `NZ_DATABASE` and `NZ_USER` environment variables.
+- For Netezza the connection uses the maintained **`nzpy_extended.sync`** driver (`python -m pip install -U "nzpy-extended>=0.9" pandas`, Python 3.11+); SQLite and DuckDB results connect to their file directly. Other dialects get an editable SQLAlchemy template.
+- Because the SQL is executed again in Jupyter, the data can be newer than the grid showed, and grid filters are not applied — filter in pandas instead (`df[df.AMOUNT > 0]`). Use the **Jupyter** extension's Python kernel to run the cells.
+
 ## Large-data limits
 
 Virtualization reduces DOM cost, streaming reduces time-to-first-row, and SQLite spill reduces webview memory pressure. Neither changes the database workload. Use a predicate, a stable order, and a bounded limit before enabling database-scope exploration. Inspect [Performance and Reliability](guide/user/performance-reliability/) for thresholds and recovery behavior. Body rows (data and grouping) share a fixed height, which keeps the virtual window and restored scroll anchors exact.

@@ -157,6 +157,7 @@ interface ResultPanelWebviewToHostMessageMap {
         rowScope?: ResultPanelExportRowScope;
     };
     queryLocallyDuckDB: { data: unknown };
+    exportJupyterNotebook: { sourceUri: string; resultSetIndex: number };
     exportCsv: { data: string | unknown };
     openInExcel: { data: unknown; sql?: string };
     openInFilePreview: { data: unknown; sql?: string };
@@ -497,7 +498,7 @@ export const RESULT_PANEL_WEBVIEW_TO_HOST_COMMANDS = ['sqlQueueAction', 'openRel
     'ready', 'migrateResult', 'logRowsApplied', 'requestLogSync', 'requestResultSync', 'selectAll',
     'reportHydrationMetrics', 'reportResultPanelTrace', 'testBridgeResult', 'reportUxPerf',
     'describeWithCopilot', 'fixSqlError', 'initiateExport', 'initiateExportWithSelection',
-    'queryLocallyDuckDB', 'exportCsv', 'openInExcel', 'openInFilePreview', 'addFileToDataWorkspace',
+    'queryLocallyDuckDB', 'exportJupyterNotebook', 'exportCsv', 'openInExcel', 'openInFilePreview', 'addFileToDataWorkspace',
     'copyAsExcel', 'openInExcelXlsx', 'exportAllResultSetsToExcel', 'exportJson', 'exportXml',
     'exportSqlInsert', 'exportMarkdown', 'exportParquet', 'exportToMdFile', 'export', 'switchSource',
     'togglePin', 'toggleResultPin', 'switchToPinnedResult', 'unpinResult', 'closeSource', 'closeResult',

@@ -182,6 +182,7 @@ export type ResultPanelWebviewToHostMessage =
         rowScope?: ResultPanelExportRowScope;
       }
     | { command: 'queryLocallyDuckDB'; data: ExportMetadata }
+    | { command: 'exportJupyterNotebook'; sourceUri: string; resultSetIndex: number }
     | { command: 'exportCsv'; data: string | ExportMetadata }
     | { command: 'openInExcel'; data: unknown; sql?: string }
     | { command: 'openInFilePreview'; data: unknown; sql?: string }
@@ -614,6 +615,7 @@ export const RESULT_PANEL_WEBVIEW_TO_HOST_COMMANDS = ['sqlQueueAction', 'openRel
   'initiateExport',
   'initiateExportWithSelection',
   'queryLocallyDuckDB',
+  'exportJupyterNotebook',
   'exportCsv',
   'openInExcel',
   'openInFilePreview',

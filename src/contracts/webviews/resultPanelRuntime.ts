@@ -103,6 +103,7 @@ const webviewRules: Record<string, FieldRule> = {
     initiateExport: message => message.data !== undefined,
     initiateExportWithSelection: all(message => message.data !== undefined, stringField('format'), stringField('destination')),
     queryLocallyDuckDB: message => message.data !== undefined,
+    exportJupyterNotebook: all(stringSource, resultIndex),
     exportCsv: message => message.data !== undefined,
     openInExcel: message => message.data !== undefined,
     openInFilePreview: message => message.data !== undefined,

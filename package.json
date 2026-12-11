@@ -1065,6 +1065,11 @@
         "title": "Select All Results"
       },
       {
+        "command": "justybase.results.toJupyterNotebook",
+        "title": "JustyBase: Result to Jupyter Notebook…",
+        "icon": "$(notebook)"
+      },
+      {
         "command": "netezza.notebook.createNew",
         "title": "New Netezza SQL Notebook",
         "icon": "$(notebook)"
