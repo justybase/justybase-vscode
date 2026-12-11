@@ -5,7 +5,7 @@ audience: user
 category: Start here
 status: Supported
 last_verified: 2026-08-19
-product_version: 3.23.4
+product_version: 3.24.0
 ---
 
 # Connections and tab context
