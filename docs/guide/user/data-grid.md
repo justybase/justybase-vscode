@@ -17,9 +17,10 @@ The Result Panel is a data exploration workspace, not only a table widget. It vi
 1. Run a query or batch and select a result-set tab.
 2. Use column sorting, a column filter, or global search. The grid virtualizes the rendered window; it does not imply that the whole database has been fetched.
 3. Open the column profile to inspect distinct values, null counts, distributions, and summary statistics.
-4. Group or pivot when the result shape supports it, then use charts or time views to inspect patterns.
-5. Open **Row View** for side-by-side rows or **Value Viewer** for a long cell. Row View uses a compact layout; hover a column name to see its full name and data type.
-6. Pin important result sets and let grid state (column order, filters, sorting, visibility, and pinning) persist for the file.
+4. Run a **df.** command (the `df ▾` toolbar button) to see the result the way a pandas DataFrame would: `df.shape`, `df.info()`, `df.describe()`.
+5. Group or pivot when the result shape supports it, then use charts or time views to inspect patterns.
+6. Open **Row View** for side-by-side rows or **Value Viewer** for a long cell. Row View uses a compact layout; hover a column name to see its full name and data type.
+7. Pin important result sets and let grid state (column order, filters, sorting, visibility, and pinning) persist for the file.
 
 ## Column filters and grouped tree rows
 
@@ -168,6 +169,69 @@ Analytical view.
   covers. On disk the note is omitted when the column mixes storage types,
   because the exact numeric count is not available without scanning every value.
 - **Copy** writes the visible statistics as two tab-separated columns.
+
+## DataFrame view
+
+The **df ▾** toolbar button opens a small pandas-shaped inspector. It does not
+run Python and it does not execute SQL: every command is computed in the
+webview from the rows the grid already holds. It is for people who reach for
+`df.head()` and `df.info()` before they reach for a query.
+
+Type a command after the `>` prompt, or pick one from the grouped list. The
+list has two groups on purpose, because pandas treats them differently:
+
+| Property (no parentheses) | Meaning |
+| --- | --- |
+| `df.shape` | `(rows, columns)` of the current view |
+| `df.columns` | `Index([...], dtype='object')` |
+| `df.dtypes` | pandas dtype of every column |
+| `df.size` | rows × columns |
+| `df.empty` | `True` when there are no rows |
+| `df.index` | row labels of the current view |
+
+| Method (parentheses) | Meaning |
+| --- | --- |
+| `df.head(n)` / `df.tail(n)` | first or last *n* rows, 5 by default, at most 200 |
+| `df.info()` | index range, non-null counts, dtypes, estimated memory |
+| `df.describe()` | `count`, `mean`, `std`, `min`, `25%`, `50%`, `75%`, `max` for numeric columns |
+| `df.describe(include='all')` | adds `unique`, `top` and `freq` for text columns |
+| `df.isna().sum()` | null count per column |
+| `df.nunique()` | distinct non-null values per column |
+| `df.memory_usage()` | estimated bytes per column, index included |
+
+Calling a property with parentheses (`df.shape()`) or a method without them
+(`df.head`) reports the pandas error plus the fix, so the distinction is
+learned rather than guessed. An unknown attribute reports
+`AttributeError: 'DataFrame' object has no attribute ...` and suggests the
+closest known attribute.
+
+`Enter` runs the highlighted completion; `Tab` completes it without running;
+`↑`/`↓` move through the list; `Escape` closes the list first and the inspector
+second. `Copy` writes the last representation as plain text, and the inspector
+reopens with the last command used for that result set.
+
+### What counts as `df`
+
+The frame is the **current view**: the rows after the grid's filters and
+sorting, exactly like **Column statistics**. The subtitle always states the
+scope, for example `1,000 rows × 7 columns · SQLite result · page 1,000 of
+250,000`. A disk-backed result is described by its loaded page, not by rows the
+panel never fetched, so `df.shape` never claims rows the grid cannot show.
+
+A few details worth knowing:
+
+- `NULL` and empty strings are null-like, so they count in `isna().sum()` and are
+  printed as `NaN`; `df.describe()` uses the sample standard deviation
+  (`ddof=1`) and the same type-7 quartiles as NumPy.
+- The row labels are the grid ordinals, so a filtered view prints
+  `Int64Index([0, 2, 4], dtype='int64')` instead of a `RangeIndex`.
+- `df.dtypes` comes from the declared column type (`NUMERIC(18,0)` is `int64`,
+  `NUMERIC(18,2)` is `float64`, `DATE`/`TIMESTAMP` are `datetime64[ns]`,
+  `TIME` is `object`). Columns without a type are classified from their values.
+- `df.describe()` scans up to a fixed value budget to keep memory flat. When a
+  wide result is narrowed to a sample, the representation says so, and
+  `df.nunique()`/`df.describe(include='all')` label counts that stop at the
+  distinct-value cap with `≥`.
 
 ## Three filtering modes
 

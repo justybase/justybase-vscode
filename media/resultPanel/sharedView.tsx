@@ -92,6 +92,8 @@ import { updateSqlQueueLogs } from './sqlQueueLogs.js';
 import { focusExploreColumn } from './explore/focusColumn.js';
 import { buildDatabaseColumnStatistics, computeLoadedColumnStatistics, type SharedColumnStatistics } from './columnStatistics.js';
 import { ColumnStatisticsDialog } from './columnStatisticsDialog.js';
+import { DataFramePanel } from './dataFramePanel.js';
+import type { DataFrameSource } from './dataframe/types.js';
 import { SharedAnalyticalView } from './sharedAnalytical.js';
 import type { SharedRangeChartProps } from './sharedRangeChart.js';
 import { handleExploreHostMessage, requestExploreOperation } from './explore/hostBridge.js';
@@ -1493,6 +1495,36 @@ export class SharedResultPanelController {
             if (row) rows.push(row);
         }
         return computeLoadedColumnStatistics(rows, columnIndex, column.name, column.type);
+    }
+
+    /**
+     * Rows and identity for the DataFrame inspector. Commands run over the same
+     * filtered, sorted row set the grid shows, so `df` means "what I see"; the
+     * loaded page defines the scope of that frame.
+     */
+    public getDataFrameSource(result: UiResultSurfaceState | undefined): DataFrameSource | undefined {
+        if (!result) return undefined;
+        const sourceRows = this.getRows(result);
+        const rowIndices = processDataGridRowIndices(result.columns, sourceRows, result.view);
+        const rows: unknown[][] = [];
+        const indices: number[] = [];
+        for (const index of rowIndices) {
+            const row = sourceRows[index];
+            if (!row) continue;
+            rows.push(row);
+            indices.push(index);
+        }
+        return {
+            columns: result.columns.map(column => ({
+                name: column.name,
+                ...(column.type === undefined ? {} : { type: column.type }),
+            })),
+            rows,
+            rowIndices: indices,
+            loadedRows: sourceRows.length,
+            ...(result.totalRowCount === undefined ? {} : { totalRows: result.totalRowCount }),
+            diskBacked: this.isDiskBackedResult(result),
+        };
     }
 
     /**
@@ -4516,10 +4548,13 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
     const [refreshLimitOpen, setRefreshLimitOpen] = useState(false);
     const [refreshLimitInitial, setRefreshLimitInitial] = useState('');
     const [dismissedLimitKey, setDismissedLimitKey] = useState<string | undefined>();
+    const [dataFrameOpen, setDataFrameOpen] = useState(false);
     const [copyingAll, setCopyingAll] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const analysisGenerationRef = useRef(0);
     const columnStatsRequestRef = useRef(0);
+    /** Last df.* command per result set, so reopening the inspector resumes. */
+    const dataFrameCommandsRef = useRef(new Map<string, string>());
     const dataGridRef = useRef<DataGridHandle>(null);
     const columnSearchRef = useRef<HTMLInputElement>(null);
     const focusSidebarSearchRef = useRef(false);
@@ -4860,6 +4895,11 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
     const pendingEditCount = controller.getPendingEditCount(activeResult);
     const isLogResult = controller.isLogResult(activeResult);
     const isErrorResult = activeResult?.status === 'error';
+    // The inspector owns no state of its own: it reads the same filtered rows
+    // the grid shows, and only while it is actually open.
+    const dataFrameSource = dataFrameOpen && !isLogResult && !isErrorResult && tableLayoutActive
+        ? controller.getDataFrameSource(activeResult)
+        : undefined;
     // Any result of this source can own the cancellation request (the Logs tab
     // itself never does), so derive it from the source-level cancel state.
     const cancelling = controller.isSourceCancelling(state.results.activeSourceId);
@@ -5237,6 +5277,14 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                                 <button type="button" disabled={pendingEditCount === 0} onClick={() => controller.saveEdits(activeResult)}>Save {pendingEditCount === 1 ? '1 change' : `${pendingEditCount} changes`}</button>
                                 <button type="button" disabled={pendingEditCount === 0} onClick={() => controller.discardEdits(activeResult)}>Discard</button>
                             </>}
+                            <button
+                                type="button"
+                                className="ui-result-toolbar-text-button ui-df-button"
+                                aria-label="DataFrame commands"
+                                aria-haspopup="dialog"
+                                title="Inspect this result like a pandas DataFrame: df.shape, df.info(), df.describe()…"
+                                onClick={() => setDataFrameOpen(true)}
+                            >df ▾</button>
                             <SharedMoreMenu
                                 onRefreshSql={canRefresh ? requestRefresh : undefined}
                                 onClearFilters={() => controller.clearAllFilters(activeResult)}
@@ -5441,6 +5489,13 @@ export function SharedResultPanelApp({ controller }: { readonly controller: Shar
                         setColumnStats(undefined);
                     }}
                 />}
+                {dataFrameOpen && dataFrameSource && activeResult && <DataFramePanel
+                    source={dataFrameSource}
+                    initialCommand={activeResultKey === undefined ? undefined : dataFrameCommandsRef.current.get(activeResultKey)}
+                    onCommand={command => { dataFrameCommandsRef.current.set(resultKey(activeResult.sourceId, activeResult.resultSetId), command); }}
+                    onCopy={text => postHostMessage({ command: 'copyToClipboard', text })}
+                    onClose={() => setDataFrameOpen(false)}
+                />}
                 {exportOpen && activeResult && <ResultExportDialog
                     format={exportFormat}
                     destination={exportDestination}
@@ -5532,6 +5587,51 @@ function ensureSharedStyles(): void {
         #${SHARED_ROOT_ID} .ui-data-grid-scroll { max-height: none; min-height: 0; flex: 1 1 auto; }
         #${SHARED_ROOT_ID} .ui-data-grid-edit-hint { opacity: 0.8; font-size: 12px; }
         #${SHARED_ROOT_ID} .ui-capability-state, #${SHARED_ROOT_ID} .ui-async-state { padding: 12px; }
+
+        /* DataFrame inspector: a pandas-shaped REPL over the loaded rows. */
+        #${SHARED_ROOT_ID} .ui-df-button { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
+        #${SHARED_ROOT_ID} .ui-df-backdrop { position: fixed; inset: 0; z-index: 220; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 45%); }
+        #${SHARED_ROOT_ID} .ui-df-dialog { position: relative; display: flex; width: min(920px, 100%); max-height: calc(100vh - 32px); flex-direction: column; gap: 8px; overflow: hidden; padding: 12px 14px; border: 1px solid var(--vscode-panel-border, #444); border-radius: 6px; color: var(--vscode-foreground, inherit); background: var(--vscode-editorWidget-background, var(--vscode-editor-background, #1e1e1e)); box-shadow: 0 18px 48px rgb(0 0 0 / 45%); }
+        #${SHARED_ROOT_ID} .ui-df-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        #${SHARED_ROOT_ID} .ui-df-header h2 { margin: 0 0 2px; font-size: 15px; }
+        #${SHARED_ROOT_ID} .ui-df-header span { display: block; max-width: 560px; overflow: hidden; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+        #${SHARED_ROOT_ID} .ui-df-close { display: inline-flex; width: 24px; height: 24px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 3px; color: inherit; background: transparent; cursor: pointer; }
+        #${SHARED_ROOT_ID} .ui-df-close:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.15)); }
+        #${SHARED_ROOT_ID} .ui-df-command { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #444)); border-radius: 3px; background: var(--vscode-input-background, transparent); }
+        #${SHARED_ROOT_ID} .ui-df-command:focus-within { border-color: var(--vscode-focusBorder, #6689a7); }
+        #${SHARED_ROOT_ID} .ui-df-prompt { color: var(--vscode-descriptionForeground, #9d9d9d); font-family: var(--vscode-editor-font-family, monospace); }
+        #${SHARED_ROOT_ID} .ui-df-input { width: 100%; min-height: 22px; padding: 0; border: 0; color: var(--vscode-input-foreground, inherit); background: transparent; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; outline: none; }
+        /* The picker replaces the log while it is open: a short Result Panel keeps
+           a readable list instead of a clipped strip, and no control is covered. */
+        #${SHARED_ROOT_ID} .ui-df-list { display: flex; min-height: 0; max-height: min(420px, 60vh); flex: 1 1 auto; flex-direction: column; gap: 2px; overflow: auto; padding: 4px; border: 1px solid var(--vscode-panel-border, #444); border-radius: 3px; background: var(--vscode-editorSuggestWidget-background, var(--vscode-editorWidget-background, #252526)); }
+        #${SHARED_ROOT_ID} .ui-df-group { display: flex; flex-direction: column; gap: 1px; }
+        #${SHARED_ROOT_ID} .ui-df-group-label { padding: 3px 6px 1px; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+        #${SHARED_ROOT_ID} .ui-df-option { display: flex; align-items: baseline; gap: 10px; padding: 3px 6px; border-radius: 3px; cursor: pointer; }
+        #${SHARED_ROOT_ID} .ui-df-option code { flex: 0 0 17em; overflow: hidden; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+        #${SHARED_ROOT_ID} .ui-df-option span { flex: 1 1 auto; overflow: hidden; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+        #${SHARED_ROOT_ID} .ui-df-option-active { background: var(--vscode-list-activeSelectionBackground, rgba(128,128,128,.25)); color: var(--vscode-list-activeSelectionForeground, inherit); }
+        #${SHARED_ROOT_ID} .ui-df-option-active span { color: inherit; opacity: .85; }
+        #${SHARED_ROOT_ID} .ui-df-log { display: flex; min-height: min(120px, 15vh); flex: 1 1 auto; flex-direction: column; gap: 10px; overflow: auto; padding: 2px; }
+        #${SHARED_ROOT_ID} .ui-df-log-hidden { display: none; }
+        #${SHARED_ROOT_ID} .ui-df-empty { margin: 0; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 11px; }
+        #${SHARED_ROOT_ID} .ui-df-entry { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--vscode-panel-border, #444); border-radius: 4px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.08)); }
+        #${SHARED_ROOT_ID} .ui-df-entry-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        #${SHARED_ROOT_ID} .ui-df-entry-header code { color: var(--vscode-descriptionForeground, #9d9d9d); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
+        #${SHARED_ROOT_ID} .ui-df-rerun { padding: 0 4px; border: 0; border-radius: 3px; color: inherit; background: transparent; cursor: pointer; font-size: 11px; }
+        #${SHARED_ROOT_ID} .ui-df-rerun:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.15)); }
+        #${SHARED_ROOT_ID} .ui-df-pre { margin: 0; overflow-x: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; line-height: 1.45; white-space: pre; }
+        #${SHARED_ROOT_ID} .ui-df-entry-error .ui-df-pre { color: var(--vscode-errorForeground, #f14c4c); }
+        #${SHARED_ROOT_ID} .ui-df-table-wrap { overflow: auto; }
+        #${SHARED_ROOT_ID} .ui-df-table { border-collapse: collapse; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; font-variant-numeric: tabular-nums; }
+        #${SHARED_ROOT_ID} .ui-df-table th, #${SHARED_ROOT_ID} .ui-df-table td { padding: 1px 8px; text-align: left; white-space: nowrap; }
+        #${SHARED_ROOT_ID} .ui-df-table thead th { color: var(--vscode-descriptionForeground, #9d9d9d); border-bottom: 1px solid var(--vscode-panel-border, #444); font-weight: 500; }
+        #${SHARED_ROOT_ID} .ui-df-table tbody th { color: var(--vscode-descriptionForeground, #9d9d9d); font-weight: 400; }
+        #${SHARED_ROOT_ID} .ui-df-table td.ui-df-num { text-align: right; }
+        #${SHARED_ROOT_ID} .ui-df-table th.ui-df-num { text-align: right; }
+        #${SHARED_ROOT_ID} .ui-df-hint, #${SHARED_ROOT_ID} .ui-df-note { margin: 0; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 10px; }
+        #${SHARED_ROOT_ID} .ui-df-footer { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 6px; padding-top: 8px; border-top: 1px solid var(--vscode-panel-border, #444); }
+        #${SHARED_ROOT_ID} .ui-df-footer button { display: inline-flex; min-height: 24px; align-items: center; gap: 5px; padding: 2px 12px; border: 1px solid var(--vscode-panel-border, #444); border-radius: 3px; color: inherit; background: var(--vscode-button-secondaryBackground, transparent); cursor: pointer; font: inherit; font-size: 11px; }
+        #${SHARED_ROOT_ID} .ui-df-footer button:disabled { cursor: not-allowed; opacity: .5; }
     `;
     document.head.appendChild(style);
 }

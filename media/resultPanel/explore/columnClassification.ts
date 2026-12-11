@@ -42,9 +42,16 @@ export function extractBaseTypeName(type: string | undefined): string {
     return type.trim().toLowerCase().split('(')[0].trim();
 }
 
+export function isIntegerType(type: string | undefined): boolean {
+    return INTEGER_TYPE_NAMES.has(extractBaseTypeName(type));
+}
+
+export function isDecimalType(type: string | undefined): boolean {
+    return DECIMAL_TYPE_NAMES.has(extractBaseTypeName(type));
+}
+
 export function isNumericType(type: string | undefined): boolean {
-    const base = extractBaseTypeName(type);
-    return INTEGER_TYPE_NAMES.has(base) || DECIMAL_TYPE_NAMES.has(base);
+    return isIntegerType(type) || isDecimalType(type);
 }
 
 export function isTemporalType(type: string | undefined): boolean {
