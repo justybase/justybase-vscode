@@ -788,8 +788,9 @@ function validateJoinLiteralCastRisk(
       }
     }
 
-    for (const children of Object.values(node.children ?? {})) {
-      for (const child of children) {
+    const nodeChildren = node.children ?? {};
+    for (const key in nodeChildren) {
+      for (const child of nodeChildren[key]) {
         if (host.isCstNode(child)) {
           stack.push(child);
         }
@@ -806,8 +807,9 @@ function findDescendantNode(
   if (node.name === name) {
     return node;
   }
-  for (const children of Object.values(node.children ?? {})) {
-    for (const child of children) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const child of nodeChildren[key]) {
       if (host.isCstNode(child)) {
         const found = findDescendantNode(host, child, name);
         if (found) return found;
@@ -821,8 +823,9 @@ function findStringLiteralToken(
   host: SqlVisitorHost,
   node: CstNode,
 ): IToken | undefined {
-  for (const children of Object.values(node.children ?? {})) {
-    for (const child of children) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const child of nodeChildren[key]) {
       if (host.isToken(child)) {
         const token = child as IToken;
         if (token.tokenType.name === "StringLiteral") {
@@ -1475,8 +1478,9 @@ function collectColumnReferenceSignatureGroups(
       return;
     }
 
-    for (const childNodes of Object.values(current.children ?? {})) {
-      for (const child of childNodes) {
+    const currentChildren = current.children ?? {};
+    for (const key in currentChildren) {
+      for (const child of currentChildren[key]) {
         if (host.isCstNode(child)) {
           walk(child);
         }
@@ -1563,8 +1567,9 @@ function allColumnRefsAreSessionConstants(
     return host.getValidationProfile().specialBuiltinValues.has(text);
   }
 
-  for (const childNodes of Object.values(node.children ?? {})) {
-    for (const child of childNodes) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const child of nodeChildren[key]) {
       if (host.isCstNode(child)) {
         if (!allColumnRefsAreSessionConstants(host, child)) {
           return false;
@@ -1589,8 +1594,9 @@ function expressionIsSubqueryExpression(
       expr.children.expression[0] as CstNode,
     );
   }
-  for (const childNodes of Object.values(expr.children ?? {})) {
-    for (const child of childNodes) {
+  const exprChildren = expr.children ?? {};
+  for (const key in exprChildren) {
+    for (const child of exprChildren[key]) {
       if (
         host.isCstNode(child) &&
         expressionIsSubqueryExpression(host, child)
@@ -1610,8 +1616,9 @@ function nodeContainsRule(
   if (node.name === ruleName) {
     return true;
   }
-  for (const childNodes of Object.values(node.children ?? {})) {
-    for (const child of childNodes) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const child of nodeChildren[key]) {
       if (host.isCstNode(child) && nodeContainsRule(host, child, ruleName)) {
         return true;
       }
@@ -1655,8 +1662,9 @@ function groupByContainsGroupingExtension(
         return true;
       }
     }
-    for (const childNodes of Object.values(node.children ?? {})) {
-      for (const child of childNodes) {
+    const nodeChildren = node.children ?? {};
+    for (const key in nodeChildren) {
+      for (const child of nodeChildren[key]) {
         if (host.isCstNode(child)) {
           stack.push(child);
         }
@@ -1688,8 +1696,9 @@ function nodeContainsGroupingAggregate(
       }
     }
   }
-  for (const childNodes of Object.values(node.children ?? {})) {
-    for (const child of childNodes) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const child of nodeChildren[key]) {
       if (
         host.isCstNode(child) &&
         nodeContainsGroupingAggregate(host, child)
@@ -1708,8 +1717,9 @@ function nodeContainsWindowFunction(
   if (node.name === "functionCall" && node.children?.overClause) {
     return true;
   }
-  for (const childNodes of Object.values(node.children ?? {})) {
-    for (const child of childNodes) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const child of nodeChildren[key]) {
       if (host.isCstNode(child) && nodeContainsWindowFunction(host, child)) {
         return true;
       }
@@ -1741,8 +1751,9 @@ function nodeContainsAggregate(host: SqlVisitorHost, node: CstNode): boolean {
       }
     }
   }
-  for (const childNodes of Object.values(node.children ?? {})) {
-    for (const child of childNodes) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const child of nodeChildren[key]) {
       if (host.isCstNode(child) && nodeContainsAggregate(host, child)) {
         return true;
       }

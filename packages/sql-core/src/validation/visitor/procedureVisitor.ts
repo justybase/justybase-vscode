@@ -366,8 +366,9 @@ function collectOracleCstTokens(
   node: CstNode,
   result: IToken[],
 ): void {
-  for (const values of Object.values(node.children ?? {})) {
-    for (const value of values) {
+  const nodeChildren = node.children ?? {};
+  for (const key in nodeChildren) {
+    for (const value of nodeChildren[key]) {
       if (host.isToken(value)) {
         result.push(value);
       } else {
@@ -558,7 +559,9 @@ function collectDb2ProcedureTokens(
   }
   const children = (value as CstNode).children;
   if (children) {
-    Object.values(children).forEach((child) => collectDb2ProcedureTokens(host, child, result));
+    for (const key in children) {
+      collectDb2ProcedureTokens(host, children[key], result);
+    }
   }
 }
 

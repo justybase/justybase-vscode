@@ -484,7 +484,9 @@ export class SqlVisitor
   getCstSpanPosition(node: CstNode, first: IToken): TokenPosition {
     let last = first;
     const visit = (current: CstNode): void => {
-      for (const value of Object.values(current.children ?? {})) {
+      const currentChildren = current.children ?? {};
+      for (const key in currentChildren) {
+        const value = currentChildren[key];
         if (!Array.isArray(value)) continue;
         for (const child of value) {
           if (this.isToken(child)) {
@@ -585,7 +587,8 @@ export class SqlVisitor
   getFirstTokenFromCst(node: CstNode): IToken | undefined {
     const children = node.children ?? {};
 
-    for (const value of Object.values(children)) {
+    for (const key in children) {
+      const value = children[key];
       if (!Array.isArray(value)) continue;
 
       for (const child of value) {
@@ -625,7 +628,8 @@ export class SqlVisitor
   ): boolean {
     const children = node.children ?? {};
 
-    for (const value of Object.values(children)) {
+    for (const key in children) {
+      const value = children[key];
       if (!Array.isArray(value)) continue;
 
       for (const child of value) {
@@ -736,7 +740,8 @@ export class SqlVisitor
     if (node.name === targetName) return node;
 
     const children = node.children ?? {};
-    for (const value of Object.values(children)) {
+    for (const key in children) {
+      const value = children[key];
       if (!Array.isArray(value)) continue;
 
       for (const child of value) {
@@ -760,7 +765,8 @@ export class SqlVisitor
     if (node.name === targetName) return node;
 
     const children = node.children ?? {};
-    for (const value of Object.values(children)) {
+    for (const key in children) {
+      const value = children[key];
       if (!Array.isArray(value)) continue;
 
       for (const child of value) {
@@ -2070,7 +2076,7 @@ export class SqlVisitor
     finally { if (excluded) scope.removeTable(excluded); }
   }
   private visitPostgresqlChildren(ctx: Record<string, CstNode[]>): void {
-    for (const children of Object.values(ctx)) for (const child of children) {
+    for (const key in ctx) for (const child of ctx[key]) {
       if (this.isCstNode(child)) this.visit(child);
     }
   }
@@ -2119,8 +2125,9 @@ export class SqlVisitor
         return;
       }
       const cst = current as CstNode;
-      for (const childNodes of Object.values(cst.children ?? {})) {
-        for (const child of childNodes) {
+      const cstChildren = cst.children ?? {};
+      for (const key in cstChildren) {
+        for (const child of cstChildren[key]) {
           if (typeof child === "object" && child !== null && "name" in child) {
             walk(child as CstNode);
           } else if (

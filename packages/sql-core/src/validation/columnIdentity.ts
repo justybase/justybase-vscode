@@ -556,8 +556,11 @@ function childNodes(node: CstNode | undefined, name: string): CstNode[] {
 
 function allChildNodes(node: CstNode): CstNode[] {
     const nodes: CstNode[] = []
-    for (const value of Object.values(node.children ?? {}))
+    const children = node.children ?? {}
+    for (const key in children) {
+        const value = children[key]
         if (Array.isArray(value)) for (const child of value) if (isCstNode(child)) nodes.push(child)
+    }
     return nodes
 }
 
@@ -567,7 +570,9 @@ function orderedChildNodes(node: CstNode): CstNode[] {
 
 function firstOffset(node: CstNode): number {
     let best = Number.MAX_SAFE_INTEGER
-    for (const value of Object.values(node.children ?? {})) {
+    const children = node.children ?? {}
+    for (const key in children) {
+        const value = children[key]
         if (!Array.isArray(value)) continue
         for (const child of value) {
             const offset = isToken(child) ? child.startOffset : isCstNode(child) ? firstOffset(child) : Number.MAX_SAFE_INTEGER
@@ -580,8 +585,11 @@ function firstOffset(node: CstNode): number {
 function tokensOf(node: CstNode | undefined): IToken[] {
     if (!node) return []
     const tokens: IToken[] = []
-    for (const value of Object.values(node.children ?? {}))
+    const children = node.children ?? {}
+    for (const key in children) {
+        const value = children[key]
         if (Array.isArray(value)) for (const child of value) if (isToken(child)) tokens.push(child)
+    }
     return tokens
 }
 

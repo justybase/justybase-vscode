@@ -979,7 +979,8 @@ function extractLiteralFromExpression(
   }
 
   const children = literalNode.children ?? {};
-  for (const value of Object.values(children)) {
+  for (const key in children) {
+    const value = children[key];
     if (!Array.isArray(value)) {
       continue;
     }

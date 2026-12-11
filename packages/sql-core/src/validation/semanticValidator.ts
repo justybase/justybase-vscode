@@ -48,6 +48,30 @@ const SCRIPT_SCOPE_DROP_TARGET_PATTERN = new RegExp(
   "gi",
 );
 
+const DUPLICATE_CLAUSE_KEYWORDS: ReadonlySet<string> = new Set([
+  "From",
+  "Where",
+  "Join",
+  "On",
+  "Select",
+  "Insert",
+  "Update",
+  "Delete",
+  "Create",
+  "Drop",
+  "Alter",
+  "With",
+  "GroupBy",
+  "OrderBy",
+  "Having",
+  "Limit",
+  "Offset",
+  "Union",
+  "Intersect",
+  "Except",
+  "MinusSet",
+]);
+
 function normalizeDroppedRelationName(rawName: string): string {
   const parts: string[] = [];
   let current = "";
@@ -259,21 +283,26 @@ export class NetezzaSqlSemanticValidator {
         })
       : this.visitor.getErrors();
 
-    const allErrors = [
-      ...errors,
-      ...visitorErrors,
-      ...preParseWarnings,
-      ...symbolWarnings,
-    ];
-
-    // Separate errors and warnings
-    const validationErrors = allErrors.filter((e) => e.severity === "error");
-    const validationWarnings = allErrors.filter(
-      (e) =>
-        e.severity === "warning" ||
-        e.severity === "information" ||
-        e.severity === "hint",
-    );
+    // Separate errors and warnings in a single pass, preserving the source
+    // order (errors, visitor errors, pre-parse warnings, symbol warnings)
+    // and dropping severities outside the error/warning/information/hint set.
+    const validationErrors: ValidationError[] = [];
+    const validationWarnings: ValidationError[] = [];
+    const classify = (issue: ValidationError): void => {
+      if (issue.severity === "error") {
+        validationErrors.push(issue);
+      } else if (
+        issue.severity === "warning" ||
+        issue.severity === "information" ||
+        issue.severity === "hint"
+      ) {
+        validationWarnings.push(issue);
+      }
+    };
+    errors.forEach(classify);
+    visitorErrors.forEach(classify);
+    preParseWarnings.forEach(classify);
+    symbolWarnings.forEach(classify);
 
     return {
       valid: validationErrors.length === 0,
@@ -644,35 +673,12 @@ export class NetezzaSqlSemanticValidator {
       }
     }
 
-    const duplicateClauseKeywords = new Set([
-      "From",
-      "Where",
-      "Join",
-      "On",
-      "Select",
-      "Insert",
-      "Update",
-      "Delete",
-      "Create",
-      "Drop",
-      "Alter",
-      "With",
-      "GroupBy",
-      "OrderBy",
-      "Having",
-      "Limit",
-      "Offset",
-      "Union",
-      "Intersect",
-      "Except",
-      "MinusSet",
-    ]);
     for (let i = 1; i < lexResult.tokens.length; i += 1) {
       const prev = lexResult.tokens[i - 1];
       const curr = lexResult.tokens[i];
       if (
         prev.tokenType.name === curr.tokenType.name &&
-        duplicateClauseKeywords.has(curr.tokenType.name)
+        DUPLICATE_CLAUSE_KEYWORDS.has(curr.tokenType.name)
       ) {
         const startOffset = curr.startOffset ?? 0;
         const imageLen = curr.image?.length ?? 1;
@@ -757,7 +763,10 @@ export class NetezzaSqlSemanticValidator {
       }
       if ("children" in value) {
         const childNode = value as CstNode;
-        Object.values(childNode.children).forEach(visit);
+        const childChildren = childNode.children ?? {};
+        for (const key in childChildren) {
+          visit(childChildren[key]);
+        }
       }
     };
 

@@ -192,7 +192,7 @@ class SqlSymbolCollector {
         this.pushCteScope()
         try {
             this.getChildNodes(node, 'cteDefinition').forEach(definition => this.visitNode(definition))
-            const selectStatement = this.getChildNodes(node, 'selectStatement')[0]
+            const selectStatement = this.getFirstChildNode(node, 'selectStatement')
             if (selectStatement) {
                 this.visitNode(selectStatement)
             }
@@ -207,10 +207,10 @@ class SqlSymbolCollector {
             this.getChildNodes(node, 'cteDefinition').forEach(definition => this.visitNode(definition))
 
             const mainStatement =
-                this.getChildNodes(node, 'selectStatement')[0]
-                ?? this.getChildNodes(node, 'insertStatement')[0]
-                ?? this.getChildNodes(node, 'updateStatement')[0]
-                ?? this.getChildNodes(node, 'deleteStatement')[0]
+                this.getFirstChildNode(node, 'selectStatement')
+                ?? this.getFirstChildNode(node, 'insertStatement')
+                ?? this.getFirstChildNode(node, 'updateStatement')
+                ?? this.getFirstChildNode(node, 'deleteStatement')
 
             if (mainStatement) {
                 this.visitNode(mainStatement)
@@ -224,7 +224,7 @@ class SqlSymbolCollector {
         this.pushCteScope()
         try {
             this.getChildNodes(node, 'insertCteDefinition').forEach(definition => this.visitNode(definition))
-            const selectStatement = this.getChildNodes(node, 'selectStatement')[0]
+            const selectStatement = this.getFirstChildNode(node, 'selectStatement')
             if (selectStatement) {
                 this.visitNode(selectStatement)
             }
@@ -234,26 +234,26 @@ class SqlSymbolCollector {
     }
 
     private visitCteDefinition(node: CstNode): void {
-        const cteToken = this.getTokens(node, 'Identifier')[0]
+        const cteToken = this.getFirstToken(node, 'Identifier')
         if (cteToken) {
             const cteSymbol = this.createDefinition('cte', cteToken)
             this.getCurrentCteScope().set(cteSymbol.normalizedName, cteSymbol)
         }
 
-        const nestedQuery = this.getChildNodes(node, 'withStatement')[0] ?? this.getChildNodes(node, 'selectStatement')[0]
+        const nestedQuery = this.getFirstChildNode(node, 'withStatement') ?? this.getFirstChildNode(node, 'selectStatement')
         if (nestedQuery) {
             this.visitNode(nestedQuery)
         }
     }
 
     private visitInsertCteDefinition(node: CstNode): void {
-        const cteToken = this.getTokens(node, 'Identifier')[0]
+        const cteToken = this.getFirstToken(node, 'Identifier')
         if (cteToken) {
             const cteSymbol = this.createDefinition('cte', cteToken)
             this.getCurrentCteScope().set(cteSymbol.normalizedName, cteSymbol)
         }
 
-        const nestedQuery = this.getChildNodes(node, 'withStatement')[0] ?? this.getChildNodes(node, 'selectStatement')[0]
+        const nestedQuery = this.getFirstChildNode(node, 'withStatement') ?? this.getFirstChildNode(node, 'selectStatement')
         if (nestedQuery) {
             this.visitNode(nestedQuery)
         }
@@ -262,37 +262,50 @@ class SqlSymbolCollector {
     private visitSelectStatement(node: CstNode): void {
         this.pushAliasScope()
         try {
-            const bindAliases = (current: CstNode): void => {
-                if (
-                    current !== node
-                    && (current.name === 'selectStatement'
-                        || current.name === 'withStatement'
-                        || current.name === 'withAnyStatement')
-                ) {
-                    return
-                }
-                if (current.name === 'tableSource') this.bindTableSource(current, false)
-                const children = current.children ?? {}
-                for (const key in children) {
-                    const value = children[key]
-                    if (!Array.isArray(value)) continue
-                    for (let index = 0; index < value.length; index++) {
-                        const child = value[index]
-                        if (isCstNode(child)) bindAliases(child)
-                    }
-                }
+            // Pre-bind FROM aliases so references anywhere in the statement
+            // (including correlated subqueries) resolve against them. In
+            // every dialect grammar tableSource only occurs under
+            // fromClause (tableReference/joinClause/APPLY nest inside it),
+            // so the pre-pass can start there instead of walking the whole
+            // statement again. Grammars without a fromClause node keep the
+            // generic full-subtree walk.
+            const fromClauses = this.getChildNodes(node, 'fromClause')
+            if (fromClauses.length > 0) {
+                for (const fromClause of fromClauses) this.bindAliasesPrePass(fromClause, fromClause)
+            } else {
+                this.bindAliasesPrePass(node, node)
             }
-            bindAliases(node)
             this.visitChildren(node)
         } finally {
             this.popAliasScope()
         }
     }
 
+    private bindAliasesPrePass(current: CstNode, root: CstNode): void {
+        if (
+            current !== root
+            && (current.name === 'selectStatement'
+                || current.name === 'withStatement'
+                || current.name === 'withAnyStatement')
+        ) {
+            return
+        }
+        if (current.name === 'tableSource') this.bindTableSource(current, false)
+        const children = current.children ?? {}
+        for (const key in children) {
+            const value = children[key]
+            if (!Array.isArray(value)) continue
+            for (let index = 0; index < value.length; index++) {
+                const child = value[index]
+                if (isCstNode(child)) this.bindAliasesPrePass(child, root)
+            }
+        }
+    }
+
     private visitSelectClause(node: CstNode): void {
-        const intoClause = this.getChildNodes(node, 'intoClause')[0]
+        const intoClause = this.getFirstChildNode(node, 'intoClause')
         const targetIdentifier = intoClause
-            ? this.getChildNodes(intoClause, 'identifier')[0]
+            ? this.getFirstChildNode(intoClause, 'identifier')
             : undefined
         const targetToken = this.getFirstTokenFromCst(targetIdentifier)
 
@@ -305,7 +318,7 @@ class SqlSymbolCollector {
     }
 
     private visitInsertStatement(node: CstNode): void {
-        this.registerTableNameReference(this.getChildNodes(node, 'tableName')[0])
+        this.registerTableNameReference(this.getFirstChildNode(node, 'tableName'))
         this.visitChildren(node)
     }
 
@@ -333,7 +346,7 @@ class SqlSymbolCollector {
     }
 
     private visitOracleVariableDeclaration(node: CstNode): void {
-        const identifier = this.getChildNodes(node, 'identifier')[0]
+        const identifier = this.getFirstChildNode(node, 'identifier')
         const token = this.getFirstTokenFromCst(identifier)
         if (token) {
             const symbol = this.createDefinition('local_variable', token)
@@ -343,7 +356,7 @@ class SqlSymbolCollector {
     }
 
     private visitOracleProcedureArgument(node: CstNode): void {
-        const identifier = this.getChildNodes(node, 'identifier')[0]
+        const identifier = this.getFirstChildNode(node, 'identifier')
         const token = this.getFirstTokenFromCst(identifier)
         if (token) {
             const symbol = this.createDefinition('local_variable', token)
@@ -353,7 +366,7 @@ class SqlSymbolCollector {
     }
 
     private visitOracleForStatement(node: CstNode): void {
-        const identifier = this.getChildNodes(node, 'identifier')[0]
+        const identifier = this.getFirstChildNode(node, 'identifier')
         const token = this.getFirstTokenFromCst(identifier)
         if (token) {
             const symbol = this.createDefinition('local_variable', token)
@@ -363,7 +376,7 @@ class SqlSymbolCollector {
     }
 
     private visitCreateTableStatement(node: CstNode): void {
-        const tableQName = this.getChildNodes(node, 'qualifiedName')[0]
+        const tableQName = this.getFirstChildNode(node, 'qualifiedName')
         this.visitChildren(node)
         // The CTAS source sees the preceding environment, not its new target.
         this.registerCreatedTableDefinition(tableQName)
@@ -372,8 +385,8 @@ class SqlSymbolCollector {
     private visitUpdateStatement(node: CstNode): void {
         this.pushAliasScope()
         try {
-            this.registerTableNameReference(this.getChildNodes(node, 'tableName')[0])
-            const aliasOptional = this.getChildNodes(node, 'aliasOptional')[0]
+            this.registerTableNameReference(this.getFirstChildNode(node, 'tableName'))
+            const aliasOptional = this.getFirstChildNode(node, 'aliasOptional')
             this.registerAliasDefinition(aliasOptional)
             this.visitChildren(node)
         } finally {
@@ -384,8 +397,8 @@ class SqlSymbolCollector {
     private visitDeleteStatement(node: CstNode): void {
         this.pushAliasScope()
         try {
-            this.registerTableNameReference(this.getChildNodes(node, 'tableName')[0])
-            const aliasOptional = this.getChildNodes(node, 'aliasOptional')[0]
+            this.registerTableNameReference(this.getFirstChildNode(node, 'tableName'))
+            const aliasOptional = this.getFirstChildNode(node, 'aliasOptional')
             this.registerAliasDefinition(aliasOptional)
             this.visitChildren(node)
         } finally {
@@ -441,7 +454,7 @@ class SqlSymbolCollector {
     private visitDropStatement(node: CstNode): void {
         this.getChildNodes(node, 'dropTargetList').forEach(dropTargetListNode => {
             this.getChildNodes(dropTargetListNode, 'dropTarget').forEach(dropTargetNode => {
-                const qualifiedNameNode = this.getChildNodes(dropTargetNode, 'qualifiedName')[0]
+                const qualifiedNameNode = this.getFirstChildNode(dropTargetNode, 'qualifiedName')
                 this.registerCreatedTableReferenceByQualifiedName(qualifiedNameNode)
                 const identifiers = this.getQualifiedNameIdentifierTokensFromQualifiedNameNode(qualifiedNameNode)
                 const target = identifiers[identifiers.length - 1]
@@ -452,7 +465,7 @@ class SqlSymbolCollector {
     }
 
     private visitTruncateStatement(node: CstNode): void {
-        const qualifiedNameNode = this.getChildNodes(node, 'qualifiedName')[0]
+        const qualifiedNameNode = this.getFirstChildNode(node, 'qualifiedName')
         this.registerCreatedTableReferenceByQualifiedName(qualifiedNameNode)
         this.visitChildren(node)
     }
@@ -463,9 +476,10 @@ class SqlSymbolCollector {
     }
 
     private bindTableSource(node: CstNode, includeReference: boolean): void {
-        const tableNameNode = this.getChildNodes(node, 'tableName')[0]
-        const aliasOptional = this.getChildNodes(node, 'aliasOptional')[0]
-        this.registerAliasDefinition(aliasOptional)
+        const tableNameNode = this.getFirstChildNode(node, 'tableName')
+        const aliasOptional = this.getFirstChildNode(node, 'aliasOptional')
+        const aliasToken = this.getAliasToken(aliasOptional)
+        this.registerAliasDefinitionToken(aliasToken)
         if (!tableNameNode) return
         const identifiers = this.getQualifiedNameIdentifierTokens(tableNameNode)
         const token = identifiers[identifiers.length - 1]
@@ -474,11 +488,11 @@ class SqlSymbolCollector {
         const symbol = (identifiers.length === 1 ? this.resolveCte(name) : undefined) ?? this.resolveCreatedTable(this.createdRelationKey(identifiers))
         if (!symbol) {
             // An unaliased physical relation exposes its table name as a qualifier.
-            if (!this.getAliasToken(aliasOptional)) this.exposedRelationNames.add(name)
+            if (!aliasToken) this.exposedRelationNames.add(name)
             return
         }
         if (includeReference) this.addReference(symbol, token)
-        if (!this.getAliasToken(aliasOptional)) this.getCurrentAliasScope()?.set(name.toUpperCase(), symbol)
+        if (!aliasToken) this.getCurrentAliasScope()?.set(name.toUpperCase(), symbol)
     }
 
     private visitColumnReference(node: CstNode): void {
@@ -497,8 +511,8 @@ class SqlSymbolCollector {
     }
 
     private visitStarExpression(node: CstNode): void {
-        const qualifier = this.getTokens(node, 'Identifier')[0]
-            ?? this.getFirstTokenFromCst(this.getChildNodes(node, 'identifier')[0])
+        const qualifier = this.getFirstToken(node, 'Identifier')
+            ?? this.getFirstTokenFromCst(this.getFirstChildNode(node, 'identifier'))
         if (qualifier) {
             this.registerQualifierReference(qualifier)
         }
@@ -658,12 +672,22 @@ class SqlSymbolCollector {
         return value.filter((child): child is CstNode => isCstNode(child))
     }
 
-    private getTokens(node: CstNode, key: string): IToken[] {
+    private getFirstChildNode(node: CstNode, key: string): CstNode | undefined {
         const value = node.children?.[key]
-        if (!Array.isArray(value)) {
-            return []
+        if (!Array.isArray(value)) return undefined
+        for (const child of value) {
+            if (isCstNode(child)) return child
         }
-        return value.filter((child): child is IToken => isToken(child))
+        return undefined
+    }
+
+    private getFirstToken(node: CstNode, key: string): IToken | undefined {
+        const value = node.children?.[key]
+        if (!Array.isArray(value)) return undefined
+        for (const child of value) {
+            if (isToken(child)) return child
+        }
+        return undefined
     }
 
     private getOrderedTokens(node: CstNode): IToken[] {
@@ -728,13 +752,16 @@ class SqlSymbolCollector {
         }
 
         const identifierNodes = this.getChildNodes(qualifiedNameNode, 'identifier')
-        return identifierNodes
-            .map(node => this.getFirstTokenFromCst(node))
-            .filter((token): token is IToken => !!token)
+        const tokens: IToken[] = []
+        for (const identifierNode of identifierNodes) {
+            const token = this.getFirstTokenFromCst(identifierNode)
+            if (token) tokens.push(token)
+        }
+        return tokens
     }
 
     private getQualifiedNameIdentifierTokens(tableNameNode: CstNode): IToken[] {
-        const qualifiedNameNode = this.getChildNodes(tableNameNode, 'qualifiedName')[0]
+        const qualifiedNameNode = this.getFirstChildNode(tableNameNode, 'qualifiedName')
         return this.getQualifiedNameIdentifierTokensFromQualifiedNameNode(qualifiedNameNode)
     }
 
@@ -742,7 +769,7 @@ class SqlSymbolCollector {
         if (!aliasOptionalNode) {
             return undefined
         }
-        const aliasNode = this.getChildNodes(aliasOptionalNode, 'alias')[0]
+        const aliasNode = this.getFirstChildNode(aliasOptionalNode, 'alias')
         if (!aliasNode) {
             return undefined
         }
@@ -800,7 +827,7 @@ class SqlSymbolCollector {
         if (!tableNameNode) {
             return
         }
-        const qualifiedNameNode = this.getChildNodes(tableNameNode, 'qualifiedName')[0]
+        const qualifiedNameNode = this.getFirstChildNode(tableNameNode, 'qualifiedName')
         this.registerCreatedTableReferenceByQualifiedName(qualifiedNameNode)
     }
 

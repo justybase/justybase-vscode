@@ -77,7 +77,9 @@ function addColumnReferenceRoles(node: CstNode, roles: SqlSemanticIdentifierOccu
 function visit(node: CstNode, roles: SqlSemanticIdentifierOccurrence[]): void {
     if (node.name === 'tableName') addQualifiedTableRoles(node, roles)
     if (node.name === 'columnReference') addColumnReferenceRoles(node, roles)
-    for (const value of Object.values(node.children)) {
+    const children = node.children ?? {}
+    for (const key in children) {
+        const value = children[key]
         if (!Array.isArray(value)) continue
         for (const child of value) if (isCstNode(child)) visit(child, roles)
     }
