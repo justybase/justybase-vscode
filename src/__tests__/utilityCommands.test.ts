@@ -514,6 +514,35 @@ describe('commands/schema/utilityCommands', () => {
             expect(mockDeps.schemaTreeView.reveal).toHaveBeenCalled();
         });
 
+        it('reveals an object when the payload database carries the @NZEX@ cache marker', async () => {
+            (mockDeps.metadataCache.findObjectWithType as jest.Mock).mockReturnValue(undefined);
+            mockedRunQueryRaw.mockResolvedValue({
+                data: [['DIMACCOUNT', 'TABLE', 'ADMIN', 123]],
+                columns: [{ name: 'OBJNAME' }, { name: 'OBJTYPE' }, { name: 'SCHEMA' }, { name: 'OBJID' }],
+            });
+            mockedQueryResultToRows.mockReturnValue([
+                { OBJNAME: 'DIMACCOUNT', OBJTYPE: 'TABLE', SCHEMA: 'ADMIN', OBJID: 123 },
+            ]);
+
+            const handler = getCommandHandler('netezza.revealInSchema');
+            await handler({
+                name: 'DIMACCOUNT',
+                database: buildNetezzaCacheDatabasePart('JUST_DATA'),
+                schema: 'ADMIN',
+                objType: 'TABLE',
+                connectionName: 'test-connection',
+            });
+
+            const sql = mockedRunQueryRaw.mock.calls[0][1] as string;
+            expect(sql).not.toContain('@NZEX@');
+            expect(sql).toContain('FROM JUST_DATA.._V_OBJECT_DATA');
+            expect(sql).toContain("DBNAME = 'JUST_DATA'");
+            expect(mockDeps.schemaTreeView.reveal).toHaveBeenCalled();
+            expect(mockedShowWarningMessage).not.toHaveBeenCalledWith(
+                expect.stringContaining('Could not find')
+            );
+        });
+
         it('should use dialect metadata queries for MySQL reveal lookups', async () => {
             (mockDeps.metadataCache.findObjectWithType as jest.Mock).mockReturnValue(null);
             (mockDeps.connectionManager.getConnectionDatabaseKind as jest.Mock).mockReturnValue('mysql');

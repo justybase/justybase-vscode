@@ -179,7 +179,6 @@ export type {
     SchemaSearchConnectionOption,
     SchemaSearchHostToWebviewMessage,
     SchemaSearchInboundMessage,
-    SchemaSearchLayoutMode,
     SchemaSearchNavigateTarget,
     SchemaSearchOutboundMessage,
     SchemaSearchPersistedState,

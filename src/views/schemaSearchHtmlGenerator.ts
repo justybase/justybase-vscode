@@ -30,13 +30,15 @@ export class SchemaSearchHtmlGenerator {
                 background-color: var(--vscode-dropdown-background, var(--vscode-input-background));
                 color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
                 border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, var(--vscode-panel-border)));
-                padding: 3px 6px;
+                padding: 1px 4px;
                 border-radius: 2px;
                 cursor: pointer;
                 font-size: 12px;
+                line-height: 16px;
                 font-family: var(--vscode-font-family);
                 outline: none;
                 max-width: 100%;
+                min-width: 0;
             }
             select:focus-visible {
                 border-color: var(--vscode-focusBorder);
@@ -54,19 +56,24 @@ export class SchemaSearchHtmlGenerator {
             }
             .search-box {
                 display: flex;
-                gap: 5px;
-                padding: 8px 10px;
+                gap: 4px;
+                padding: 6px 8px 2px;
                 flex-shrink: 0;
-                border-bottom: 1px solid var(--vscode-panel-border);
                 background-color: var(--vscode-sideBar-background);
             }
             input {
                 flex-grow: 1;
-                padding: 4px 8px;
+                min-width: 0;
+                padding: 2px 6px;
                 background: var(--vscode-input-background);
                 color: var(--vscode-input-foreground);
                 border: 1px solid var(--vscode-input-border);
-                font-size: 12px;
+                font-size: var(--vscode-font-size);
+                line-height: 18px;
+            }
+            input[type="checkbox"] {
+                margin: 0;
+                flex-shrink: 0;
             }
             button {
                 display: inline-flex;
@@ -76,23 +83,30 @@ export class SchemaSearchHtmlGenerator {
                 background-color: var(--vscode-button-secondaryBackground);
                 color: var(--vscode-button-secondaryForeground);
                 border: 1px solid var(--vscode-contrastBorder, transparent);
-                padding: 4px 10px;
+                padding: 1px 8px;
                 cursor: pointer;
                 border-radius: 2px;
                 font-family: var(--vscode-font-family);
                 font-size: 12px;
                 line-height: 18px;
+                flex-shrink: 0;
             }
             button:hover { background-color: var(--vscode-button-secondaryHoverBackground); }
             button.primary { background-color: var(--vscode-button-background); color: var(--vscode-button-foreground); }
             button.primary:hover { background-color: var(--vscode-button-hoverBackground); }
             button:disabled { opacity: 0.6; cursor: default; }
             #status {
-                padding: 4px 12px;
+                padding: 2px 8px 4px 22px;
                 flex-shrink: 0;
                 font-size: 11px;
+                line-height: 16px;
                 color: var(--vscode-descriptionForeground);
-                min-height: 18px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            #status:empty {
+                display: none;
             }
             #status.status-error { color: var(--vscode-errorForeground); }
             #status.status-warning { color: var(--vscode-editorWarning-foreground, var(--vscode-descriptionForeground)); }
@@ -107,57 +121,58 @@ export class SchemaSearchHtmlGenerator {
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                padding: 32px 16px;
+                padding: 16px 12px;
                 text-align: center;
                 color: var(--vscode-descriptionForeground);
-                gap: 8px;
+                gap: 4px;
             }
             .empty-state-icon {
-                font-size: 28px;
+                font-size: 18px;
                 opacity: 0.7;
             }
             .empty-state-title {
-                font-size: 13px;
+                font-size: 12px;
                 font-weight: 600;
                 color: var(--vscode-foreground);
             }
             .empty-state-detail {
-                font-size: 12px;
+                font-size: 11px;
                 max-width: 260px;
                 line-height: 1.4;
             }
             .results-inner {
-                padding: 6px 8px 12px;
+                padding: 0 0 8px;
             }
             .result-group {
-                margin-bottom: 10px;
-                border: 1px solid var(--vscode-panel-border);
-                border-radius: 6px;
-                overflow: hidden;
-                background: var(--vscode-editor-background);
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+                margin: 0;
+                background: transparent;
+            }
+            .result-group + .result-group {
+                border-top: 1px solid color-mix(in srgb, var(--vscode-panel-border) 55%, transparent);
             }
             .result-group.group-priority-table { --group-accent: var(--vscode-symbolIcon-classForeground, #4ec9b0); }
             .result-group.group-priority-view { --group-accent: var(--vscode-symbolIcon-interfaceForeground, #75beff); }
             .result-group.group-priority-column { --group-accent: var(--vscode-symbolIcon-fieldForeground, #b180d7); }
             .result-group.group-priority-other { --group-accent: var(--vscode-descriptionForeground); }
             .group-header {
-                padding: 9px 12px;
+                padding: 1px 8px 1px 2px;
+                min-height: 22px;
+                box-sizing: border-box;
                 font-weight: 600;
-                font-size: 12px;
-                letter-spacing: 0.02em;
+                font-size: 11px;
+                letter-spacing: 0.04em;
                 text-transform: uppercase;
-                background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editor-inactiveSelectionBackground));
-                border-bottom: 1px solid var(--vscode-panel-border);
-                border-left: 3px solid var(--group-accent, var(--vscode-focusBorder));
+                color: var(--vscode-foreground);
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
+                gap: 8px;
                 cursor: pointer;
                 user-select: none;
                 position: sticky;
                 top: 0;
                 z-index: 10;
+                background: var(--vscode-sideBar-background);
             }
             .group-header:hover {
                 background: var(--vscode-list-hoverBackground);
@@ -165,36 +180,43 @@ export class SchemaSearchHtmlGenerator {
             .group-header-label {
                 display: flex;
                 align-items: center;
-                gap: 8px;
+                gap: 4px;
+                min-width: 0;
+                overflow: hidden;
+                white-space: nowrap;
+                text-overflow: ellipsis;
             }
             .group-type-icon {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 18px;
-                height: 18px;
-                border-radius: 4px;
-                font-size: 11px;
-                background: color-mix(in srgb, var(--group-accent) 18%, transparent);
+                width: 16px;
+                height: 16px;
+                font-size: 13px;
+                line-height: 16px;
                 color: var(--group-accent);
                 flex-shrink: 0;
             }
             .group-count {
-                background: var(--vscode-badge-background);
-                color: var(--vscode-badge-foreground);
-                padding: 2px 8px;
-                border-radius: 10px;
-                font-size: 10px;
-                font-weight: 600;
-                min-width: 20px;
-                text-align: center;
+                color: var(--vscode-descriptionForeground);
+                font-size: 11px;
+                font-weight: 400;
+                letter-spacing: 0;
+                flex-shrink: 0;
+            }
+            .group-toggle {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 16px;
+                height: 16px;
+                flex-shrink: 0;
             }
             .group-toggle::before {
                 content: '▼';
                 display: inline-block;
-                font-size: 9px;
-                width: 12px;
-                transition: transform 0.2s;
+                font-size: 8px;
+                transition: transform 0.15s;
             }
             .group-toggle.collapsed::before {
                 transform: rotate(-90deg);
@@ -203,30 +225,15 @@ export class SchemaSearchHtmlGenerator {
                 display: none;
             }
             .result-row {
-                padding: 9px 12px 9px 14px;
-                border-bottom: 1px solid color-mix(in srgb, var(--vscode-panel-border) 70%, transparent);
-                border-left: 2px solid transparent;
+                padding: 1px 8px 1px 22px;
                 display: flex;
                 flex-direction: column;
-                gap: 3px;
                 cursor: pointer;
-                transition: background-color 0.12s ease, border-left-color 0.12s ease;
-            }
-            .result-row:last-child {
-                border-bottom: none;
             }
             .result-row:hover,
             .result-row:focus-visible {
                 background: var(--vscode-list-hoverBackground);
             }
-            .result-row.row-priority-table:hover,
-            .result-row.row-priority-table:focus-visible { border-left-color: var(--vscode-symbolIcon-classForeground, #4ec9b0); }
-            .result-row.row-priority-view:hover,
-            .result-row.row-priority-view:focus-visible { border-left-color: var(--vscode-symbolIcon-interfaceForeground, #75beff); }
-            .result-row.row-priority-column:hover,
-            .result-row.row-priority-column:focus-visible { border-left-color: var(--vscode-symbolIcon-fieldForeground, #b180d7); }
-            .result-row.row-priority-other:hover,
-            .result-row.row-priority-other:focus-visible { border-left-color: var(--vscode-descriptionForeground); }
             .result-row:focus-visible {
                 outline: 1px solid var(--vscode-focusBorder);
                 outline-offset: -1px;
@@ -234,64 +241,75 @@ export class SchemaSearchHtmlGenerator {
             .result-row-main {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
-                gap: 8px;
+                gap: 6px;
                 min-width: 0;
+                min-height: 20px;
+                line-height: 20px;
+            }
+            .result-badges {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                margin-left: auto;
+                flex-shrink: 0;
             }
             .result-name {
-                font-weight: 600;
-                font-size: 13px;
+                font-weight: 400;
+                font-size: var(--vscode-font-size);
                 color: var(--vscode-foreground);
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
-            }
-            .result-row:hover .result-name,
-            .result-row:focus-visible .result-name {
-                color: var(--vscode-textLink-foreground);
+                flex-shrink: 0;
+                max-width: 60%;
             }
             .result-meta {
-                font-size: 11px;
+                font-size: calc(var(--vscode-font-size) - 1px);
+                line-height: 20px;
                 color: var(--vscode-descriptionForeground);
                 display: flex;
-                flex-wrap: wrap;
+                flex-wrap: nowrap;
                 align-items: center;
                 gap: 4px;
-                line-height: 1.35;
+                min-width: 0;
+                overflow: hidden;
+                white-space: nowrap;
+                flex: 1 1 auto;
+            }
+            .result-meta > * {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                flex-shrink: 1;
+            }
+            .result-meta .cache-badge {
+                flex-shrink: 0;
             }
             .snippet-line {
-                margin-top: 2px;
                 font-family: var(--vscode-editor-font-family, monospace);
-                font-size: 11px;
+                font-size: calc(var(--vscode-font-size) - 1px);
+                line-height: 16px;
                 color: var(--vscode-descriptionForeground);
-                white-space: pre-wrap;
-                word-break: break-word;
-                opacity: 0.9;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
             .meta-separator {
                 opacity: 0.45;
                 user-select: none;
+                flex-shrink: 0;
             }
             .meta-path {
-                font-family: var(--vscode-editor-font-family, monospace);
-                font-size: 10.5px;
-            }
-            .type-badge {
-                font-size: 10px;
-                background: var(--vscode-badge-background);
-                color: var(--vscode-badge-foreground);
-                padding: 1px 6px;
-                border-radius: 3px;
-                flex-shrink: 0;
+                font-size: inherit;
             }
             .cache-badge {
-                background-color: var(--vscode-badge-background);
-                color: var(--vscode-badge-foreground);
-                padding: 1px 6px;
-                border-radius: 4px;
-                font-size: 10px;
+                font-size: 11px;
+                line-height: 16px;
+                color: var(--vscode-descriptionForeground);
+                background: transparent;
+                padding: 0 2px;
                 flex-shrink: 0;
-                border: 1px solid var(--vscode-contrastBorder, transparent);
+                white-space: nowrap;
             }
             .spinner {
                 border: 2px solid transparent;
@@ -311,10 +329,10 @@ export class SchemaSearchHtmlGenerator {
             .options-row {
                 display: flex;
                 align-items: center;
-                gap: 8px;
-                padding: 5px 10px;
+                flex-wrap: wrap;
+                gap: 4px 6px;
+                padding: 2px 8px 4px;
                 font-size: 12px;
-                border-bottom: 1px solid var(--vscode-panel-border);
                 background-color: var(--vscode-sideBar-background);
             }
             .options-row label {
@@ -322,91 +340,109 @@ export class SchemaSearchHtmlGenerator {
                 align-items: center;
                 gap: 4px;
                 cursor: pointer;
+                flex-shrink: 0;
             }
-            #sourceModeSelect {
-                max-width: 130px;
+            .options-row label.grow-label {
+                flex: 1 1 130px;
+                max-width: 260px;
+                min-width: 0;
+            }
+            .options-row label.grow-label select {
+                flex: 1 1 auto;
                 text-overflow: ellipsis;
+            }
+            .controls-cluster {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                margin-left: auto;
+                flex-shrink: 0;
+                flex-wrap: nowrap;
+            }
+            .toggle-check {
+                position: relative;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 24px;
+                height: 22px;
+                padding: 0 6px;
+                border: 1px solid var(--vscode-panel-border);
+                border-radius: 2px;
+                cursor: pointer;
+                color: var(--vscode-descriptionForeground);
+                font-size: 11px;
+                font-weight: 600;
+                line-height: 1;
+                user-select: none;
+                box-sizing: border-box;
+            }
+            .toggle-check input {
+                position: absolute;
+                inset: 0;
+                opacity: 0;
+                margin: 0;
+                cursor: pointer;
+            }
+            .toggle-check:hover {
+                color: var(--vscode-foreground);
+                background: var(--vscode-list-hoverBackground);
+            }
+            .toggle-check:has(input:checked) {
+                color: var(--vscode-foreground);
+                border-color: var(--vscode-focusBorder);
+                background: color-mix(in srgb, var(--vscode-focusBorder) 16%, transparent);
+            }
+            .toggle-check:has(input:focus-visible) {
+                outline: 1px solid var(--vscode-focusBorder);
+                outline-offset: -1px;
+            }
+            .whole-word-icon {
+                text-decoration: underline;
+                text-underline-offset: 2px;
+            }
+            .icon-btn {
+                width: 24px;
+                height: 22px;
+                padding: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                background: transparent;
+                border: 1px solid transparent;
+                color: var(--vscode-foreground);
+            }
+            .icon-btn:hover {
+                background: var(--vscode-list-hoverBackground);
+            }
+            @media (max-width: 560px) {
+                .options-row label.grow-label {
+                    max-width: none;
+                }
+            }
+            @media (max-width: 320px) {
+                .controls-cluster {
+                    flex-wrap: wrap;
+                    margin-left: 0;
+                }
+                .options-row label.grow-label {
+                    flex-basis: 100%;
+                    max-width: none;
+                }
             }
             .searching-indicator {
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                padding: 20px;
+                padding: 12px;
                 color: var(--vscode-descriptionForeground);
-            }
-            .compact-group-header.group-priority-table { --group-accent: var(--vscode-symbolIcon-classForeground, #4ec9b0); }
-            .compact-group-header.group-priority-view { --group-accent: var(--vscode-symbolIcon-interfaceForeground, #75beff); }
-            .compact-group-header.group-priority-column { --group-accent: var(--vscode-symbolIcon-fieldForeground, #b180d7); }
-            .compact-group-header.group-priority-other { --group-accent: var(--vscode-descriptionForeground); }
-            .compact-table {
-                width: 100%;
-                border-collapse: collapse;
-                table-layout: fixed;
-                border: 1px solid var(--vscode-panel-border);
-                border-radius: 6px;
-                overflow: hidden;
-            }
-            .compact-table th {
-                background: var(--vscode-editor-background);
-                position: sticky;
-                top: 0;
-                z-index: 10;
-                text-align: left;
-                padding: 6px 10px;
-                font-size: 11px;
-                border-bottom: 1px solid var(--vscode-panel-border);
-                font-weight: 600;
-                color: var(--vscode-descriptionForeground);
-                resize: horizontal;
-                overflow: auto;
-            }
-            .compact-row {
-                border-bottom: 1px solid var(--vscode-panel-border);
-                cursor: pointer;
-            }
-            .compact-row:hover {
-                background: var(--vscode-list-hoverBackground);
-            }
-            .compact-row.expanded {
-                background: var(--vscode-list-activeSelectionBackground);
-                color: var(--vscode-list-activeSelectionForeground);
-            }
-            .compact-cell {
-                padding: 4px 10px;
-                font-size: 12px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-            .compact-cell.type-cell { width: 70px; }
-            .compact-cell.name-cell { width: 30%; font-weight: 600; color: var(--vscode-textLink-foreground); }
-            .compact-cell.db-cell, .compact-cell.schema-cell { width: 15%; }
-            .row-details {
-                padding: 12px 10px 12px 40px;
-                background: var(--vscode-editor-inactiveSelectionBackground);
-                border-bottom: 1px solid var(--vscode-panel-border);
-                font-size: 12px;
-            }
-            .details-grid {
-                display: grid;
-                grid-template-columns: max-content 1fr;
-                gap: 6px 16px;
-                margin-bottom: 10px;
-            }
-            .details-label {
-                font-weight: 600;
-                color: var(--vscode-descriptionForeground);
-            }
-            .action-btn {
-                padding: 4px 12px;
             }
             .facet-row {
                 display: flex;
-                gap: 10px;
-                padding: 6px 10px;
-                border-bottom: 1px solid var(--vscode-panel-border);
+                gap: 4px 8px;
+                padding: 2px 8px 4px;
                 flex-wrap: wrap;
-                font-size: 11px;
+                font-size: 12px;
                 background: var(--vscode-sideBar-background);
                 flex-shrink: 0;
             }
@@ -415,9 +451,12 @@ export class SchemaSearchHtmlGenerator {
                 align-items: center;
                 gap: 4px;
                 color: var(--vscode-foreground);
+                flex: 1 1 80px;
+                min-width: 0;
             }
             .facet-row select {
-                min-width: 72px;
+                flex: 1 1 auto;
+                min-width: 0;
             }
             .empty-state-compact {
                 padding: 12px 16px 16px;
@@ -439,9 +478,8 @@ export class SchemaSearchHtmlGenerator {
             <button id="resetBtn" title="Reset search">↺</button>
         </div>
         <div class="options-row">
-            <label>
-                Mode:
-                <select id="sourceModeSelect">
+            <label class="grow-label">
+                <select id="sourceModeSelect" aria-label="Search mode" title="Search mode">
                     <option value="">Objects Only</option>
                     <option value="raw">Source: Raw</option>
                     <option value="objectsRaw">Objects + Source Raw</option>
@@ -449,34 +487,27 @@ export class SchemaSearchHtmlGenerator {
                     <option value="noCommentsNoLiterals">Source: No Comments / Strings</option>
                 </select>
             </label>
-            <label title="Match case exactly (source modes only)">
-                <input type="checkbox" id="caseSensitiveToggle" />
-                Case
-            </label>
-            <label title="Match whole words only (source modes only)">
-                <input type="checkbox" id="wholeWordToggle" />
-                Word
-            </label>
-            <label title="Treat the search text as a regular expression (source modes only)">
-                <input type="checkbox" id="regexToggle" />
-                Regex
-            </label>
-            <label>
-                Layout:
-                <select id="layoutSelect">
-                    <option value="standard" selected>Standard List</option>
-                    <option value="compact">Compact Grid</option>
-                </select>
-            </label>
-            <div style="display: flex; gap: 4px; margin-left: auto;">
-                <button id="exportXlsbBtn" class="secondary" title="Export to XLSB" style="padding: 2px 6px;">📥</button>
-                <button id="settingsToggleBtn" class="secondary" title="Search Settings" style="padding: 2px 6px;">⚙️</button>
+            <div class="controls-cluster">
+                <label class="toggle-check" title="Match Case (source modes only)">
+                    <input type="checkbox" id="caseSensitiveToggle" aria-label="Match Case" />
+                    <span aria-hidden="true">Aa</span>
+                </label>
+                <label class="toggle-check" title="Match Whole Word (source modes only)">
+                    <input type="checkbox" id="wholeWordToggle" aria-label="Match Whole Word" />
+                    <span aria-hidden="true" class="whole-word-icon">ab</span>
+                </label>
+                <label class="toggle-check" title="Use Regular Expression (source modes only)">
+                    <input type="checkbox" id="regexToggle" aria-label="Use Regular Expression" />
+                    <span aria-hidden="true">.*</span>
+                </label>
+                <button id="exportXlsbBtn" class="icon-btn" title="Export to XLSB" aria-label="Export to XLSB"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 1.8v7.6"/><path d="m4.7 6.4 3.3 3.3 3.3-3.3"/><path d="M2.4 12.2v1.6h11.2v-1.6"/></svg></button>
+                <button id="settingsToggleBtn" class="icon-btn" title="Search Settings" aria-label="Search Settings"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M1.8 5h12.4M1.8 11h12.4"/><circle cx="5.4" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="10.6" cy="11" r="1.7" fill="currentColor" stroke="none"/></svg></button>
             </div>
         </div>
-        <div id="advancedOptions" style="display: none; padding: 5px 10px; border-bottom: 1px solid var(--vscode-panel-border); background: var(--vscode-editor-inactiveSelectionBackground); font-size: 12px; gap: 10px; flex-wrap: wrap;">
-            <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
+        <div id="advancedOptions" style="display: none; padding: 4px 8px; background-color: var(--vscode-sideBar-background); font-size: 12px; gap: 4px 10px; flex-wrap: wrap;">
+            <label style="display: flex; align-items: center; gap: 4px; cursor: pointer; flex: 1 1 180px; min-width: 0;">
                 Connection:
-                <select id="connectionSelect" style="min-width: 220px;">
+                <select id="connectionSelect" style="flex: 1 1 auto; min-width: 0;">
                     <option value="">Auto (Active SQL tab / Active connection)</option>
                 </select>
             </label>
@@ -491,21 +522,18 @@ export class SchemaSearchHtmlGenerator {
         </div>
         <div id="facetRow" class="facet-row" style="display: none;">
             <label>
-                Type:
-                <select id="typeFilter">
-                    <option value="">All</option>
+                <select id="typeFilter" data-all-label="Type" aria-label="Filter by type" title="Filter by type">
+                    <option value="">Type: All</option>
                 </select>
             </label>
             <label>
-                Schema:
-                <select id="schemaFilter">
-                    <option value="">All</option>
+                <select id="schemaFilter" data-all-label="Schema" aria-label="Filter by schema" title="Filter by schema">
+                    <option value="">Schema: All</option>
                 </select>
             </label>
             <label>
-                Match:
-                <select id="matchTypeFilter">
-                    <option value="">All</option>
+                <select id="matchTypeFilter" data-all-label="Match" aria-label="Filter by match type" title="Filter by match type">
+                    <option value="">Match: All</option>
                 </select>
             </label>
         </div>
@@ -532,7 +560,6 @@ export class SchemaSearchHtmlGenerator {
                 const resetBtn = document.getElementById('resetBtn');
                 const sourceModeSelect = document.getElementById('sourceModeSelect');
                 const connectionSelect = document.getElementById('connectionSelect');
-                const layoutSelect = document.getElementById('layoutSelect');
                 const resultsList = document.getElementById('resultsList');
                 const status = document.getElementById('status');
                 const facetRow = document.getElementById('facetRow');
@@ -637,7 +664,6 @@ export class SchemaSearchHtmlGenerator {
                     // Different session or no state - start fresh (VS Code was restarted)
                     state = { 
                         sessionId: currentSessionId,
-                        layout: 'standard', 
                         sortBy: 'db_name',
                         searchTerm: '',
                         sourceMode: '',
@@ -650,7 +676,6 @@ export class SchemaSearchHtmlGenerator {
                 }
                 
                 // Restore UI state from persisted state
-                layoutSelect.value = state.layout || 'standard';
                 const sortSelect = document.getElementById('sortSelect');
                 sortSelect.value = state.sortBy || 'db_name';
                 searchInput.value = state.searchTerm || '';
@@ -676,7 +701,6 @@ export class SchemaSearchHtmlGenerator {
                     vscode.setState({
                         ...currentState,
                         sessionId: currentSessionId,
-                        layout: layoutSelect.value,
                         sortBy: sortSelect.value,
                         searchTerm: searchInput.value,
                         sourceMode: sourceModeSelect.value,
@@ -690,7 +714,8 @@ export class SchemaSearchHtmlGenerator {
 
                 function populateFacetSelect(select, values, selectedValue) {
                     const current = selectedValue || select.value || '';
-                    select.innerHTML = '<option value="">All</option>';
+                    const allLabel = select.getAttribute('data-all-label');
+                    select.innerHTML = '<option value="">' + (allLabel ? allLabel + ': All' : 'All') + '</option>';
                     values.forEach(value => {
                         const option = document.createElement('option');
                         option.value = value;
@@ -767,14 +792,6 @@ export class SchemaSearchHtmlGenerator {
                     }
                 });
 
-                layoutSelect.addEventListener('change', () => {
-                    saveState();
-                    if (allResults.length > 0) {
-                        renderResults(allResults);
-                        updateResultStatus();
-                    }
-                });
-                
                 // Save search term on input change
                 searchInput.addEventListener('input', () => {
                     const currentState = vscode.getState() || {};
@@ -956,7 +973,6 @@ export class SchemaSearchHtmlGenerator {
                             status.textContent = '';
                             vscode.setState({ 
                                 sessionId: currentSessionId,
-                                layout: layoutSelect.value, 
                                 sortBy: sortSelect.value,
                                 searchTerm: '',
                                 sourceMode: sourceModeSelect.value,
@@ -1019,9 +1035,17 @@ export class SchemaSearchHtmlGenerator {
                 /**
                  * @param {SchemaSearchResultItem} item
                  */
+                function displayIdentifier(value) {
+                    const trimmed = (value || '').trim();
+                    if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+                        return trimmed.slice(1, -1).replace(/""/g, '"');
+                    }
+                    return trimmed;
+                }
+
                 function formatQualifiedPath(item) {
-                    const db = (item.DATABASE || '').trim();
-                    const schema = (item.SCHEMA || '').trim();
+                    const db = displayIdentifier(item.DATABASE);
+                    const schema = displayIdentifier(item.SCHEMA);
                     if (db && schema) {
                         return db + '.' + schema;
                     }
@@ -1127,11 +1151,7 @@ export class SchemaSearchHtmlGenerator {
                     inner.className = 'results-inner';
                     resultsList.appendChild(inner);
 
-                    if (layoutSelect.value === 'compact') {
-                        renderCompactResults(results, inner);
-                    } else {
-                        renderStandardResults(results, inner);
-                    }
+                    renderStandardResults(results, inner);
                 }
 
                 function renderStandardResults(results, container) {
@@ -1190,10 +1210,10 @@ export class SchemaSearchHtmlGenerator {
                             if (item.PARENT) {
                                 metaParts.push('<span>Parent: ' + safeParent + '</span>');
                             }
-                            if (item.DESCRIPTION && item.DESCRIPTION !== 'Result from Cache') {
-                                metaParts.push('<span style="font-style: italic;">' + safeDescription + '</span>');
+                            if (item.DESCRIPTION && item.DESCRIPTION !== 'Result from Cache' && item.DESCRIPTION !== 'Recent object') {
+                                metaParts.push('<span title="' + safeDescription + '">' + safeDescription + '</span>');
                             }
-                            if (item.MATCH_TYPE && item.MATCH_TYPE !== 'NAME') {
+                            if (item.MATCH_TYPE && item.MATCH_TYPE !== 'NAME' && item.MATCH_TYPE !== 'RECENT') {
                                 metaParts.push('<span class="cache-badge">' + escapeHtml(item.MATCH_TYPE) + '</span>');
                             }
                             const metaHtml = metaParts.join('<span class="meta-separator">·</span>');
@@ -1209,12 +1229,13 @@ export class SchemaSearchHtmlGenerator {
                                 ? '<div class="snippet-line" title="' + escapeHtml(item.SNIPPET) + '">' + escapeHtml(item.SNIPPET) + '</div>'
                                 : '';
 
+                            row.title = (item.NAME || '') + (safePath ? ' (' + formatQualifiedPath(item) + ')' : '');
                             row.innerHTML = \`
                                 <div class="result-row-main">
-                                    <span class="result-name">\${safeName}</span>
-                                    \${badgesHtml}
+                                    <span class="result-name" title="\${safeName}">\${safeName}</span>
+                                    <span class="result-meta">\${metaHtml}</span>
+                                    \${badgesHtml ? '<span class="result-badges">' + badgesHtml + '</span>' : ''}
                                 </div>
-                                <div class="result-meta">\${metaHtml}</div>
                                 \${snippetHtml}
                             \`;
 
@@ -1227,134 +1248,6 @@ export class SchemaSearchHtmlGenerator {
                     });
                 }
 
-                function renderCompactResults(results, container) {
-                    const sortVal = sortSelect.value;
-                    const table = document.createElement('table');
-                    table.className = 'compact-table';
-                    table.innerHTML = \`
-                        <thead>
-                            <tr>
-                                <th class="compact-cell type-cell">Type</th>
-                                <th class="compact-cell name-cell">Name</th>
-                                <th class="compact-cell db-cell">Database</th>
-                                <th class="compact-cell schema-cell">Schema</th>
-                                <th class="compact-cell desc-cell">Description</th>
-                            </tr>
-                        </thead>
-                    \`;
-                    
-                    const groups = {};
-                    results.forEach(item => {
-                        if (!groups[item.TYPE]) groups[item.TYPE] = [];
-                        groups[item.TYPE].push(item);
-                    });
-                    const sortedTypes = Object.keys(groups).sort(compareObjectTypesByPriority);
-
-                    sortedTypes.forEach(type => {
-                        const typeGroup = sortItemsWithinGroup(groups[type], sortVal);
-                        const category = getObjectTypeCategory(type);
-
-                        const headerTbody = document.createElement('tbody');
-                        const headerTr = document.createElement('tr');
-                        headerTr.className = 'group-header-row';
-                        headerTr.innerHTML = \`
-                            <td colspan="5" class="compact-group-header group-priority-\${category}" style="padding: 8px 10px; font-weight: 600; color: var(--vscode-foreground); background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editor-inactiveSelectionBackground)); border-bottom: 1px solid var(--vscode-panel-border); border-left: 3px solid var(--group-accent, var(--vscode-focusBorder)); cursor: pointer;">
-                                <span class="group-toggle"></span>
-                                <span class="group-type-icon" aria-hidden="true">\${getTypeGroupIcon(type)}</span>
-                                \${escapeHtml(type)}
-                                <span class="group-count">\${typeGroup.length}</span>
-                            </td>
-                        \`;
-                        headerTbody.appendChild(headerTr);
-                        table.appendChild(headerTbody);
-
-                        const contentTbody = document.createElement('tbody');
-                        
-                        headerTr.onclick = () => {
-                            const toggle = headerTr.querySelector('.group-toggle');
-                            toggle.classList.toggle('collapsed');
-                            contentTbody.style.display = toggle.classList.contains('collapsed') ? 'none' : '';
-                        };
-
-                        typeGroup.forEach(item => {
-                            const tr = document.createElement('tr');
-                            tr.className = 'compact-row';
-                            
-                            let displayDesc = item.DESCRIPTION;
-                            if (displayDesc === 'Result from Cache') displayDesc = 'Cached';
-                            const safeType = escapeHtml(item.TYPE);
-                            const safeName = escapeHtml(item.NAME);
-                            const safeDatabase = escapeHtml(item.DATABASE);
-                            const safeSchema = escapeHtml(item.SCHEMA);
-                            const safeDisplayDesc = escapeHtml(displayDesc || '');
-                            
-                            tr.innerHTML = \`
-                                <td class="compact-cell type-cell"><span class="type-badge">\${safeType}</span></td>
-                                <td class="compact-cell name-cell" title="\${safeName}">\${safeName}</td>
-                                <td class="compact-cell db-cell" title="\${safeDatabase}">\${safeDatabase}</td>
-                                <td class="compact-cell schema-cell" title="\${safeSchema}">\${safeSchema}</td>
-                                <td class="compact-cell desc-cell" title="\${safeDisplayDesc}">\${safeDisplayDesc}</td>
-                            \`;
-                            
-                            const detailTr = document.createElement('tr');
-                            detailTr.style.display = 'none';
-                            const detailTd = document.createElement('td');
-                            detailTd.colSpan = 5;
-                            detailTd.className = 'row-details';
-                            const safeDetailName = escapeHtml(item.NAME);
-                            const safeDetailType = escapeHtml(item.TYPE);
-                            const safeDetailDatabase = escapeHtml(item.DATABASE);
-                            const safeDetailSchema = escapeHtml(item.SCHEMA);
-                            const safeDetailParent = escapeHtml(item.PARENT);
-                            const safeDetailDescription = escapeHtml(item.DESCRIPTION);
-                            
-                            let detailsHtml = '<div class="details-grid">';
-                            detailsHtml += \`<div class="details-label">Object Name:</div><div>\${safeDetailName}</div>\`;
-                            detailsHtml += \`<div class="details-label">Type:</div><div>\${safeDetailType}</div>\`;
-                            detailsHtml += \`<div class="details-label">Database:</div><div>\${safeDetailDatabase}</div>\`;
-                            detailsHtml += \`<div class="details-label">Schema:</div><div>\${safeDetailSchema}</div>\`;
-                            if (item.PARENT) detailsHtml += \`<div class="details-label">Parent:</div><div>\${safeDetailParent}</div>\`;
-                            if (item.DESCRIPTION && item.DESCRIPTION !== 'Result from Cache') {
-                                detailsHtml += \`<div class="details-label">Description:</div><div>\${safeDetailDescription}</div>\`;
-                            } else if (item.DESCRIPTION === 'Result from Cache') {
-                                detailsHtml += \`<div class="details-label">Note:</div><div><span class="cache-badge">Result from Cache</span></div>\`;
-                            }
-                            detailsHtml += \`</div><button class="primary action-btn">👁️ Open definition</button>\`;
-                            
-                            detailTd.innerHTML = detailsHtml;
-                            detailTr.appendChild(detailTd);
-                            
-                            tr.onclick = () => {
-                                const isExpanded = detailTr.style.display !== 'none';
-                                detailTr.style.display = isExpanded ? 'none' : 'table-row';
-                                if (isExpanded) {
-                                    tr.classList.remove('expanded');
-                                } else {
-                                    tr.classList.add('expanded');
-                                }
-                            };
-                            
-                            tr.ondblclick = () => {
-                                navigateToItem(item);
-                            };
-                            
-                            const openBtn = detailTd.querySelector('button');
-                            if (openBtn) {
-                                openBtn.onclick = (e) => {
-                                    e.stopPropagation();
-                                    navigateToItem(item);
-                                };
-                            }
-                            
-                            contentTbody.appendChild(tr);
-                            contentTbody.appendChild(detailTr);
-                        });
-                        
-                        table.appendChild(contentTbody);
-                    });
-                    
-                    container.appendChild(table);
-                }
             } catch (err) {
     const errDiv = document.createElement('div');
     errDiv.style.color = 'red';
@@ -1366,3 +1259,4 @@ export class SchemaSearchHtmlGenerator {
     </html>`;
     }
 }
+

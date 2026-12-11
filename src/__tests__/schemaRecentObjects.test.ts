@@ -59,4 +59,34 @@ describe('SchemaRecentObjectsService', () => {
         const recents = service.getRecents('conn1');
         expect(recents.map((entry) => entry.name)).toEqual(['FIRST', 'SECOND']);
     });
+
+    it('strips the internal Netezza exact-cache marker from the database on add', () => {
+        const service = new SchemaRecentObjectsService(context);
+        service.add({
+            connectionName: 'conn1',
+            database: '@NZEX@JUST_DATA',
+            schema: 'ADMIN',
+            name: 'DIMACCOUNT',
+            objType: 'TABLE',
+        });
+
+        const [recent] = service.getRecents('conn1');
+        expect(recent.database).toBe('JUST_DATA');
+        expect(service.toSearchResultItem(recent).DATABASE).toBe('JUST_DATA');
+    });
+
+    it('cleans legacy stored entries carrying the @NZEX@ marker at read time', () => {
+        globalState.set('netezza.schemaRecentObjects', [{
+            connectionName: 'conn1',
+            database: '@NZEX@JUST_DATA',
+            schema: 'ADMIN',
+            name: 'DIMACCOUNT_LONG',
+            objType: 'TABLE',
+            timestamp: 1,
+        }]);
+        const service = new SchemaRecentObjectsService(context);
+
+        const [recent] = service.getRecents('conn1');
+        expect(service.toSearchResultItem(recent).DATABASE).toBe('JUST_DATA');
+    });
 });

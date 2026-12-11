@@ -1,7 +1,5 @@
 export type SchemaSearchSourceMode = 'raw' | 'noComments' | 'noCommentsNoLiterals';
 
-export type SchemaSearchLayoutMode = 'compact' | 'standard';
-
 export type SchemaSearchSortMode = 'db_name' | 'name' | 'type_name';
 
 export type SchemaSearchUiSourceMode = '' | 'raw' | 'objectsRaw' | 'noComments' | 'noCommentsNoLiterals';
@@ -53,7 +51,6 @@ export interface SchemaSearchFacetOptions {
 
 export interface SchemaSearchPersistedState {
     sessionId: string;
-    layout: SchemaSearchLayoutMode;
     sortBy: SchemaSearchSortMode;
     searchTerm: string;
     sourceMode: SchemaSearchUiSourceMode;

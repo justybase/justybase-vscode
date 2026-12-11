@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { SchemaSearchResultItem } from '../contracts/webviews/schemaSearchContracts';
+import { decodeNetezzaCacheDatabasePart } from '../metadata/helpers';
 
 const STORAGE_KEY = 'netezza.schemaRecentObjects';
 const MAX_RECENTS = 20;
@@ -18,11 +19,17 @@ export class SchemaRecentObjectsService {
     constructor(private readonly context: vscode.ExtensionContext) {}
 
     add(item: Omit<RecentSchemaObject, 'timestamp'>): void {
+        const sanitizedItem = {
+            ...item,
+            // Legacy entries may carry the internal Netezza exact-cache marker
+            // (@NZEX@...) in the database name; never persist or display it.
+            database: decodeNetezzaCacheDatabasePart(item.database || ''),
+        };
         const recents = this.getAll();
-        const key = this.buildKey(item);
+        const key = this.buildKey(sanitizedItem);
         const filtered = recents.filter((entry) => this.buildKey(entry) !== key);
         filtered.unshift({
-            ...item,
+            ...sanitizedItem,
             timestamp: Date.now(),
         });
         void this.context.globalState.update(STORAGE_KEY, filtered.slice(0, MAX_RECENTS));
@@ -59,7 +66,9 @@ export class SchemaRecentObjectsService {
         return {
             NAME: recent.name,
             SCHEMA: recent.schema,
-            DATABASE: recent.database,
+            // Entries stored before the marker decode landed still hold the
+            // raw @NZEX@ database part; clean it at read time as well.
+            DATABASE: decodeNetezzaCacheDatabasePart(recent.database || ''),
             TYPE: recent.objType,
             PARENT: recent.parent || '',
             DESCRIPTION: 'Recent object',

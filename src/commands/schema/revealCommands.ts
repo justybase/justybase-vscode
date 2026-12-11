@@ -14,6 +14,7 @@ import { getDatabaseMetadataProvider } from '../../core/connectionFactory';
 import { formatNetezzaCatalogIdentifier } from '../../providers/schemaProviderSupport';
 import { stripIdentifierQuoting } from '../../utils/identifierUtils';
 import { isTableCacheObjectType } from '../../metadata/cache/schemaTreeDataSource';
+import { decodeNetezzaCacheDatabasePart, isNetezzaExactCachePart } from '../../metadata/helpers';
 import { toTableMetadata, upsertTableObject } from '../../metadata/cache/tableObjectMutation';
 import {
     buildNetezzaIdentifierEquality,
@@ -284,11 +285,21 @@ function getConnectionKind(connectionManager: SchemaCommandsDependencies['connec
 
 function normalizeLookupValue(value: string | undefined, kind: DatabaseKind): string | undefined {
     const trimmed = value?.trim();
+    if (!trimmed) {
+        return undefined;
+    }
+    if (kind !== 'netezza') {
+        return stripIdentifierQuoting(trimmed, kind);
+    }
+    // Callers must never leak the internal exact-cache marker (@NZEX@...) into
+    // SQL or cache lookups: decode it back to the catalog identifier,
+    // preserving exact case (quoted when the catalog value needs it).
+    if (isNetezzaExactCachePart(trimmed)) {
+        return formatNetezzaCatalogIdentifier(decodeNetezzaCacheDatabasePart(trimmed));
+    }
     // Netezza quoted identifiers are case-sensitive. Retain quote state until
     // the Netezza-specific query/cache layer resolves the identifier.
-    return trimmed
-        ? (kind === 'netezza' ? trimmed : stripIdentifierQuoting(trimmed, kind))
-        : undefined;
+    return trimmed;
 }
 
 function buildEscapedLikePattern(term: string): string {
