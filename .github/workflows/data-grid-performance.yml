@@ -104,6 +104,12 @@ jobs:
           HYDRATION_BENCHMARK_ENFORCE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
         run: npm run benchmark:result-panel
 
+      # The plain-Node memory benchmark loads extension code through tsx and
+      # needs the built workspace bundles (for example
+      # @justybase/database-runtime/dist), which no earlier benchmark builds.
+      - name: Build extension bundles for memory benchmark
+        run: npm run build
+
       - name: Run memory stability benchmark (smoke)
         env:
           MEMORY_STABILITY_SPILL_ROWS: '60000'
