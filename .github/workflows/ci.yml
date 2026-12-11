@@ -216,7 +216,13 @@ jobs:
         working-directory: extensions/access
         run: npm ci
 
+      # Parser construction budgets are enforced without instrumentation by
+      # the Parser Construction Budget job below (test:parser-perf); under
+      # coverage they inflate past 2000 ms on shared runners, so the perf
+      # suites skip their wall-clock assertion here.
       - name: Run complete root unit test suite with coverage
+        env:
+          JUSTYBASE_PARSER_PERF_SKIP_INSTRUMENTED: '1'
         run: npm run test:coverage
 
       - name: Run shared UI package and VS Code webview coverage suites
