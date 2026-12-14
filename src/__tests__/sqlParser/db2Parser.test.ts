@@ -83,6 +83,34 @@ describe('Db2SqlParser LUW', () => {
 			'INSERT INTO T (A, B) VALUES (1, \'x\'), (2, \'y\')',
 		],
 		[
+			'values derived table with column list',
+			'SELECT id, name FROM (VALUES (1, \'a\'), (2, \'b\')) AS t(id, name)',
+		],
+		[
+			'offset fetch next',
+			'SELECT ID FROM T ORDER BY ID OFFSET 1 ROWS FETCH NEXT 2 ROWS ONLY',
+		],
+		[
+			'ctas with no data',
+			'CREATE TABLE T AS (SELECT 1 AS ID FROM SYSIBM.SYSDUMMY1) WITH NO DATA',
+		],
+		[
+			'is distinct from',
+			'SELECT ID FROM T WHERE ID IS NOT DISTINCT FROM 1',
+		],
+		[
+			'generated expression column',
+			'CREATE TABLE T (VAL INTEGER, DBL INTEGER GENERATED ALWAYS AS (VAL * 2))',
+		],
+		[
+			'for update of columns',
+			'SELECT ID FROM T FOR UPDATE OF ID',
+		],
+		[
+			'except all',
+			'SELECT ID FROM T EXCEPT ALL SELECT ID FROM U',
+		],
+		[
 			'declare global temporary table',
 			'DECLARE GLOBAL TEMPORARY TABLE SESSION.TMP1 (ID INTEGER) ON COMMIT PRESERVE ROWS',
 		],

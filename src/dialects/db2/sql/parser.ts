@@ -57,6 +57,7 @@ export class Db2SqlParser extends NetezzaSqlParser {
 	db2IsolationClause!: AnyRule;
 	db2OptimizeForClause!: AnyRule;
 	db2ForClause!: AnyRule;
+	db2GeneratedExpressionClause!: AnyRule;
 	db2DeclareGlobalTempTable!: AnyRule;
 	db2CreateAliasStatement!: AnyRule;
 	db2CreateSynonymStatement!: AnyRule;
@@ -201,8 +202,16 @@ export class Db2SqlParser extends NetezzaSqlParser {
 	}
 
 	protected getAdditionalColumnDefinitionAlternatives(): OrAlternative[] {
-		// Db2 identity columns: `GENERATED ALWAYS AS IDENTITY [(options)]`.
+		// Db2 identity columns: `GENERATED ALWAYS AS IDENTITY [(options)]`;
+		// generated-expression columns: `GENERATED ALWAYS AS (expr)`.
 		return [
+			{
+				GATE: () =>
+					this.LA(1).tokenType === db2Lexer.Db2GeneratedAlways
+					&& this.LA(2).tokenType === baseLexer.As
+					&& this.LA(3).tokenType === db2Lexer.LParen,
+				ALT: () => this.SUBRULE(this.db2GeneratedExpressionClause),
+			},
 			{
 				GATE: () =>
 					this.LA(1).tokenType === db2Lexer.Db2GeneratedAlways
@@ -243,6 +252,7 @@ export class Db2SqlParser extends NetezzaSqlParser {
 			|| type === baseLexer.In
 			|| type === baseLexer.Distribute
 			|| type === baseLexer.PartitionBy
+			|| type === baseLexer.With
 		) {
 			return true;
 		}
@@ -590,6 +600,21 @@ export class Db2SqlParser extends NetezzaSqlParser {
 				} },
 				{ ALT: () => { this.CONSUME(baseLexer.In); this.SUBRULE(this.identifier); } },
 				{ GATE: () => this.isDb2KeywordAt(1, 'COMPRESS'), ALT: () => this.SUBRULE(this.db2CompressClause) },
+				{
+					GATE: () => this.LA(1).tokenType === baseLexer.With && this.isDb2KeywordAt(2, 'NO'),
+					ALT: () => {
+						this.CONSUME(baseLexer.With);
+						this.CONSUME1(baseLexer.Identifier); // NO (Db2 lexes it as identifier here)
+						this.CONSUME2(baseLexer.Identifier); // DATA
+					},
+				},
+				{
+					GATE: () => this.LA(1).tokenType === baseLexer.With && this.isDb2KeywordAt(2, 'DATA'),
+					ALT: () => {
+						this.CONSUME1(baseLexer.With);
+						this.CONSUME3(baseLexer.Identifier); // DATA
+					},
+				},
 				{ ALT: () => this.SUBRULE(this.db2DataCaptureClause) },
 				{ ALT: () => this.SUBRULE(this.db2OnCommitClause) },
 				{ ALT: () => this.SUBRULE(this.db2NotLoggedInitiallyClause) },
@@ -782,6 +807,13 @@ export class Db2SqlParser extends NetezzaSqlParser {
 				{ ALT: () => this.CONSUME(db2Lexer.Db2ForReadOnly) },
 				{ ALT: () => this.CONSUME(db2Lexer.Db2ForUpdate) },
 			]);
+			this.OPTION(() => {
+				this.CONSUME(baseLexer.Of);
+				this.AT_LEAST_ONE_SEP({
+					SEP: baseLexer.Comma,
+					DEF: () => this.SUBRULE(this.columnReference),
+				});
+			});
 		});
 
 		this.RULE('db2TableResultClause', () => {
@@ -893,6 +925,14 @@ export class Db2SqlParser extends NetezzaSqlParser {
 			this.CONSUME(baseLexer.To);
 			// Db2 rejects a qualified target (SQLCODE -108).
 			this.SUBRULE1(this.identifier);
+		});
+
+		this.RULE('db2GeneratedExpressionClause', () => {
+			this.CONSUME(db2Lexer.Db2GeneratedAlways);
+			this.CONSUME(baseLexer.As);
+			this.CONSUME(db2Lexer.LParen);
+			this.SUBRULE(this.expression);
+			this.CONSUME(db2Lexer.RParen);
 		});
 
 		this.RULE('db2IdentityClause', () => {
@@ -1320,6 +1360,96 @@ export class Db2SqlParser extends NetezzaSqlParser {
 		});
 
 		// No LIMIT (Netezza-only). Keep FETCH FIRST + Db2 trailing clauses.
+		// Derived column lists after subquery aliases: FROM (VALUES ...) AS t(id, name).
+		this.OVERRIDE_RULE('tableSource', () => {
+			this.OR([
+				{ ALT: () => this.SUBRULE(this.subquery) },
+				...this.getAdditionalTableSourceAlternatives(),
+				{ ALT: () => this.SUBRULE(this.tableName) },
+			]);
+			this.OPTION({
+				GATE: () => {
+					const token1 = this.LA(1).tokenType;
+					const token2 = this.LA(2).tokenType;
+					const token3 = this.LA(3).tokenType;
+					if (token1 === baseLexer.Join || token1 === baseLexer.Natural) {
+						return false;
+					}
+					if (
+						token1 === baseLexer.Inner ||
+						token1 === baseLexer.Left ||
+						token1 === baseLexer.Right ||
+						token1 === baseLexer.Full ||
+						token1 === baseLexer.Cross
+					) {
+						return token2 !== baseLexer.Join && !(token2 === baseLexer.Outer && token3 === baseLexer.Join);
+					}
+					return true;
+				},
+				DEF: () => this.SUBRULE(this.aliasOptional),
+			});
+			this.OPTION1({
+				GATE: () => this.LA(1).tokenType === db2Lexer.LParen,
+				DEF: () => this.SUBRULE(this.cteColumnList),
+			});
+		});
+
+		// IS [NOT] DISTINCT FROM is valid Db2 syntax.
+		this.OVERRIDE_RULE('isExpression', () => {
+			this.CONSUME(baseLexer.Is);
+			this.OPTION(() => this.CONSUME(baseLexer.Not));
+			this.OR([
+				{ ALT: () => this.CONSUME(baseLexer.Null) },
+				{ ALT: () => {
+					this.CONSUME(baseLexer.Distinct);
+					this.CONSUME(baseLexer.From);
+					this.SUBRULE(this.additiveExpression);
+				} },
+				{ ALT: () => this.CONSUME(baseLexer.Identifier) }, // TRUE | FALSE | UNKNOWN
+			]);
+		});
+
+		// Db2 allows VALUES as a subquery/table primary: (VALUES (1), (2)).
+		this.OVERRIDE_RULE('subquery', () => {
+			this.CONSUME(db2Lexer.LParen);
+			this.OR([
+				{ ALT: () => this.SUBRULE(this.selectStatement) },
+				{ ALT: () => this.SUBRULE(this.withStatement) },
+				{ ALT: () => this.SUBRULE(this.valuesClause) },
+			]);
+			this.CONSUME(db2Lexer.RParen);
+		});
+
+		// Db2 allows FETCH FIRST|NEXT n ROWS ONLY [WITH TIES].
+		this.OVERRIDE_RULE('fetchFirstClause', () => {
+			this.CONSUME(baseLexer.Fetch);
+			this.OR([
+				{ ALT: () => this.CONSUME(baseLexer.First) },
+				{ ALT: () => this.CONSUME1(baseLexer.Next) },
+			]);
+			this.OPTION(() => this.CONSUME(baseLexer.NumberLiteral));
+			this.OR1([
+				{ ALT: () => this.CONSUME(baseLexer.Rows) },
+				{ ALT: () => this.CONSUME1(baseLexer.Row) },
+			]);
+			this.OR2([
+				{ ALT: () => this.CONSUME(baseLexer.Only) },
+				{ ALT: () => { this.CONSUME1(baseLexer.With); this.CONSUME(baseLexer.Ties); } },
+			]);
+		});
+
+		this.OVERRIDE_RULE('setOperation', () => {
+			this.OR([
+				{ ALT: () => this.CONSUME(baseLexer.Union) },
+				{ ALT: () => this.CONSUME(baseLexer.Intersect) },
+				{ ALT: () => this.CONSUME(baseLexer.Except) },
+			]);
+			this.OPTION(() => this.OR1([
+				{ ALT: () => this.CONSUME(baseLexer.All) },
+				{ ALT: () => this.CONSUME(baseLexer.Distinct) },
+			]));
+		});
+
 		this.OVERRIDE_RULE('selectStatement', () => {
 			this.SUBRULE(this.selectClause);
 			this.OPTION(() => this.SUBRULE(this.fromClause));
@@ -1327,6 +1457,10 @@ export class Db2SqlParser extends NetezzaSqlParser {
 			this.OPTION2(() => this.SUBRULE(this.groupByClause));
 			this.OPTION3(() => this.SUBRULE(this.havingClause));
 			this.OPTION4(() => this.SUBRULE(this.orderByClause));
+			this.MANY1({
+				GATE: () => this.LA(1).tokenType === baseLexer.Offset,
+				DEF: () => this.SUBRULE(this.offsetClause),
+			});
 			this.OPTION5(() => this.SUBRULE(this.fetchFirstClause));
 			this.OPTION6(() => this.SUBRULE(this.db2OptimizeForClause));
 			this.OPTION7(() => this.SUBRULE(this.db2ForClause));
