@@ -52,6 +52,13 @@ describe('MsSqlSqlParser T-SQL', () => {
 		'DELETE TOP (1) FROM dbo.t WHERE id = 1',
 		'UPDATE TOP (1) dbo.t SET val = 0 WHERE id = 1',
 		'INSERT INTO dbo.t DEFAULT VALUES',
+		// WINDOW clause must not be swallowed as a table alias (regression:
+		// tableReference's aliasOptional consumed WINDOW before the gate).
+		'SELECT ROW_NUMBER() OVER w FROM dbo.t WINDOW w AS (PARTITION BY id)',
+		'SELECT ROW_NUMBER() OVER w FROM dbo.t AS t WINDOW w AS (PARTITION BY id)',
+		'SELECT ROW_NUMBER() OVER w FROM dbo.t t WINDOW w AS (PARTITION BY id)',
+		'SELECT ROW_NUMBER() OVER w FROM dbo.t WHERE id > 1 WINDOW w AS (PARTITION BY id) ORDER BY id',
+		'SELECT ROW_NUMBER() OVER w FROM dbo.t WINDOW w AS (ORDER BY id)',
 	])('parses wave-1 MSSQL constructs: %s', (sql) => {
 		const result = parse(sql);
 		expect(result.lexResult.errors).toHaveLength(0);

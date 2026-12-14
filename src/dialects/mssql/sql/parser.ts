@@ -842,7 +842,13 @@ export class MsSqlSqlParser extends NetezzaSqlParser {
 				GATE: () => (this.LA(1).image ?? '').toUpperCase() === 'UNPIVOT',
 				DEF: () => this.SUBRULE(this.mssqlUnpivotClause),
 			});
-			this.OPTION2(() => this.SUBRULE(this.aliasOptional));
+			// Gate mirrors tableSource's alias gate: without it, a following
+			// WINDOW clause is swallowed here as a bare alias
+			// (FROM t WINDOW w AS (...) failed at the window name).
+			this.OPTION2({
+				GATE: () => (this.LA(1).image ?? '').replace(/^"|"$/g, '').toUpperCase() !== 'WINDOW',
+				DEF: () => this.SUBRULE(this.aliasOptional),
+			});
 			this.MANY({
 				GATE: () =>
 					!['WINDOW', 'WHERE', 'GROUP', 'ORDER', 'HAVING', 'UNION', 'INTERSECT', 'EXCEPT'].includes(
