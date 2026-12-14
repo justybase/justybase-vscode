@@ -238,6 +238,25 @@ describe('NetezzaSemanticTokensProvider', () => {
     expect(findToken(tokens, sql, document, 'e')?.tokenType).toBe(ALIAS_IDX);
   });
 
+  it('uses PostgreSQL parsing for semantic roles in schema-qualified queries', () => {
+    const sql = 'SELECT e.employee_id FROM hr.employees e WHERE e.manager_id IS NULL';
+    const document = createDocument(sql);
+    const pgConnectionManager = createMockConnectionManager({
+      getExecutionDatabaseKind: jest.fn().mockReturnValue('postgresql'),
+    });
+    const pgProvider = new NetezzaSemanticTokensProvider(
+      undefined,
+      pgConnectionManager,
+    );
+    const tokens = tokensFor(pgProvider, sql);
+
+    expect(findToken(tokens, sql, document, 'hr')?.tokenType).toBe(SCHEMA_IDX);
+    expect(findToken(tokens, sql, document, 'employees')?.tokenType).toBe(TABLE_IDX);
+    // Occurrence 0 is the select-list qualifier; occurrence 1 is the alias definition.
+    expect(findToken(tokens, sql, document, 'e', 1)?.tokenType).toBe(ALIAS_IDX);
+    expect(findToken(tokens, sql, document, 'employee_id')?.tokenType).toBe(COLUMN_IDX);
+  });
+
   it('uses Db2 parsing for isolation keywords and alias roles', () => {
     const sql =
       'SELECT e.DEPT_ID FROM JBL_LIVE.JBL_EMPLOYEES e WHERE e.DEPT_ID = 1 FETCH FIRST 5 ROWS ONLY WITH UR';

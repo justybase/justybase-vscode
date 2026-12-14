@@ -1142,6 +1142,34 @@ SELECT * FROM CTE1`);
       expect(upperLabels).not.toContain("GROOM");
     });
 
+    it("returns PostgreSQL alias columns after qualifier dot and partial prefix", async () => {
+      metadataProvider.databaseKind = "postgresql";
+      metadataProvider.effectiveDatabase = "APPDB";
+      metadataProvider.setTables("APPDB", ["orders"], "public");
+      metadataProvider.setColumns("APPDB", "orders", ["id", "total", "status"], "public");
+
+      const items = await complete("SELECT o.| FROM public.orders o");
+      expect(labels(items)).toEqual(expect.arrayContaining(["id", "total", "status"]));
+
+      const partial = await complete("SELECT * FROM public.orders o WHERE o.to|");
+      expect(labels(partial)).toEqual(expect.arrayContaining(["total"]));
+      expect(labels(partial)).not.toContain("id");
+    });
+
+    it("returns Oracle alias columns after qualifier dot and partial prefix", async () => {
+      metadataProvider.databaseKind = "oracle";
+      metadataProvider.effectiveDatabase = "ORCL";
+      metadataProvider.setTables("ORCL", ["ORDERS"], "HR");
+      metadataProvider.setColumns("ORCL", "ORDERS", ["ORDER_ID", "TOTAL", "STATUS"], "HR");
+
+      const items = await complete("SELECT o.| FROM HR.ORDERS o");
+      expect(labels(items)).toEqual(expect.arrayContaining(["ORDER_ID", "TOTAL", "STATUS"]));
+
+      const partial = await complete("SELECT * FROM HR.ORDERS o WHERE o.TO|");
+      expect(labels(partial)).toEqual(expect.arrayContaining(["TOTAL"]));
+      expect(labels(partial)).not.toContain("ORDER_ID");
+    });
+
     it("offers only PostgreSQL statement-opening keywords at a statement start", async () => {
       metadataProvider.databaseKind = "postgresql";
       metadataProvider.effectiveDatabase = "APPDB";
