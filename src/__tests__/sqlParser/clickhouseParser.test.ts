@@ -81,7 +81,13 @@ describe('ClickHouse SQL parser', () => {
         expect(clickhouseSqlAuthoring.validation.getTypeSpec('Nested')).toBeDefined();
     });
 
-    it('creates isolated parser instances within the construction budget', () => {
+    // Coverage guard mirrors the dedicated parser-perf suites (see
+    // oracleParserPerf.test.ts): under instrumentation on CI runners the
+    // 2000 ms budget is enforced by the parser-perf job instead.
+    const budgetIt =
+        process.env.JUSTYBASE_PARSER_PERF_SKIP_INSTRUMENTED === '1' ? it.skip : it;
+
+    budgetIt('creates isolated parser instances within the construction budget', () => {
         const start = Date.now();
         const parser = createSqlParserInstance();
         const elapsed = Date.now() - start;

@@ -416,7 +416,13 @@ END`);
 		expect(result.actionableParserErrors).toHaveLength(0);
 	});
 
-	it('keeps the parser cheap to construct (self-analysis budget)', () => {
+	// Coverage instrumentation inflates construction on CI runners; the
+	// dedicated parser-perf job enforces the budget there (same guard as
+	// the Oracle/MSSQL perf suites).
+	const budgetIt =
+		process.env.JUSTYBASE_PARSER_PERF_SKIP_INSTRUMENTED === '1' ? it.skip : it;
+
+	budgetIt('keeps the parser cheap to construct (self-analysis budget)', () => {
 		const start = performance.now();
 		createSqlParserInstance();
 		// Db2 identifier handling accepts most keywords, so a statement

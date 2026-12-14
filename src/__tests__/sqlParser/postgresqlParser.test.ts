@@ -94,7 +94,12 @@ describe('PostgreSQL parser runtime', () => {
     expect(SqlParser.splitStatements(String.raw`SELECT E'a\';b'; SELECT 2;`, 'postgresql')).toHaveLength(2);
     expect(SqlParser.splitStatements('SELECT $x$a;b; SELECT 2;', 'postgresql')).toHaveLength(1);
   });
-  it('creates an independent parser below the construction budget', () => {
+  // Same coverage guard as the dedicated parser-perf suites: under Jest
+  // coverage instrumentation on CI runners construction inflates past the
+  // budget, so the dedicated test:parser-perf job enforces it instead.
+  const budgetIt =
+    process.env.JUSTYBASE_PARSER_PERF_SKIP_INSTRUMENTED === '1' ? it.skip : it;
+  budgetIt('creates an independent parser below the construction budget', () => {
     const start = performance.now();
     expect(createSqlParserInstance()).toBeDefined();
     expect(performance.now() - start).toBeLessThan(2000);
