@@ -192,6 +192,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oracleModelPredicate!: AnyRule;
     oracleModelRule!: AnyRule;
     oracleModelExpression!: AnyRule;
+    oracleModelOperand!: AnyRule;
     oracleModelFunctionCall!: AnyRule;
     oracleModelOrderBy!: AnyRule;
     oracleModelReturnClause!: AnyRule;
@@ -1879,9 +1880,13 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.CONSUME(oracleLexer.OracleBy);
             this.CONSUME(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP({
+                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                 SEP: baseLexer.Comma,
                 DEF: () => {
-                    this.SUBRULE(this.additiveExpression);
+                    // unaryExpression (not additive) keeps lookahead paths
+                    // through the entry list shallow; dimension/measure
+                    // entries are names, calls or literals in practice.
+                    this.SUBRULE(this.unaryExpression);
                     this.OPTION({
                         GATE: () => this.LA(1).tokenType === baseLexer.As
                             || !['MEASURES', 'RULES', 'RETURN', 'UNIQUE', 'IGNORE', 'REFERENCE'].includes(tokenImage(this.LA(1))),
@@ -1893,9 +1898,10 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.CONSUME1(baseLexer.Identifier); // MEASURES (no BY in Oracle syntax)
             this.CONSUME1(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP1({
+                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                 SEP: baseLexer.Comma,
                 DEF: () => {
-                    this.SUBRULE1(this.additiveExpression);
+                    this.SUBRULE1(this.unaryExpression);
                     this.OPTION1({
                         GATE: () => this.LA(1).tokenType === baseLexer.As
                             || !['RULES', 'RETURN', 'UNIQUE', 'IGNORE'].includes(tokenImage(this.LA(1))),
@@ -1910,6 +1916,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
         // combined with AND.
         this.RULE('oracleModelPredicate', () => {
             this.AT_LEAST_ONE_SEP({
+                GATE: () => this.LA(1).tokenType !== baseLexer.RBracket,
                 SEP: baseLexer.And,
                 DEF: () => {
                     this.OR([
@@ -1941,6 +1948,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
                                             this.CONSUME(baseLexer.In);
                                             this.CONSUME(baseLexer.LParen);
                                             this.AT_LEAST_ONE_SEP1({
+                                                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                                                 SEP: baseLexer.Comma,
                                                 DEF: () => this.SUBRULE1(this.additiveExpression),
                                             });
@@ -2019,6 +2027,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
             });
             this.CONSUME(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP({
+                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                 SEP: baseLexer.Comma,
                 DEF: () => this.SUBRULE(this.oracleModelExpression),
             });
@@ -2030,7 +2039,22 @@ export class OracleSqlParser extends NetezzaSqlParser {
         // referencing oracleModelCellRef from primaryExpression creates a
         // lookahead cycle (primary -> cellRef -> predicate -> expression
         // -> primary) that makes Chevrotain self-analysis hang.
-        this.RULE('oracleModelExpression', () => {
+        // One MODEL RHS operand: optional unary sign, then a cell
+        // reference, a function call with cell arguments, or a plain
+        // unaryExpression primary. Factored into its own rule so
+        // Chevrotain analyzes these gated decisions once instead of at
+        // every operand position -- measured ~150 ms of construction
+        // budget for the inlined version. Gated OPTIONs (not an OR) keep
+        // lookahead path expansion out of the predicate/cell grammar;
+        // exclusivity is kept by the operator-exclusion gate on the
+        // fallback: after a cell/function operand is consumed the next
+        // token is an operator (or ')'/','), never an operand start, so
+        // the fallback cannot re-fire there. The fallback is
+        // unaryExpression (a single primary), not additiveExpression:
+        // additive would greedily consume the rest of the chain
+        // including later cell-bearing calls (CV(id) + ABS(val[...]))
+        // and fail at the '['. oracleModelExpression owns the operators.
+        this.RULE('oracleModelOperand', () => {
             const cellRefAhead = () =>
                 (this.LA(1).tokenType === baseLexer.Identifier || this.LA(1).tokenType === baseLexer.QuotedIdentifier)
                 && (this.LA(2).tokenType === baseLexer.LBracket
@@ -2077,24 +2101,34 @@ export class OracleSqlParser extends NetezzaSqlParser {
                 }
                 return false;
             };
-            // Exclusive OR (sequential gated OPTIONs are not exclusive: the
-            // fallback OPTION re-fires at a following operator). Fallback
-            // operand is unaryExpression (a single primary), not
-            // additiveExpression: additive would greedily consume the rest
-            // of the chain including later cell-bearing calls
-            // (CV(id) + ABS(val[...])) and fail at the '['. The MANY loop
-            // below owns the operator chain.
-            this.OR([
-                {
-                    GATE: cellRefAhead,
-                    ALT: () => this.SUBRULE(this.oracleModelCellRef),
-                },
-                {
-                    GATE: () => !cellRefAhead() && modelFunctionAhead(),
-                    ALT: () => this.SUBRULE3(this.oracleModelFunctionCall),
-                },
-                { ALT: () => this.SUBRULE4(this.unaryExpression) },
-            ]);
+            const operatorAhead = () =>
+                this.LA(1).tokenType === baseLexer.Plus
+                || this.LA(1).tokenType === baseLexer.Minus
+                || this.LA(1).tokenType === baseLexer.Multiply
+                || this.LA(1).tokenType === baseLexer.Divide;
+            this.OPTION({
+                GATE: () => this.LA(1).tokenType === baseLexer.Plus || this.LA(1).tokenType === baseLexer.Minus,
+                DEF: () => this.OR([
+                    { ALT: () => this.CONSUME(baseLexer.Plus) },
+                    { ALT: () => this.CONSUME(baseLexer.Minus) },
+                ]),
+            });
+            this.OPTION1({
+                GATE: cellRefAhead,
+                DEF: () => this.SUBRULE(this.oracleModelCellRef),
+            });
+            this.OPTION2({
+                GATE: () => !cellRefAhead() && modelFunctionAhead(),
+                DEF: () => this.SUBRULE1(this.oracleModelFunctionCall),
+            });
+            this.OPTION3({
+                GATE: () => !cellRefAhead() && !modelFunctionAhead() && !operatorAhead(),
+                DEF: () => this.SUBRULE2(this.unaryExpression),
+            });
+        });
+
+        this.RULE('oracleModelExpression', () => {
+            this.SUBRULE(this.oracleModelOperand);
             this.MANY(() => {
                 this.OR1([
                     { ALT: () => this.CONSUME(baseLexer.Plus) },
@@ -2102,17 +2136,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     { ALT: () => this.CONSUME(baseLexer.Multiply) },
                     { ALT: () => this.CONSUME(baseLexer.Divide) },
                 ]);
-                this.OR2([
-                    {
-                        GATE: cellRefAhead,
-                        ALT: () => this.SUBRULE1(this.oracleModelCellRef),
-                    },
-                    {
-                        GATE: () => !cellRefAhead() && modelFunctionAhead(),
-                        ALT: () => this.SUBRULE5(this.oracleModelFunctionCall),
-                    },
-                    { ALT: () => this.SUBRULE2(this.unaryExpression) },
-                ]);
+                this.SUBRULE1(this.oracleModelOperand);
             });
         });
 
@@ -2124,8 +2148,9 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     this.CONSUME(baseLexer.PartitionBy);
                     this.CONSUME(baseLexer.LParen);
                     this.AT_LEAST_ONE_SEP({
+                        GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                         SEP: baseLexer.Comma,
-                        DEF: () => this.SUBRULE(this.additiveExpression),
+                        DEF: () => this.SUBRULE(this.unaryExpression),
                     });
                     this.CONSUME(baseLexer.RParen);
                 },
@@ -2188,7 +2213,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
                         GATE: () => tokenImage(this.LA(1)) === 'ITERATE',
                         DEF: () => {
                             this.CONSUME8(baseLexer.Identifier); // ITERATE
-                            this.SUBRULE1(this.additiveExpression);
+                            this.SUBRULE1(this.unaryExpression);
                             this.CONSUME9(baseLexer.Identifier); // UNTIL
                             this.CONSUME1(baseLexer.LParen);
                             this.SUBRULE2(this.oracleModelExpression);
@@ -2208,6 +2233,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     });
                     this.CONSUME2(baseLexer.LParen);
                     this.AT_LEAST_ONE_SEP1({
+                        GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                         SEP: baseLexer.Comma,
                         DEF: () => this.SUBRULE(this.oracleModelRule),
                     });

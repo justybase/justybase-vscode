@@ -77,7 +77,7 @@ function declaredModelNames(
     (token) => host.getTokenText(token).toUpperCase() === "MEASURES",
   );
   const measuresOffset = measuresKeyword?.startOffset ?? Number.POSITIVE_INFINITY;
-  const entries = (children.additiveExpression as CstNode[] | undefined) ?? (children.expression as CstNode[] | undefined) ?? [];
+  const entries = (children.unaryExpression as CstNode[] | undefined) ?? (children.additiveExpression as CstNode[] | undefined) ?? (children.expression as CstNode[] | undefined) ?? [];
   for (const expression of entries) {
     const entry = entryName(host, expression);
     if (!entry) continue;

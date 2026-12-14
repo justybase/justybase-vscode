@@ -754,10 +754,14 @@ Status: done locally (promotion gates met).
   uses `WINDOW w AS (ORDER BY id)` — SQL Server rejects a named window
   without ORDER BY for ROW_NUMBER, Msg 5366). MSSQL corpus now
   57 P0 / 113 P1.
-- **Oracle parser perf re-baselined:** cold construction 1467 ms
+- **Oracle parser perf re-baselined:** cold construction 1297 ms
   (Jest in-process, first of 3 consecutive samples, 2026-12-14) after the
   MODEL grammar extensions; recorded in `quality/dialectParserPerf.json`.
-  The dedicated `< 2000 ms` budget test passes solo.
+  The dedicated `< 2000 ms` budget test passes solo. The margin was
+  recovered by factoring the MODEL RHS operand decisions into one
+  `oracleModelOperand` rule (measured ~150 ms of self-analysis for the
+  inlined version), gating list separators in the MODEL clause, and
+  using `unaryExpression` for column-list entries.
 - **Pages workflow split:** build and deploy are separate jobs in
   `pages.yml`; a failed deploy retry no longer re-uploads the
   `github-pages` artifact (which previously failed every retry with

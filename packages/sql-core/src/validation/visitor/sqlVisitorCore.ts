@@ -1479,6 +1479,7 @@ export class SqlVisitor
     this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
   }
 
+
   oracleModelCellRef(ctx: Record<string, CstNode[] | IToken[]>): void {
     this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
   }
@@ -1488,6 +1489,10 @@ export class SqlVisitor
   }
 
   oracleModelExpression(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
+  }
+
+  oracleModelOperand(ctx: Record<string, CstNode[] | IToken[]>): void {
     this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
   }
 
