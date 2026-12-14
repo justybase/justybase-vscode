@@ -126,9 +126,12 @@ async function catalogs() {
     .map(match => match[1]));
   const database = await readFile(path.join(root, 'packages/contracts/src/database/index.ts'), 'utf8');
   const databaseKinds = unique(regexValues(database, /\|\s*'([^']+)'/g)).filter(kind => kind !== 'string');
+  const promotion = await readFile(path.join(root, 'packages/contracts/src/database/promotion.ts'), 'utf8');
+  const promotionTiers = new Map([...promotion.matchAll(/'([a-z0-9]+)',\s*'(supported|preview)'/gs)].map(match => [match[1], match[2]]));
+  const databaseSupportSource = await readFile(path.join(root, 'docs/guide/reference/database-support.md'), 'utf8');
   const copilotNames = activeTools;
   const mcpNames = mcpTools;
-  return { commands, settings, contractTools, activeTools, mcpTools, copilotNames, mcpNames, databaseKinds };
+  return { commands, settings, contractTools, activeTools, mcpTools, copilotNames, mcpNames, databaseKinds, promotionTiers, databaseSupportSource };
 }
 
 function pageFile(url) {
@@ -149,6 +152,24 @@ async function checkCatalogs(catalog) {
   assertExactCatalog('MCP tool', catalog.mcpNames, tableValues(generated.aiMcp, 'MCP_TOOLS'));
   for (const tool of catalog.activeTools) if (!catalog.contractTools.includes(tool)) fail(`Active Copilot tool has no contract: ${tool}`);
   for (const tool of catalog.contractTools) if (!catalog.activeTools.includes(tool)) fail(`Contract tool is not registered: ${tool}`);
+  // Promotion registry (FQ04) vs capability matrix: a `supported` tier must
+  // be advertised as such in the matrix row, a `preview` tier must not claim
+  // the supported companion-runtime wording.
+  const displayNames = { netezza: 'Netezza', postgresql: 'PostgreSQL', oracle: 'Oracle', db2: 'Db2', mssql: 'MS SQL Server', mysql: 'MySQL', clickhouse: 'ClickHouse', snowflake: 'Snowflake', vertica: 'Vertica', sqlite: 'SQLite', duckdb: 'DuckDB', access: 'Access' };
+  for (const [kind, tier] of catalog.promotionTiers) {
+    const display = displayNames[kind] ?? kind;
+    const row = catalog.databaseSupportSource.split('\n').find(line =>
+      line.startsWith(`| ${display} |`)
+      || ((kind === 'sqlite' || kind === 'duckdb') && line.startsWith('| Files /') && line.includes(display)));
+    if (!advertisedDatabaseKinds.has(kind)) continue;
+    if (!row) { fail(`Promotion registry dialect ${kind} (${display}) has no capability matrix row.`); continue; }
+    if (tier === 'supported' && !(row.includes('Supported') || row.includes('Production/core'))) {
+      fail(`Dialect ${kind} is supported in the promotion registry but not advertised as Supported in the capability matrix.`);
+    }
+    if (tier === 'preview' && row.includes('Supported companion runtime')) {
+      fail(`Dialect ${kind} is preview in the promotion registry but advertised as a supported companion runtime.`);
+    }
+  }
 }
 
 async function checkRequiredPages() {

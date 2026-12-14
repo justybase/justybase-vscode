@@ -6,6 +6,7 @@ import {
     invalidResultMessages,
     normalizeReports,
     parseArgs,
+    promotionGateFailures,
 } from './run.mjs';
 
 const result = (priority, status, id = 'case') => ({ id, priority, status, message: status === 'fail' ? 'boom' : '' });
@@ -112,6 +113,53 @@ test('a filtered baseline update is refused', () => {
     const full = parseArgs(['--update-baseline']);
     assert.equal(full.updateBaseline, true);
     assert.equal(full.dialect, undefined);
+});
+
+test('promotion gate flags supported dialects that miss targets or the parser budget', () => {
+    const contracts = {
+        DIALECT_PROMOTION_PROFILES: {
+            postgresql: {
+                kind: 'postgresql',
+                tier: 'supported',
+                versionScope: ['16'],
+                verifiedVersions: ['16'],
+                conformanceTargets: { p0PassMin: 2, p1PassMin: 2 },
+            },
+            oracle: {
+                kind: 'oracle',
+                tier: 'supported',
+                versionScope: ['23ai'],
+                verifiedVersions: ['23ai'],
+                conformanceTargets: { p0PassMin: 1, p1PassMin: 1 },
+            },
+            db2: {
+                kind: 'db2',
+                tier: 'preview',
+                versionScope: [],
+                verifiedVersions: [],
+                conformanceTargets: { p0PassMin: 50, p1PassMin: 100 },
+            },
+        },
+        assessDialectPromotion: (profile, evidence) => {
+            const blockers = [];
+            if ((evidence.conformance.P0?.pass ?? 0) < profile.conformanceTargets.p0PassMin) blockers.push('conformance-p0-below-target');
+            if ((evidence.conformance.P1?.pass ?? 0) < profile.conformanceTargets.p1PassMin) blockers.push('conformance-p1-below-target');
+            if (evidence.parserConstructionMs >= 2000) blockers.push('parser-construction-over-budget');
+            for (const v of profile.versionScope) {
+                if (!evidence.verifiedVersions.includes(v)) blockers.push(`version-unverified:${v}`);
+            }
+            return { kind: profile.kind, tier: profile.tier, meetsPromotionGates: blockers.length === 0, blockers };
+        },
+    };
+    const current = countResults([
+        { dialect: 'postgresql', results: [result('P0', 'pass', 'a'), result('P1', 'pass', 'b')] },
+        { dialect: 'oracle', results: [result('P0', 'pass', 'c'), result('P1', 'pass', 'd'), result('P1', 'pass', 'e')] },
+    ]);
+    const failures = promotionGateFailures(current, contracts, { dialects: { postgresql: 2500, oracle: 900 } });
+    assert.equal(failures.length, 1);
+    assert.ok(failures[0].startsWith('postgresql: promotion gate unmet'));
+    assert.ok(failures[0].includes('parser-construction-over-budget'));
+    assert.ok(failures[0].includes('conformance-p0-below-target'));
 });
 
 test('unrecognised priorities and statuses fail closed and are reported', () => {

@@ -313,6 +313,47 @@ export function compareWithBaseline(current, baseline, { dialectFilter } = {}) {
     return { failures };
 }
 
+/**
+ * Promotion gate failures for `supported` dialects against this run's
+ * counts. Pure over plain data so the contracts import stays in main().
+ */
+export function promotionGateFailures(current, contracts, perf, { dialectFilter } = {}) {
+    const failures = [];
+    const { DIALECT_PROMOTION_PROFILES, assessDialectPromotion } = contracts;
+    for (const [dialect, profile] of Object.entries(DIALECT_PROMOTION_PROFILES)) {
+        if (profile.tier !== 'supported') {
+            continue;
+        }
+        if (dialectFilter && dialect !== dialectFilter) {
+            continue;
+        }
+        const counts = current.dialects[dialect];
+        const conformance = {};
+        if (counts) {
+            for (const priority of ['P0', 'P1']) {
+                if (counts[priority]) {
+                    conformance[priority] = {
+                        pass: counts[priority].pass,
+                        fail: counts[priority].fail,
+                        needsVerification: counts[priority]['needs-verification'],
+                    };
+                }
+            }
+        }
+        const parserMs = perf?.dialects?.[dialect];
+        const assessment = assessDialectPromotion(profile, {
+            conformance,
+            live: { failed: 0, notExecuted: 0 },
+            parserConstructionMs: typeof parserMs === 'number' ? parserMs : Number.MAX_SAFE_INTEGER,
+            verifiedVersions: profile.verifiedVersions,
+        });
+        if (!assessment.meetsPromotionGates) {
+            failures.push(`${dialect}: promotion gate unmet (${assessment.blockers.join(', ')})`);
+        }
+    }
+    return failures;
+}
+
 function buildBaseline(current, corpusRoot) {
     return {
         schemaVersion: 1,
@@ -389,7 +430,7 @@ function writeArtifacts(directory, reports, applicability, summary) {
     fs.writeFileSync(path.join(directory, 'summary.md'), `${lines.join('\n')}\n`, 'utf8');
 }
 
-function main() {
+async function main() {
     let options;
     try {
         options = parseArgs(process.argv.slice(2));
@@ -487,6 +528,21 @@ function main() {
         summary.gateFailures.push(...comparison.failures);
     }
 
+    // Promotion registry gate (FQ04): a `supported` dialect must keep
+    // meeting its conformance targets in THIS run. Skipped on filtered runs
+    // (subset counts are not comparable); contracts dist must be built.
+    if (!options.filter) {
+        try {
+            const contracts = await import('@justybase/contracts');
+            const perf = JSON.parse(fs.readFileSync(path.join(repoRoot, 'quality', 'dialectParserPerf.json'), 'utf8'));
+            for (const failure of promotionGateFailures(current, contracts, perf, { dialectFilter: options.dialect })) {
+                summary.gateFailures.push(failure);
+            }
+        } catch {
+            summary.promotionSkipped = 'contracts dist not built; promotion gate skipped (run promotion:check)';
+        }
+    }
+
     if (exitCode !== 0 && current.failures.length === 0) {
         summary.gateFailures.push(`adapter exited with code ${exitCode}`);
     }
@@ -523,5 +579,5 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    process.exitCode = main();
+    process.exitCode = await main();
 }

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-12-14",
+  "method": "Jest in-process consecutive parser constructions (3 samples per dialect, first/cold sample recorded); Windows development machine. Re-measure when a dialect grammar changes materially; promotion:check fails on entries older than 180 days for supported dialects.",
+  "budgetMs": 2000,
+  "dialects": {
+    "netezza": 185,
+    "postgresql": 590,
+    "oracle": 1188
+  }
+}
