@@ -20,6 +20,22 @@ describe("MySQL SQL parser", () => {
     "WITH `d` AS (SELECT 1 AS id) SELECT * FROM `d`",
     "INSERT IGNORE INTO TESTDB.departments (id) VALUES (1) ON DUPLICATE KEY UPDATE id = 2",
     "CREATE TABLE IF NOT EXISTS `departments_tmp` (id INT PRIMARY KEY AUTO_INCREMENT, budget DECIMAL(10,2), flags SET('a','b'), CHECK (budget > 0), department_name VARCHAR(100)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "SELECT 1 + 2 * 3, 10 DIV 4, 10 MOD 3",
+    "SELECT id FROM (VALUES ROW(1), ROW(2)) AS t(id) ORDER BY id LIMIT 1, 1",
+    "SELECT grp, COUNT(*) FROM departments GROUP BY grp WITH ROLLUP",
+    "SELECT GROUP_CONCAT(name ORDER BY name SEPARATOR ',') FROM departments",
+    "SELECT SUM(val) OVER w FROM (SELECT 1 AS val) t WINDOW w AS (ORDER BY val)",
+    "SELECT DATE_ADD(d, INTERVAL 10 DAY), CONVERT('2024-01-01', DATE) FROM departments d",
+    "SELECT 12 & 10, 12 | 10, 12 ^ 10 FROM DUAL",
+    "CREATE UNIQUE INDEX idx_dept_name ON departments (name)",
+    "REPLACE INTO departments (id) VALUES (1)",
+    "RENAME TABLE departments TO departments_old",
+    "CREATE TABLE departments2 LIKE departments",
+    "ALTER TABLE departments ADD INDEX idx_mgr (manager_id)",
+    "DELETE FROM departments ORDER BY id LIMIT 1",
+    "UPDATE departments d JOIN employees e ON d.id = e.id SET d.budget = 0",
+    "SELECT DATE '2024-01-01' + INTERVAL 10 DAY FROM DUAL",
+    "CREATE PROCEDURE p_ins() BEGIN INSERT INTO departments (id) VALUES (1); END",
   ])("accepts supported MySQL syntax: %s", (sql) => {
     const result = parse(sql);
     expect(result.lexResult.errors).toEqual([]);
