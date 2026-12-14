@@ -20,6 +20,8 @@ export interface StatementEndScannerOptions {
 	brackets?: boolean;
 	/** Track Oracle `q'...'` quoted literals. */
 	oracleQQuote?: boolean;
+	/** Track PostgreSQL dollar-quoted literals (`$$...$$`, `$tag$...$tag$`). */
+	dollarQuoted?: boolean;
 }
 
 export type StatementEndScanner = (sql: string, start: number) => number;
@@ -27,7 +29,7 @@ export type StatementEndScanner = (sql: string, start: number) => number;
 export function createStatementEndScanner(
 	options: StatementEndScannerOptions = {},
 ): StatementEndScanner {
-	const { brackets = false, oracleQQuote = false } = options;
+	const { brackets = false, oracleQQuote = false, dollarQuoted = false } = options;
 
 	const isOpeningBracket = (c: string): boolean =>
 		c === '[' || c === '{' || c === '<' || c === '(';
@@ -43,6 +45,7 @@ export function createStatementEndScanner(
 		let quote: "'" | '"' | undefined;
 		let bracket = false;
 		let qQuoteDelim: string | undefined;
+		let dollarTag: string | undefined;
 		let lineComment = false;
 		let blockComment = false;
 
@@ -89,6 +92,14 @@ export function createStatementEndScanner(
 				continue;
 			}
 
+			if (dollarTag) {
+				if (sql.startsWith(dollarTag, index)) {
+					index += dollarTag.length - 1;
+					dollarTag = undefined;
+				}
+				continue;
+			}
+
 			if (quote) {
 				if (char === quote) {
 					if (next === quote) {
@@ -119,6 +130,14 @@ export function createStatementEndScanner(
 				if (delimStart < sql.length) {
 					qQuoteDelim = sql[delimStart];
 					index = delimStart;
+					continue;
+				}
+			}
+			if (dollarQuoted && char === '$') {
+				const opening = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(sql.slice(index));
+				if (opening) {
+					dollarTag = opening[0];
+					index += opening[0].length - 1;
 					continue;
 				}
 			}

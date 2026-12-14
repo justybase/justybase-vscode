@@ -39,6 +39,11 @@ export interface QueryClauseComparisonTokens {
     All: TokenType;
     LParen: TokenType;
     RParen: TokenType;
+    /** PostgreSQL regexp match operators; absent in other dialects. */
+    RegexMatch?: TokenType;
+    RegexNotMatch?: TokenType;
+    RegexMatchInsensitive?: TokenType;
+    RegexNotMatchInsensitive?: TokenType;
 }
 
 type RuleRef = () => unknown;
@@ -50,6 +55,10 @@ interface ParserDsl {
     CONSUME2(token: TokenType): void;
     CONSUME3(token: TokenType): void;
     CONSUME4(token: TokenType): void;
+    CONSUME5(token: TokenType): void;
+    CONSUME6(token: TokenType): void;
+    CONSUME7(token: TokenType): void;
+    CONSUME8(token: TokenType): void;
     OPTION(def: () => void): void;
     OPTION1(def: () => void): void;
     OPTION2(def: () => void): void;
@@ -70,6 +79,10 @@ interface ParserDsl {
     SUBRULE6(rule: RuleRef): void;
     SUBRULE7(rule: RuleRef): void;
     SUBRULE8(rule: RuleRef): void;
+    SUBRULE9(rule: RuleRef): void;
+    SUBRULE10(rule: RuleRef): void;
+    SUBRULE11(rule: RuleRef): void;
+    SUBRULE12(rule: RuleRef): void;
     LA(howMuch: number): { tokenType: TokenType };
     orderByItem: RuleRef;
     expression: RuleRef;
@@ -235,6 +248,25 @@ export function registerQueryClauseComparisonRules(parser: object, tokens: Query
         p.SUBRULE(p.comparisonExpression);
     });
 
+    // PostgreSQL regexp match (`~`, `!~`, `~*`, `!~*`): a single alternative
+    // is registered (only when the dialect lexer supplies the tokens), so
+    // other dialects keep the exact historical grammar.
+    const regexMatchAlternatives: Array<{ ALT: () => void }> = [];
+    if (tokens.RegexMatch || tokens.RegexNotMatch || tokens.RegexMatchInsensitive || tokens.RegexNotMatchInsensitive) {
+        const { RegexMatch, RegexNotMatch, RegexMatchInsensitive, RegexNotMatchInsensitive } = tokens;
+        regexMatchAlternatives.push({
+            ALT: () => {
+                p.OR2([
+                    ...(RegexMatch ? [{ ALT: () => p.CONSUME5(RegexMatch) }] : []),
+                    ...(RegexNotMatch ? [{ ALT: () => p.CONSUME6(RegexNotMatch) }] : []),
+                    ...(RegexMatchInsensitive ? [{ ALT: () => p.CONSUME7(RegexMatchInsensitive) }] : []),
+                    ...(RegexNotMatchInsensitive ? [{ ALT: () => p.CONSUME8(RegexNotMatchInsensitive) }] : []),
+                ]);
+                p.SUBRULE9(p.additiveExpression);
+            }
+        });
+    }
+
     p.RULE('comparisonExpression', () => {
         p.SUBRULE(p.additiveExpression);
         p.OPTION(() => {
@@ -333,7 +365,8 @@ export function registerQueryClauseComparisonRules(parser: object, tokens: Query
                 { ALT: () => p.SUBRULE2(p.betweenExpression) },
                 { ALT: () => p.SUBRULE3(p.isExpression) },
                 { ALT: () => p.CONSUME(NotNull) },
-                { ALT: () => p.CONSUME(IsNull) }
+                { ALT: () => p.CONSUME(IsNull) },
+                ...regexMatchAlternatives
             ]);
         });
     });

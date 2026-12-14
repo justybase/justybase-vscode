@@ -1680,6 +1680,12 @@ export class BaseSqlParser extends CstParser {
     // ORDER BY + expression/comparison clauses
     // ====================================================================
     registerQueryClauseComparisonRules(this, {
+      // Optional dialect-only operators (PostgreSQL regexp match family);
+      // undefined for dialects whose lexer does not define them.
+      RegexMatch: (tokenBundle as { RegexMatch?: TokenType }).RegexMatch,
+      RegexNotMatch: (tokenBundle as { RegexNotMatch?: TokenType }).RegexNotMatch,
+      RegexMatchInsensitive: (tokenBundle as { RegexMatchInsensitive?: TokenType }).RegexMatchInsensitive,
+      RegexNotMatchInsensitive: (tokenBundle as { RegexNotMatchInsensitive?: TokenType }).RegexNotMatchInsensitive,
       OrderBy,
       Comma,
       Asc,
