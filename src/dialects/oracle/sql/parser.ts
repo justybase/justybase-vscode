@@ -187,6 +187,11 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oracleWindowClause!: AnyRule;
     oracleMergeWhenClause!: AnyRule;
     oracleModelClause!: AnyRule;
+    oracleModelColumns!: AnyRule;
+    oracleModelCellRef!: AnyRule;
+    oracleModelPredicate!: AnyRule;
+    oracleModelRule!: AnyRule;
+    oracleModelExpression!: AnyRule;
     oracleModelReturnClause!: AnyRule;
     oracleJsonObjectCall!: AnyRule;
     oracleListaggCall!: AnyRule;
@@ -1866,47 +1871,30 @@ export class OracleSqlParser extends NetezzaSqlParser {
             ]);
         });
 
-        this.RULE('oracleModelClause', () => {
-            this.CONSUME(baseLexer.Identifier); // MODEL
-            this.OPTION({
-                GATE: () => this.LA(1).tokenType === baseLexer.PartitionBy,
-                DEF: () => {
-                    this.CONSUME9(baseLexer.PartitionBy);
-                    this.CONSUME3(baseLexer.LParen);
-                    this.AT_LEAST_ONE_SEP3({
-                        SEP: baseLexer.Comma,
-                        DEF: () => this.SUBRULE2(this.expression),
-                    });
-                    this.CONSUME3(baseLexer.RParen);
-                },
-            });
-            // RETURN ALL|UPDATED [ROWS] may also precede DIMENSION BY.
-            this.MANY7({
-                GATE: () => tokenImage(this.LA(1)) === 'RETURN',
-                DEF: () => this.SUBRULE(this.oracleModelReturnClause),
-            });
-            this.CONSUME1(baseLexer.Identifier); // DIMENSION
-            this.CONSUME1(oracleLexer.OracleBy);
+        // DIMENSION BY (...) MEASURES (...) — shared by main and reference models.
+        this.RULE('oracleModelColumns', () => {
+            this.CONSUME(baseLexer.Identifier); // DIMENSION
+            this.CONSUME(oracleLexer.OracleBy);
             this.CONSUME(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP({
                 SEP: baseLexer.Comma,
                 DEF: () => {
-                    this.SUBRULE(this.expression);
-                    this.OPTION1({
+                    this.SUBRULE(this.additiveExpression);
+                    this.OPTION({
                         GATE: () => this.LA(1).tokenType === baseLexer.As
-                            || !['MEASURES', 'RULES', 'RETURN', 'UNIQUE', 'IGNORE'].includes(tokenImage(this.LA(1))),
+                            || !['MEASURES', 'RULES', 'RETURN', 'UNIQUE', 'IGNORE', 'REFERENCE'].includes(tokenImage(this.LA(1))),
                         DEF: () => this.SUBRULE(this.aliasOptional),
                     });
                 },
             });
             this.CONSUME(baseLexer.RParen);
-            this.CONSUME2(baseLexer.Identifier); // MEASURES (no BY in Oracle syntax)
+            this.CONSUME1(baseLexer.Identifier); // MEASURES (no BY in Oracle syntax)
             this.CONSUME1(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP1({
                 SEP: baseLexer.Comma,
                 DEF: () => {
-                    this.SUBRULE1(this.expression);
-                    this.OPTION2({
+                    this.SUBRULE1(this.additiveExpression);
+                    this.OPTION1({
                         GATE: () => this.LA(1).tokenType === baseLexer.As
                             || !['RULES', 'RETURN', 'UNIQUE', 'IGNORE'].includes(tokenImage(this.LA(1))),
                         DEF: () => this.SUBRULE1(this.aliasOptional),
@@ -1914,57 +1902,225 @@ export class OracleSqlParser extends NetezzaSqlParser {
                 },
             });
             this.CONSUME1(baseLexer.RParen);
+        });
+
+        // Cell predicate: dim = expr | dim IN (...) | dim BETWEEN a AND b | dim IS ANY,
+        // combined with AND.
+        this.RULE('oracleModelPredicate', () => {
+            this.AT_LEAST_ONE_SEP({
+                SEP: baseLexer.And,
+                DEF: () => {
+                    this.OR([
+                        {
+                            GATE: () =>
+                                (this.LA(1).tokenType === baseLexer.Identifier
+                                    || this.LA(1).tokenType === baseLexer.QuotedIdentifier)
+                                && (this.LA(2).tokenType === baseLexer.Equals
+                                    || this.LA(2).tokenType === baseLexer.In
+                                    || this.LA(2).tokenType === baseLexer.Between
+                                    || this.LA(2).tokenType === baseLexer.Is),
+                            ALT: () => {
+                                this.SUBRULE(this.identifier);
+                                this.OR1([
+                                    {
+                                        ALT: () => {
+                                            this.CONSUME(baseLexer.Is);
+                                            this.CONSUME(baseLexer.Any);
+                                        },
+                                    },
+                                    {
+                                        ALT: () => {
+                                            this.CONSUME(baseLexer.Equals);
+                                            this.SUBRULE(this.additiveExpression);
+                                        },
+                                    },
+                                    {
+                                        ALT: () => {
+                                            this.CONSUME(baseLexer.In);
+                                            this.CONSUME(baseLexer.LParen);
+                                            this.AT_LEAST_ONE_SEP1({
+                                                SEP: baseLexer.Comma,
+                                                DEF: () => this.SUBRULE1(this.additiveExpression),
+                                            });
+                                            this.CONSUME(baseLexer.RParen);
+                                        },
+                                    },
+                                    {
+                                        ALT: () => {
+                                            this.CONSUME(baseLexer.Between);
+                                            this.SUBRULE2(this.additiveExpression);
+                                            this.CONSUME(baseLexer.And);
+                                            this.SUBRULE3(this.additiveExpression);
+                                        },
+                                    },
+                                ]);
+                            },
+                        },
+                        // Positional cell predicate, e.g. val[1].
+                        { ALT: () => this.SUBRULE4(this.additiveExpression) },
+                    ]);
+                },
+            });
+        });
+
+        // measure-or-dimension reference with optional [predicate] addressing.
+        this.RULE('oracleModelCellRef', () => {
+            this.SUBRULE(this.identifier);
+            this.OPTION(() => {
+                this.CONSUME(baseLexer.Dot);
+                this.SUBRULE1(this.identifier);
+            });
+            this.OPTION1(() => {
+                this.CONSUME(baseLexer.LBracket);
+                this.SUBRULE(this.oracleModelPredicate);
+                this.CONSUME(baseLexer.RBracket);
+            });
+        });
+
+        // measure[pred] [ORDER BY ...] = expr — Oracle MODEL assignment is
+        // plain '=' only (live-verified: '+=' fails with ORA-00927).
+        this.RULE('oracleModelRule', () => {
+            this.SUBRULE(this.oracleModelCellRef);
+            this.OPTION(() => this.SUBRULE(this.orderByClause));
+            this.CONSUME(baseLexer.Equals);
+            this.SUBRULE(this.oracleModelExpression);
+        });
+
+        // RHS of a MODEL rule: an additive chain whose primaries may be
+        // cell references. Deliberately separate from primaryExpression —
+        // referencing oracleModelCellRef from primaryExpression creates a
+        // lookahead cycle (primary -> cellRef -> predicate -> expression
+        // -> primary) that makes Chevrotain self-analysis hang.
+        this.RULE('oracleModelExpression', () => {
+            this.OR([
+                {
+                    GATE: () =>
+                        (this.LA(1).tokenType === baseLexer.Identifier || this.LA(1).tokenType === baseLexer.QuotedIdentifier)
+                        && (this.LA(2).tokenType === baseLexer.LBracket
+                            || (this.LA(2).tokenType === baseLexer.Dot && this.LA(4).tokenType === baseLexer.LBracket)),
+                    ALT: () => this.SUBRULE(this.oracleModelCellRef),
+                },
+                { ALT: () => this.SUBRULE(this.additiveExpression) },
+            ]);
+            this.MANY(() => {
+                this.OR1([
+                    { ALT: () => this.CONSUME(baseLexer.Plus) },
+                    { ALT: () => this.CONSUME(baseLexer.Minus) },
+                    { ALT: () => this.CONSUME(baseLexer.Multiply) },
+                    { ALT: () => this.CONSUME(baseLexer.Divide) },
+                ]);
+                // Gated OPTIONs instead of an OR: an OR alternative starting
+                // with oracleModelCellRef makes Chevrotain expand predicate
+                // lookahead paths at construction (~400 ms of the budget).
+                const cellRefAhead = () =>
+                    (this.LA(1).tokenType === baseLexer.Identifier || this.LA(1).tokenType === baseLexer.QuotedIdentifier)
+                    && (this.LA(2).tokenType === baseLexer.LBracket
+                        || (this.LA(2).tokenType === baseLexer.Dot && this.LA(4).tokenType === baseLexer.LBracket));
+                this.OPTION({
+                    GATE: cellRefAhead,
+                    DEF: () => this.SUBRULE1(this.oracleModelCellRef),
+                });
+                this.OPTION1({
+                    GATE: () => !cellRefAhead(),
+                    DEF: () => this.SUBRULE2(this.additiveExpression),
+                });
+            });
+        });
+
+        this.RULE('oracleModelClause', () => {
+            this.CONSUME(baseLexer.Identifier); // MODEL
+            this.OPTION({
+                GATE: () => this.LA(1).tokenType === baseLexer.PartitionBy,
+                DEF: () => {
+                    this.CONSUME(baseLexer.PartitionBy);
+                    this.CONSUME(baseLexer.LParen);
+                    this.AT_LEAST_ONE_SEP({
+                        SEP: baseLexer.Comma,
+                        DEF: () => this.SUBRULE(this.additiveExpression),
+                    });
+                    this.CONSUME(baseLexer.RParen);
+                },
+            });
+            // RETURN ALL|UPDATED [ROWS] may also precede DIMENSION BY.
+            this.MANY({
+                GATE: () => tokenImage(this.LA(1)) === 'RETURN',
+                DEF: () => this.SUBRULE(this.oracleModelReturnClause),
+            });
+            // REFERENCE models precede the main model columns.
+            this.MANY1({
+                GATE: () => tokenImage(this.LA(1)) === 'REFERENCE',
+                DEF: () => {
+                    this.CONSUME1(baseLexer.Identifier); // REFERENCE
+                    this.SUBRULE(this.identifier);
+                    this.CONSUME(baseLexer.On);
+                    this.SUBRULE(this.subquery);
+                    this.SUBRULE(this.oracleModelColumns);
+                },
+            });
+            this.SUBRULE1(this.oracleModelColumns);
             // Trailing MODEL options in canonical order (IGNORE NAV, RETURN,
             // UNIQUE, RULES): sequential gated OPTIONs instead of a
             // predicated OR (lookahead over Identifier-first alternatives is
             // ambiguous for the MANY form).
-            this.OPTION3({
+            this.OPTION1({
                 GATE: () => tokenImage(this.LA(1)) === 'IGNORE',
                 DEF: () => {
-                    this.CONSUME9(baseLexer.Identifier); // IGNORE
-                    this.OPTION7(() => this.CONSUME5(baseLexer.Identifier)); // NAV
+                    this.CONSUME2(baseLexer.Identifier); // IGNORE
+                    this.OPTION2(() => this.CONSUME3(baseLexer.Identifier)); // NAV
                 },
             });
-            this.OPTION4({
+            this.OPTION3({
                 GATE: () => tokenImage(this.LA(1)) === 'RETURN',
                 DEF: () => this.SUBRULE1(this.oracleModelReturnClause),
             });
-            this.OPTION8({
+            this.OPTION4({
                 GATE: () => tokenImage(this.LA(1)) === 'UNIQUE',
                 DEF: () => {
-                    this.CONSUME7(baseLexer.Identifier); // UNIQUE
-                    this.MANY4({
+                    this.CONSUME4(baseLexer.Identifier); // UNIQUE
+                    this.MANY2({
                         GATE: () => ['DIMENSION', 'BOTH'].includes(tokenImage(this.LA(1))),
-                        DEF: () => this.CONSUME8(baseLexer.Identifier),
+                        DEF: () => this.CONSUME5(baseLexer.Identifier),
                     });
                 },
             });
-            this.OPTION9({
+            this.OPTION5({
                 GATE: () => tokenImage(this.LA(1)) === 'RULES',
                 DEF: () => {
-                    this.CONSUME3(baseLexer.Identifier); // RULES
-                    this.MANY1({
+                    this.CONSUME6(baseLexer.Identifier); // RULES
+                    this.MANY3({
                         GATE: () => ['UPDATE', 'UPSERT', 'ALL', 'AUTOMATIC', 'SEQUENTIAL', 'ORDER', 'IGNORE', 'NAV'].includes(tokenImage(this.LA(1))),
-                        DEF: () => this.OR2([
-                            { ALT: () => this.CONSUME4(baseLexer.Update) },
-                            { ALT: () => this.CONSUME1(baseLexer.All) },
-                            { ALT: () => this.CONSUME4(baseLexer.Identifier) },
+                        DEF: () => this.OR([
+                            { ALT: () => this.CONSUME(baseLexer.Update) },
+                            { ALT: () => this.CONSUME(baseLexer.All) },
+                            { ALT: () => this.CONSUME7(baseLexer.Identifier) },
                         ]),
                     });
-                    this.CONSUME2(baseLexer.LParen);
-                    this.AT_LEAST_ONE_SEP2({
-                        SEP: baseLexer.Comma,
+                    this.OPTION6({
+                        GATE: () => tokenImage(this.LA(1)) === 'ITERATE',
                         DEF: () => {
-                            this.MANY2({
-                                GATE: () => this.LA(1).tokenType !== baseLexer.Comma
-                                    && this.LA(1).tokenType !== baseLexer.RParen,
-                                DEF: () => this.OR1([
-                                    { ALT: () => this.SUBRULE(this.oracleProgramToken) },
-                                    { ALT: () => this.CONSUME(baseLexer.LBracket) },
-                                    { ALT: () => this.CONSUME(baseLexer.RBracket) },
-                                ]),
+                            this.CONSUME8(baseLexer.Identifier); // ITERATE
+                            this.SUBRULE1(this.additiveExpression);
+                            this.CONSUME9(baseLexer.Identifier); // UNTIL
+                            this.CONSUME1(baseLexer.LParen);
+                            this.SUBRULE2(this.oracleModelExpression);
+                            this.OPTION7(() => {
+                                this.OR2([
+                                    { ALT: () => this.CONSUME6(baseLexer.Equals) },
+                                    { ALT: () => this.CONSUME7(baseLexer.NotEquals) },
+                                    { ALT: () => this.CONSUME8(baseLexer.LessThan) },
+                                    { ALT: () => this.CONSUME9(baseLexer.GreaterThan) },
+                                    { ALT: () => this.CONSUME(baseLexer.LessThanEquals) },
+                                    { ALT: () => this.CONSUME1(baseLexer.GreaterThanEquals) },
+                                ]);
+                                this.SUBRULE3(this.oracleModelExpression);
                             });
+                            this.CONSUME1(baseLexer.RParen);
                         },
+                    });
+                    this.CONSUME2(baseLexer.LParen);
+                    this.AT_LEAST_ONE_SEP1({
+                        SEP: baseLexer.Comma,
+                        DEF: () => this.SUBRULE(this.oracleModelRule),
                     });
                     this.CONSUME2(baseLexer.RParen);
                 },

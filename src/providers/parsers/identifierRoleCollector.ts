@@ -94,6 +94,12 @@ class IdentifierRoleCollector {
       case "columnReference":
         this.visitColumnReference(node);
         return;
+      case "oracleModelCellRef":
+        this.visitOracleModelCellRef(node);
+        return;
+      case "oracleModelPredicate":
+        this.visitOracleModelPredicate(node);
+        return;
       case "starExpression":
         this.visitStarExpression(node);
         return;
@@ -337,6 +343,39 @@ class IdentifierRoleCollector {
       const role = this.resolveQualifierRole(qualifierName, tokens.length - 1 - i);
       this.registerOccurrence(qualifierToken, role);
     }
+  }
+
+  // Oracle MODEL: measure (and reference-model qualifier) in a cell
+  // reference, e.g. val[id = 1] or refmodel.val[id = 1].
+  private visitOracleModelCellRef(node: CstNode): void {
+    const identifierNodes = this.getChildNodes(node, "identifier");
+    const tokens = identifierNodes
+      .map((identifierNode) => this.getIdentifierToken(identifierNode))
+      .filter((token): token is IToken => !!token);
+    if (tokens.length > 0) {
+      const measureToken = tokens[tokens.length - 1];
+      this.registerOccurrence(measureToken, "column");
+      for (let i = 0; i < tokens.length - 1; i++) {
+        const qualifierName = this.normalizeIdentifier(tokens[i]).toUpperCase();
+        this.registerOccurrence(tokens[i], this.resolveQualifierRole(qualifierName, 1));
+      }
+    }
+    const predicate = this.getChildNodes(node, "oracleModelPredicate")[0];
+    if (predicate) {
+      this.visitOracleModelPredicate(predicate);
+    }
+  }
+
+  // Oracle MODEL cell predicate: dimension names are plain identifier
+  // subrules (not columnReferences); operands keep normal role coloring.
+  private visitOracleModelPredicate(node: CstNode): void {
+    for (const identifierNode of this.getChildNodes(node, "identifier")) {
+      const token = this.getIdentifierToken(identifierNode);
+      if (token) {
+        this.registerOccurrence(token, "column");
+      }
+    }
+    this.visitChildren(node);
   }
 
   private visitStarExpression(node: CstNode): void {

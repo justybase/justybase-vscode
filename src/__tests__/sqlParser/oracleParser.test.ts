@@ -68,7 +68,11 @@ describe("Oracle SQL parser", () => {
     "SELECT LISTAGG(name, ',' ON OVERFLOW TRUNCATE '...' WITHOUT COUNT) WITHIN GROUP (ORDER BY name) FROM orders;",
     "SELECT jt.a FROM JSON_TABLE('[{\"a\":1}]', '$[*]' COLUMNS (a NUMBER PATH '$.a')) jt;",
     "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RETURN ALL ROWS RULES (val[1] = 99);",
-    "SELECT id, val FROM orders MODEL PARTITION BY (grp) DIMENSION BY (id) MEASURES (val) RULES UPDATE (val[id = 1] += 5);",
+    "SELECT id, val FROM orders MODEL PARTITION BY (grp) DIMENSION BY (id) MEASURES (val) RULES UPDATE (val[id = 1] = val[id = 1] + 5);",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id BETWEEN 1 AND 5] = val[id = 1] + 1);",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id IS ANY] = 0);",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES ITERATE (1) UNTIL (val[id = 1] > 10) (val[id = 1] = val[id = 1] + 1);",
+    "SELECT id, val FROM orders MODEL REFERENCE refmodel ON (SELECT 1 AS id, 2 AS val FROM DUAL) DIMENSION BY (id) MEASURES (val) DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = refmodel.val[id = 1]);",
   ])("parses wave-1 Oracle constructs: %s", (sql) => {
     const result = parse(sql);
     expect(result.lexResult.errors).toHaveLength(0);

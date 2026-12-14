@@ -706,3 +706,35 @@ Status: done locally (promotion gates met).
   still consumed as a table alias by the merged-gast alias option in this
   dialect layering (named-window cases use an aliased source); tracked as
   parser follow-up below.
+
+## Post-promotion follow-ups closure — 2026-12-14
+
+- **MSSQL MERGE terminator (closes the Wave 3 follow-up above):**
+  `MsSqlCommand.executeReader` stripped trailing semicolons, but T-SQL
+  requires MERGE to be terminated by `;` (server error 10713 otherwise).
+  MERGE statements (including `WITH … MERGE`) now keep the terminator;
+  regression tests in `mssqlConnection.streaming.test.ts`, and the
+  `p0-merge-upsert` corpus case is restored and live-recorded through the
+  production connection (MSSQL corpus 57 P0 / 112 P1 retained).
+- **TQ09 authoring parity suites completed:** alias-qualifier completion
+  (trailing dot and partial prefix) and semantic-role coverage for
+  Db2/MySQL/MSSQL mirroring PostgreSQL/Oracle, strict-diagnostics parity
+  (SQL025/SQL026 type-aware warnings; SQL011 unknown-function with the
+  documented PostgreSQL exclusion — the visitor now unwraps
+  `mysqlFunctionCallGeneric`), and an authoring-parity test asserting
+  declared parser paths and static assets exist for every dialect. TQ09
+  stays `in-progress` for the remaining runtime-gate items.
+- **Oracle MODEL clause semantics:** the token-soup skeleton is replaced
+  by a structured grammar — cell predicates (`dim = expr`, `IN (…)`,
+  `BETWEEN a AND b`, `IS ANY`, positional), `REFERENCE` models, rules
+  with optional `ORDER BY`, and `ITERATE n UNTIL (condition)` with cell
+  references. Live-verified corrections: assignment is plain `=` only
+  (`+=` fails ORA-00927 on 23ai), and `UNTIL` requires cell predicates
+  (`val` alone is ORA-00984). New diagnostics **SQL054** (undeclared
+  MODEL measure) and **SQL055** (undeclared MODEL dimension) in
+  `modelVisitor.ts`, with quick-fix policy entries; MODEL dimensions,
+  measures and predicate names get column semantic roles. Seven new
+  corpus cases (`p1-model-*`) are live-recorded on Oracle 23ai Free
+  (Oracle corpus now 51 P0 / 165 P1; full conformance green at 3363
+  cases). Known limitation: cell references inside function-call
+  arguments (e.g. `SUM(val[id IS ANY])`) are not yet parsed on the RHS.

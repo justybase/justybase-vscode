@@ -20,6 +20,7 @@ import { type DdlVisitorHost } from "./ddlVisitor";
 import * as externalTableVisitor from "./externalTableVisitor";
 import * as expressionVisitor from "./expressionVisitor";
 import { type ExternalTableVisitorHost } from "./externalTableVisitor";
+import * as modelVisitor from "./modelVisitor";
 import * as procedureVisitor from "./procedureVisitor";
 import * as procedureControlVisitor from "./procedureControlVisitor";
 import { type ProcedureVisitorHost } from "./procedureVisitor";
@@ -1464,6 +1465,30 @@ export class SqlVisitor
 
   oracleProgramUnit(ctx: Record<string, CstNode[]>): void {
     procedureVisitor.oracleProgramUnit(this, ctx);
+  }
+
+  oracleModelClause(ctx: Record<string, CstNode[] | IToken[]>): void {
+    modelVisitor.oracleModelClause(this, ctx);
+  }
+
+  oracleModelColumns(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
+  }
+
+  oracleModelPredicate(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
+  }
+
+  oracleModelCellRef(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
+  }
+
+  oracleModelRule(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
+  }
+
+  oracleModelExpression(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
   }
 
   oracleAnonymousBlock(ctx: Record<string, CstNode[]>): void {

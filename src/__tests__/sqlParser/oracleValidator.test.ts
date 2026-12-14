@@ -357,6 +357,34 @@ describe('Oracle SQL validator', () => {
     expect(result.errors.map((error) => error.code)).toContain('SQL004');
   });
 
+  it('accepts MODEL rules over declared measures and dimensions', () => {
+    const result = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id BETWEEN 1 AND 5] = val[id = 1] + 1, val[id IS ANY] = 1);',
+    );
+
+    expect(result.errors.map((error) => error.code)).not.toContain('SQL054');
+    expect(result.errors.map((error) => error.code)).not.toContain('SQL055');
+  });
+
+  it('reports undeclared MODEL measures (SQL054) and dimensions (SQL055)', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+
+    const badMeasure = validator.validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (bogus[id = 1] = 99);',
+    );
+    expect(badMeasure.errors.map((error) => error.code)).toContain('SQL054');
+
+    const badDimension = validator.validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[nope = 1] = 99);',
+    );
+    expect(badDimension.errors.map((error) => error.code)).toContain('SQL055');
+
+    const badRhsMeasure = validator.validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = other[id = 1]);',
+    );
+    expect(badRhsMeasure.errors.map((error) => error.code)).toContain('SQL054');
+  });
+
   it('reports unsupported database.schema.object qualification in Oracle', () => {
     const result = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(
       'SELECT * FROM ORCL.HR.EMPLOYEES;',

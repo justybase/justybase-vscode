@@ -158,6 +158,20 @@ export const QUICK_FIX_MATRIX: Record<string, QuickFixMatrixEntry> = {
         fixAllEligible: false,
         rationale: 'The correct typed value or CAST target cannot be inferred safely while typing.'
     },
+    SQL054: {
+        code: 'SQL054',
+        title: 'Unknown MODEL measure',
+        safety: 'unsafe',
+        fixAllEligible: false,
+        rationale: 'The intended measure declaration cannot be inferred safely from an undeclared cell reference.'
+    },
+    SQL055: {
+        code: 'SQL055',
+        title: 'Unknown MODEL dimension',
+        safety: 'unsafe',
+        fixAllEligible: false,
+        rationale: 'The intended dimension declaration cannot be inferred safely from an undeclared cell predicate.'
+    },
     SQL012: {
         code: 'SQL012',
         title: ERROR_CODE_ACTIONS.SQL012.title,

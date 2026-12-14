@@ -141,6 +141,10 @@ export function selectStatement(
     host.visit(ctx.duckdbWindowAndQualifyClause[0]);
   }
 
+  if (ctx.oracleModelClause) {
+    host.visit(ctx.oracleModelClause[0]);
+  }
+
   if (ctx.orderByClause) {
     host.visit(ctx.orderByClause[0]);
   }
