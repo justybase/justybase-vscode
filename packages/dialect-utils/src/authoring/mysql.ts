@@ -15,6 +15,7 @@ import {
     mergeStringSets,
     mergeUniqueStrings
 } from '@justybase/sql-core/authoring/baseProfiles';
+import { mysqlSqlQualityRules } from './mysql/qualityRules';
 
 const MYSQL_COMPLETION_KEYWORD_OVERLAYS = [
     'RETURNING',
@@ -145,5 +146,14 @@ export const mysqlSqlAuthoring: DatabaseSqlAuthoring = {
     signatures: mergeFunctionSignatures(BASE_SQL_FUNCTION_SIGNATURES, MYSQL_SIGNATURE_OVERLAYS),
     formatter: mysqlFormatterProfile,
     validation: mysqlValidationProfile,
-    qualityRules: []
+    qualityRules: mysqlSqlQualityRules,
+    parsing: {
+        lexerModulePath: 'src/dialects/mysql/sql/lexer.ts',
+        parserModulePath: 'src/dialects/mysql/sql/parser.ts',
+    },
+    staticAssets: {
+        snippetsPath: 'dialects/mysql/snippets/mysql.code-snippets',
+        grammarPath: 'dialects/mysql/syntaxes/mysql.tmLanguage.json',
+        grammarScopeName: 'mysql.injection',
+    },
 };

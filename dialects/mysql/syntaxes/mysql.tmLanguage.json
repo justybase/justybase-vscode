@@ -1,0 +1,28 @@
+{
+  "scopeName": "mysql.injection",
+  "name": "MySQL SQL Injection",
+  "injectionSelector": "L:source.sql - (string.quoted | comment.line | comment.block)",
+  "patterns": [
+    {
+      "name": "keyword.other.mysql.sql",
+      "match": "(?i)\\b(AUTO_INCREMENT|ENGINE|IGNORE|INNODB|DUPLICATE|REPLACE|INSERT|UPDATE|DELETE|LIMIT|OFFSET|REGEXP|RLIKE|UNSIGNED|ZEROFILL)\\b"
+    },
+    {
+      "name": "storage.type.mysql.sql",
+      "match": "(?i)\\b(BIGINT|BINARY|BIT|BLOB|BOOLEAN|CHAR|DATE|DATETIME|DECIMAL|DOUBLE|ENUM|FLOAT|GEOMETRY|INT|INTEGER|JSON|LONGTEXT|LONGBLOB|MEDIUMINT|MEDIUMTEXT|NUMERIC|REAL|SET|SMALLINT|TEXT|TIME|TIMESTAMP|TINYBLOB|TINYTEXT|TINYINT|VARBINARY|VARCHAR|YEAR)\\b"
+    },
+    {
+      "name": "support.function.mysql.sql",
+      "match": "(?i)\\b(CONCAT|CONCAT_WS|CURDATE|CURTIME|DATE_FORMAT|FIND_IN_SET|GROUP_CONCAT|IF|IFNULL|JSON_ARRAY|JSON_CONTAINS|JSON_EXTRACT|JSON_OBJECT|JSON_SET|JSON_UNQUOTE|LAST_INSERT_ID|NOW|REGEXP_LIKE|REGEXP_REPLACE|REGEXP_SUBSTR|STR_TO_DATE|TIMESTAMPADD|TIMESTAMPDIFF|UUID|UUID_SHORT|VERSION)\\b(?=\\s*\\()"
+    },
+    {
+      "name": "keyword.control.mysql.sql",
+      "match": "(?i)\\b(ON\\s+DUPLICATE\\s+KEY\\s+UPDATE|INSERT\\s+IGNORE|REPLACE\\s+INTO)\\b"
+    },
+    {
+      "name": "variable.parameter.mysql.sql",
+      "match": "\\?"
+    }
+  ],
+  "repository": {}
+}

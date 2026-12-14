@@ -1,0 +1,41 @@
+{
+  "SELECT with limit": {
+    "prefix": ["myselect", "my-limit"],
+    "body": [
+      "SELECT ${1:*}",
+      "FROM ${2:table_name}",
+      "WHERE ${3:true}",
+      "ORDER BY ${4:1}",
+      "LIMIT ${5:100};"
+    ],
+    "description": "MySQL SELECT with LIMIT"
+  },
+  "ON DUPLICATE KEY UPDATE": {
+    "prefix": "myupsert",
+    "body": [
+      "INSERT INTO ${1:table_name} (${2:key}, ${3:value})",
+      "VALUES (${4:key}, ${5:value})",
+      "ON DUPLICATE KEY UPDATE ${3:value} = VALUES(${3:value});"
+    ],
+    "description": "MySQL upsert with ON DUPLICATE KEY UPDATE"
+  },
+  "CREATE TABLE": {
+    "prefix": "mycreatetable",
+    "body": [
+      "CREATE TABLE ${1:table_name} (",
+      "  ${2:id} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,",
+      "  ${3:created_at} TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,",
+      "  ${4:name} VARCHAR(255)",
+      ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+    ],
+    "description": "MySQL CREATE TABLE with AUTO_INCREMENT"
+  },
+  "REPLACE INTO": {
+    "prefix": "myreplace",
+    "body": [
+      "REPLACE INTO ${1:table_name} (${2:key}, ${3:value})",
+      "VALUES (${4:key}, ${5:value});"
+    ],
+    "description": "MySQL REPLACE INTO"
+  }
+}

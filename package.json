@@ -3069,6 +3069,14 @@
           "source.sql",
           "source.pgsql"
         ]
+      },
+      {
+        "path": "./dialects/mysql/syntaxes/mysql.tmLanguage.json",
+        "scopeName": "mysql.injection",
+        "injectTo": [
+          "source.sql",
+          "source.mysql"
+        ]
       }
     ],
     "colors": [
