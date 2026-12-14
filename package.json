@@ -3061,6 +3061,14 @@
         "injectTo": [
           "source.sql"
         ]
+      },
+      {
+        "path": "./dialects/postgresql/syntaxes/postgresql.tmLanguage.json",
+        "scopeName": "postgresql.injection",
+        "injectTo": [
+          "source.sql",
+          "source.pgsql"
+        ]
       }
     ],
     "colors": [

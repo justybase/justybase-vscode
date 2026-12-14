@@ -15,6 +15,10 @@ export const DollarQuotedString = createToken({ name: 'DollarQuotedString', patt
 export const QuotedIdentifier = createToken({ name: 'QuotedIdentifier', pattern: /"(?:""|[^"])+"/, line_breaks: true });
 export const UnicodeIdentifier = createToken({ name: 'UnicodeIdentifier', pattern: /(?=[\p{L}\p{N}_$]*\P{ASCII})[\p{L}_][\p{L}\p{N}_$]*/u, categories: shared.Identifier });
 export const EscapeString = createToken({ name: 'EscapeString', pattern: /[Ee]'(?:[^'\\]|\\[\s\S]|'')*'/, categories: shared.StringLiteral, line_breaks: true });
+export const UnicodeEscapeString = createToken({ name: 'UnicodeEscapeString', pattern: /[Uu]&'(?:[^']|'')*'/, categories: shared.StringLiteral, line_breaks: true });
+export const TsQueryMatch = createToken({ name: 'TsQueryMatch', pattern: /@@/ });
+export const ArrayOverlap = createToken({ name: 'ArrayOverlap', pattern: /&&/ });
+export const BitwiseAnd = createToken({ name: 'BitwiseAnd', pattern: /&/ });
 export const UnterminatedEscapeString = createToken({ name: 'UnterminatedEscapeString', pattern: { exec: (text: string, offset: number) => {
   if (!/[Ee]/.test(text[offset] ?? '') || text[offset + 1] !== "'") return null;
   const region = findPostgresqlQuotedRegion(text, offset);
@@ -32,6 +36,11 @@ export const JsonExistsAll = createToken({ name: 'JsonExistsAll', pattern: /\?&/
 export const JsonExists = createToken({ name: 'JsonExists', pattern: /\?/ });
 export const JsonContains = createToken({ name: 'JsonContains', pattern: /@>/ });
 export const JsonContained = createToken({ name: 'JsonContained', pattern: /<@/ });
+export const RegexNotMatchInsensitive = createToken({ name: 'RegexNotMatchInsensitive', pattern: /!~\*/ });
+export const RegexNotMatch = createToken({ name: 'RegexNotMatch', pattern: /!~/ });
+export const RegexMatchInsensitive = createToken({ name: 'RegexMatchInsensitive', pattern: /~\*/ });
+export const RegexMatch = createToken({ name: 'RegexMatch', pattern: /~/ });
+export const FatArrow = createToken({ name: 'FatArrow', pattern: /=>/ });
 export const Colon = createToken({ name: 'Colon', pattern: /:(?!:)/ });
 const keyword = (name: string, word = name) => createToken({ name, pattern: new RegExp(word + '\\b', 'i'), longer_alt: shared.Identifier });
 export const Lateral = keyword('Lateral');
@@ -58,6 +67,7 @@ export const By = keyword('By');
 export const Atomic = keyword('Atomic');
 export const Include = keyword('Include');
 export const Collate = keyword('Collate');
+export const Symmetric = keyword('Symmetric');
 
 
 export const Matched = keyword('Matched');
@@ -82,13 +92,14 @@ export const Access = keyword('Access');
 // grammar instead of rejecting identifiers such as SELECT 1 AS groom.
 const netezzaOnly = new Set(['Distribute', 'Organize', 'Groom', 'Versions', 'Reclaim', 'Backupset', 'Nzplsql', 'BeginProc', 'EndProc', 'Synonym', 'Generate', 'Statistics', 'History', 'Scheduler', 'DollarIdentifier', 'Parameter']);
 export const allTokens = [
-  DollarQuotedString, EscapeString, UnterminatedEscapeString, QuotedIdentifier, UnicodeIdentifier, JsonTextPath, JsonPath, JsonTextArrow, JsonArrow,
+  DollarQuotedString, EscapeString, UnicodeEscapeString, UnterminatedEscapeString, QuotedIdentifier, UnicodeIdentifier, JsonTextPath, JsonPath, JsonTextArrow, JsonArrow, TsQueryMatch, ArrayOverlap, BitwiseAnd,
   JsonExistsAny, JsonExistsAll, JsonExists, JsonContains, JsonContained, Colon,
+  RegexNotMatchInsensitive, RegexNotMatch, RegexMatchInsensitive, RegexMatch, FatArrow,
   Matched, Source, Target, Old, New, JsonTable, Columns, Path, Concurrently, Mapping, Unlogged,
   Substring, Trim, Position, Overlay, Tablespace, Access,
   Lateral, Returning, Conflict, Do, Nothing, ArrayKeyword, Window, Ordinality,
   Overriding, System, Value, FunctionKeyword, Index, Domain, Enum, Generated,
-  Always, Identity, Stored, Virtual, By, Atomic, Include, Collate,
+  Always, Identity, Stored, Virtual, By, Atomic, Include, Collate, Symmetric,
   ...shared.allTokens.filter(token => !netezzaOnly.has(token.name) && !['Value', 'QuotedIdentifier'].includes(token.name)),
 ];
 export const SqlLexer = new Lexer(allTokens);

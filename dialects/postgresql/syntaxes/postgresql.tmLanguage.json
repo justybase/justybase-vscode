@@ -1,0 +1,41 @@
+{
+  "scopeName": "postgresql.injection",
+  "name": "PostgreSQL SQL Injection",
+  "injectionSelector": "L:source.sql - (string.quoted | comment.line | comment.block), L:source.pgsql - (string.quoted | comment.line | comment.block)",
+  "patterns": [
+    {
+      "name": "string.quoted.dollar.postgresql.sql",
+      "begin": "\\$([A-Za-z_][A-Za-z0-9_]*)?\\$",
+      "end": "\\$\\1\\$"
+    },
+    {
+      "name": "keyword.other.postgresql.sql",
+      "match": "(?i)\\b(ANALYZE|CONCURRENTLY|DISTINCT|DO|EXCLUDE|GENERATED|IDENTITY|JSON_TABLE|LATERAL|MATERIALIZED|NOTHING|ORDINALITY|OVERRIDING|PARTITION|RETURNING|STORED|UNLOGGED|VACUUM)\\b"
+    },
+    {
+      "name": "keyword.control.postgresql.sql",
+      "match": "(?i)\\b(DISTINCT\\s+ON|ON\\s+CONFLICT|GENERATED\\s+(ALWAYS|BY\\s+DEFAULT)\\s+AS\\s+IDENTITY|NOT\\s+MATERIALIZED|RETURNING\\s+INTO)\\b"
+    },
+    {
+      "name": "storage.type.postgresql.sql",
+      "match": "(?i)\\b(BIGSERIAL|BOOLEAN|BYTEA|CHAR|DATE|DECIMAL|DOUBLE\\s+PRECISION|INTEGER|INTERVAL|JSON|JSONB|NUMERIC|REAL|SERIAL|SMALLINT|SMALLSERIAL|TEXT|TIME|TIMESTAMP|TIMESTAMPTZ|UUID|VARCHAR)\\b"
+    },
+    {
+      "name": "support.function.postgresql.sql",
+      "match": "(?i)\\b(FORMAT|GENERATE_SERIES|GEN_RANDOM_UUID|JSONB_AGG|JSONB_BUILD_OBJECT|JSONB_EXTRACT_PATH|JSONB_EXTRACT_PATH_TEXT|JSONB_INSERT|JSONB_PATH_EXISTS|JSONB_PRETTY|JSONB_SET|JSONB_STRIP_NULLS|JSONB_TYPEOF|MAKE_DATE|MAKE_INTERVAL|MAKE_TIME|MAKE_TIMESTAMP|MAKE_TIMESTAMPTZ|REGEXP_REPLACE|STRING_AGG|TO_JSONB|UNNEST)\\b(?=\\s*\\()"
+    },
+    {
+      "name": "constant.language.postgresql.sql",
+      "match": "(?i)\\b(CURRENT_CATALOG|CURRENT_DATE|CURRENT_ROLE|CURRENT_SCHEMA|CURRENT_TIME|CURRENT_TIMESTAMP|CURRENT_USER|LOCALTIME|LOCALTIMESTAMP|SESSION_USER|USER)\\b"
+    },
+    {
+      "name": "variable.parameter.postgresql.sql",
+      "match": "\\$[0-9]+"
+    },
+    {
+      "name": "keyword.operator.postgresql.sql",
+      "match": "(?<![A-Za-z0-9_])(?:!~\\*|!~|~\\*|~|@>|<@|@@|->>|->|#>>|#>)(?![A-Za-z0-9_])"
+    }
+  ],
+  "repository": {}
+}

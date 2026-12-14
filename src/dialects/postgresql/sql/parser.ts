@@ -20,6 +20,7 @@ const POSTGRESQL_COMMAND_TAIL_EXCLUDED_TOKENS = new Set([
   'UnicodeIdentifier',
   'DollarQuotedString',
   'EscapeString',
+  'UnicodeEscapeString',
   'UnterminatedEscapeString',
   'Semicolon',
   'WhiteSpace',
@@ -1057,6 +1058,7 @@ export class PostgreSqlParser extends BaseSqlParser {
       t.Identity, t.Stored, t.Virtual, t.Generated, t.Always, t.Include, t.Old, t.New, t.Path,
       t.Mapping, t.Unlogged, t.Copy, t.Hash, t.Add,
       t.Substring, t.Trim, t.Position, t.Overlay, t.Tablespace, t.Access,
+      t.Next,
     ];
     this.OVERRIDE_RULE('identifier', () => this.OR(this.getTokenAlternatives(nameTokens)));
     this.OVERRIDE_RULE('alias', () => this.SUBRULE(this.identifier));
@@ -1129,6 +1131,7 @@ export class PostgreSqlParser extends BaseSqlParser {
           const tokenType = this.LA(1).tokenType;
           return tokenType === t.DoubleColon
             || tokenType === t.LBracket
+            || tokenType === t.Collate
             || (this.isPostgresqlImageOneOf('AT') && this.LA(2).image?.toUpperCase() === 'TIME')
             || (this.isPostgresqlImageOneOf('SIMILAR') && this.LA(2).tokenType === t.To);
         },
@@ -1158,6 +1161,11 @@ export class PostgreSqlParser extends BaseSqlParser {
           this.SUBRULE4(this.expression);
           this.OPTION3(() => { this.CONSUME(t.Escape); this.SUBRULE5(this.expression); });
         } },
+        { GATE: () => this.LA(1).tokenType === t.Collate, ALT: () => {
+          this.CONSUME4(t.Collate);
+          this.SUBRULE6(this.identifier);
+          this.OPTION4(() => { this.CONSUME(t.Dot); this.SUBRULE7(this.identifier); });
+        } },
       ]),
       });
     });
@@ -1167,6 +1175,7 @@ export class PostgreSqlParser extends BaseSqlParser {
         this.OR(this.getTokenAlternatives([
           t.JsonTextPath, t.JsonPath, t.JsonTextArrow, t.JsonArrow,
           t.JsonExists, t.JsonExistsAny, t.JsonExistsAll, t.JsonContains, t.JsonContained,
+          t.TsQueryMatch, t.ArrayOverlap,
         ]));
         this.SUBRULE1(this.postgresqlPostfixExpression);
       });
@@ -1206,9 +1215,47 @@ export class PostgreSqlParser extends BaseSqlParser {
     this.OVERRIDE_RULE('functionArguments', () => {
       this.OR([
         { ALT: () => this.CONSUME(t.Multiply) },
-        { ALT: () => this.AT_LEAST_ONE_SEP({ SEP: t.Comma, DEF: () => this.SUBRULE(this.expression) }) },
+        { ALT: () => this.AT_LEAST_ONE_SEP({ SEP: t.Comma, DEF: () => this.OR1([
+          {
+            // Named notation: name => value (e.g. make_interval(months => 1)).
+            GATE: () => this.LA(2).tokenType === t.FatArrow,
+            ALT: () => {
+              this.SUBRULE(this.identifier);
+              this.CONSUME(t.FatArrow);
+              this.SUBRULE1(this.expression);
+            },
+          },
+          { ALT: () => this.SUBRULE2(this.expression) },
+        ]) }) },
       ]);
       this.OPTION(() => this.SUBRULE(this.orderByClause));
+    });
+
+    // PostgreSQL BETWEEN SYMMETRIC swaps bounds when the lower bound is larger.
+    this.OVERRIDE_RULE('betweenExpression', () => {
+      this.CONSUME(t.Between);
+      this.OPTION(() => this.CONSUME(t.Symmetric));
+      this.SUBRULE(this.additiveExpression);
+      this.CONSUME(t.And);
+      this.SUBRULE1(this.additiveExpression);
+    });
+
+    // PostgreSQL FETCH FIRST|NEXT n ROWS ONLY|WITH TIES (shared rule allows FIRST only).
+    this.OVERRIDE_RULE('fetchFirstClause', () => {
+      this.CONSUME(t.Fetch);
+      this.OR([
+        { ALT: () => this.CONSUME(t.First) },
+        { ALT: () => this.CONSUME1(t.Next) },
+      ]);
+      this.OPTION(() => this.CONSUME(t.NumberLiteral));
+      this.OR1([
+        { ALT: () => this.CONSUME(t.Rows) },
+        { ALT: () => this.CONSUME1(t.Row) },
+      ]);
+      this.OR2([
+        { ALT: () => this.CONSUME(t.Only) },
+        { ALT: () => { this.CONSUME1(t.With); this.CONSUME(t.Ties); } },
+      ]);
     });
 
     this.OVERRIDE_RULE('typeName', () => {
@@ -1221,6 +1268,23 @@ export class PostgreSqlParser extends BaseSqlParser {
         this.CONSUME(t.LParen);
         this.AT_LEAST_ONE_SEP({ SEP: t.Comma, DEF: () => this.SUBRULE(this.typeArgument) });
         this.CONSUME(t.RParen);
+      });
+      // Array type suffix: integer[], text[][], CAST(x AS int[]) (PG type grammar).
+      this.MANY1(() => { this.CONSUME(t.LBracket); this.CONSUME(t.RBracket); });
+    });
+
+    // PostgreSQL bitwise AND shares the multiplicative level for parsing purposes.
+    this.OVERRIDE_RULE('multiplicativeExpression', () => {
+      this.SUBRULE(this.unaryExpression);
+      this.MANY(() => {
+        this.OR([
+          { ALT: () => this.CONSUME(t.Multiply) },
+          { ALT: () => this.CONSUME(t.Divide) },
+          { ALT: () => this.CONSUME(t.Modulo) },
+          { ALT: () => this.CONSUME(t.Caret) },
+          { ALT: () => this.CONSUME(t.BitwiseAnd) },
+        ]);
+        this.SUBRULE1(this.unaryExpression);
       });
     });
 
@@ -1326,7 +1390,18 @@ export class PostgreSqlParser extends BaseSqlParser {
         { GATE: () => this.LA(1).tokenType === t.Fetch, ALT: () => this.SUBRULE(this.fetchFirstClause) },
         { GATE: () => this.LA(1).tokenType === t.For, ALT: () => this.SUBRULE(this.postgresqlLockingClause) },
       ]));
-      this.MANY1(() => { this.SUBRULE(this.setOperation); this.SUBRULE1(this.selectStatement); });
+      this.MANY1(() => {
+        this.SUBRULE(this.setOperation);
+        this.OR1([
+          {
+            GATE: () => this.LA(1).tokenType === t.LParen,
+            ALT: () => { this.CONSUME(t.LParen); this.SUBRULE1(this.selectStatement); this.CONSUME(t.RParen); },
+          },
+          { ALT: () => this.SUBRULE2(this.selectStatement) },
+        ]);
+      });
+      // ORDER BY after a set operation binds to the whole query (PG grammar).
+      this.OPTION7(() => this.SUBRULE1(this.orderByClause));
     });
     this.OVERRIDE_RULE('setOperation', () => {
       this.OR([{ ALT: () => this.CONSUME(t.Union) }, { ALT: () => this.CONSUME(t.Intersect) }, { ALT: () => this.CONSUME(t.Except) }]);

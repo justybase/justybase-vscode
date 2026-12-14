@@ -39,6 +39,22 @@ describe('PostgreSQL parser runtime', () => {
     'CREATE PROCEDURE public.p(VARIADIC ys text[]) LANGUAGE plpgsql AS $$ BEGIN NULL; END $$',
     'CREATE INDEX idx ON public.items USING gin (payload jsonb_path_ops (fastupdate = on))',
     "SELECT * FROM JSON_TABLE('{\"a\":[{\"b\":1}]}', '$' COLUMNS (a json PATH '$.a', NESTED PATH '$.a[*]' COLUMNS (b integer PATH '$.b'))) jt",
+    "SELECT 'abc123' ~ '^[a-z]+[0-9]+$'",
+    "SELECT 'abc' !~ 'x', 'ABC' ~* 'a', 'abc' !~* 'X'",
+    "SELECT make_interval(months => 1, days => 2)",
+    "SELECT make_date(2024, 1, 2) + make_interval(days => 1)",
+    "SELECT 2 FROM public.items WHERE id BETWEEN SYMMETRIC 3 AND 1",
+    "SELECT id FROM public.items ORDER BY id OFFSET 1 ROWS FETCH NEXT 2 ROWS ONLY",
+    "SELECT id FROM public.items ORDER BY id FETCH FIRST 2 ROWS WITH TIES",
+    "SELECT 'a' COLLATE \"C\" = 'a'",
+    "SELECT name COLLATE pg_catalog.\"default\" FROM public.items",
+    "SELECT lag(val, 1, 0) OVER (ORDER BY id) AS prev, lead(val, 1, 0) OVER (ORDER BY id) AS next FROM public.items",
+    "SELECT to_tsvector('english', 'fat cats') @@ plainto_tsquery('cats')",
+    "SELECT CAST(ARRAY[1, 2] AS integer[]), '{a,b}'::text[]",
+    "SELECT id FROM public.items UNION ALL (SELECT id FROM public.items) ORDER BY 1",
+    "SELECT B'1010' & B'1100' = B'1000'",
+    "SELECT U&'\\0041' = 'A'",
+    "SELECT * FROM generate_series(1, 3) AS next",
   ])('accepts common PostgreSQL syntax: %s', sql => {
     const result = parse(sql);
     expect(result.lexResult.errors).toHaveLength(0);
