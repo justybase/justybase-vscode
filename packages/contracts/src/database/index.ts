@@ -134,6 +134,22 @@ export {
   resolveProviderBackedCapabilities,
 } from './capabilityManifest';
 export type { ProviderBackedCapabilityKey, ProviderBackedFeatureKey } from './capabilityManifest';
+export {
+  DIALECT_PROMOTION_PROFILES,
+  DEFAULT_CONFORMANCE_TARGETS,
+  PROMOTION_PARSER_CONSTRUCTION_BUDGET_MS,
+  assessDialectPromotion,
+  getDialectPromotionProfile,
+} from './promotion';
+export type {
+  DialectConformanceEvidence,
+  DialectConformancePriority,
+  DialectConformanceTargets,
+  DialectPromotionAssessment,
+  DialectPromotionEvidence,
+  DialectPromotionProfile,
+  DialectSupportTier,
+} from './promotion';
 
 export interface DatabaseCapabilities {
   supportsExplainPlan: boolean;
