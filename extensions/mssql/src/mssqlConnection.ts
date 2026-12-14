@@ -24,6 +24,17 @@ import {
   stripTrailingSemicolons,
 } from "@justybase/database-utils/connectionUtils";
 
+/**
+ * T-SQL requires MERGE to be terminated by a semicolon; without it the
+ * server reports error 10713 about duplicate matches. The shared
+ * trailing-semicolon stripping must therefore not apply to MERGE (also
+ * after a WITH clause). Detecting the statement keyword is enough here:
+ * executeReader always receives a single statement.
+ */
+function isMergeStatement(sql: string): boolean {
+  return /^\s*MERGE\b/i.test(sql) || (/^\s*WITH\b/i.test(sql) && /\bMERGE\s+(?:INTO|TOP)\b/i.test(sql));
+}
+
 interface MsSqlColumnDefinition {
   name: string;
   typeName: string;
@@ -652,18 +663,20 @@ class MsSqlCommand implements DatabaseCommand {
       this._recordsAffected = 0;
       return new MsSqlBufferedDataReader([{ columns: [], rows: [] }]);
     }
+    // MERGE must keep its terminating semicolon (see isMergeStatement).
+    const effectiveSql = isMergeStatement(trimmedSql) ? `${trimmedSql};` : trimmedSql;
 
     this._connection.beginCommand(this);
     try {
       const compatibilityResult =
-        await this.tryExecuteCompatibilityCommand(trimmedSql);
+        await this.tryExecuteCompatibilityCommand(effectiveSql);
       if (compatibilityResult) {
         this._recordsAffected = compatibilityResult.recordsAffected;
         this._connection.endCommand(this);
         return new MsSqlBufferedDataReader(compatibilityResult.resultSets);
       }
 
-      return await this.executeStreamingReader(trimmedSql);
+      return await this.executeStreamingReader(effectiveSql);
     } catch (error) {
       this._connection.endCommand(this);
       throw normalizeQueryError(error, this._cancelled);

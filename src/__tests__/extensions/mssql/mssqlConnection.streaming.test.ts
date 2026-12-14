@@ -241,6 +241,38 @@ describe('MsSqlConnection async streaming', () => {
         await reader.close();
     });
 
+    it('keeps the required semicolon terminator on MERGE statements', async () => {
+        const mergeSql =
+            "MERGE INTO T t USING (SELECT 1 AS id) s ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)";
+        for (const sql of [mergeSql, `${mergeSql};`, `${mergeSql};;`]) {
+            const request = new MockStreamRequest();
+            const connection = createConnectionWithRequest(request);
+            const executePromise = connection.createCommand(sql).executeReader();
+
+            await new Promise<void>((resolve) => setImmediate(resolve));
+            expect(request.queryCalls).toEqual([`${mergeSql};`]);
+
+            request.emit('done', { rowsAffected: [1] });
+            const reader = await executePromise;
+            await reader.close();
+        }
+    });
+
+    it('keeps the semicolon on MERGE after a WITH clause but strips it elsewhere', async () => {
+        const withMerge =
+            "WITH src(id) AS (SELECT 1) MERGE INTO T t USING src s ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)";
+        const request = new MockStreamRequest();
+        const connection = createConnectionWithRequest(request);
+        const executePromise = connection.createCommand(`${withMerge};`).executeReader();
+
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(request.queryCalls).toEqual([`${withMerge};`]);
+
+        request.emit('done', { rowsAffected: [1] });
+        const reader = await executePromise;
+        await reader.close();
+    });
+
     it('closes empty DML streams without requiring a recordset', async () => {
         const request = new MockStreamRequest();
         const connection = createConnectionWithRequest(request);
