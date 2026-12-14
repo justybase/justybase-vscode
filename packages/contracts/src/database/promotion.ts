@@ -89,7 +89,7 @@ export const DIALECT_PROMOTION_PROFILES: Readonly<Record<string, DialectPromotio
     ),
     db2: profile('db2', 'supported', ['11.5'], ['11.5']),
     mssql: profile('mssql', 'preview', ['2022'], ['2022']),
-    mysql: profile('mysql', 'preview', ['8.0'], ['8.0']),
+    mysql: profile('mysql', 'supported', ['8.0'], ['8.0']),
     clickhouse: profile('clickhouse', 'preview', [], []),
     snowflake: profile('snowflake', 'preview', [], []),
     vertica: profile('vertica', 'preview', ['9.2'], ['9.2']),
