@@ -69,6 +69,26 @@ export const MsSqlPercent = createToken({
   longer_alt: baseLexer.Identifier,
 });
 
+export const MsSqlIndex = createToken({
+	name: 'MsSqlIndex',
+	pattern: /\bINDEX\b/i,
+	longer_alt: baseLexer.Identifier,
+	categories: [baseLexer.Identifier],
+});
+
+/** T-SQL hex literal: 0x6162 */
+export const MsSqlHexLiteral = createToken({
+	name: 'MsSqlHexLiteral',
+	pattern: /0[xX][0-9A-Fa-f]+/,
+	categories: [baseLexer.NumberLiteral],
+});
+
+/** Single colon (JSON_OBJECT key separator in T-SQL). */
+export const MsSqlColon = createToken({
+	name: 'MsSqlColon',
+	pattern: /:(?![:=])/,
+});
+
 /** Bracketed T-SQL identifier: [name] or [na]]me] */
 export const MsSqlBracketedIdentifier = createToken({
 	name: 'MsSqlBracketedIdentifier',
@@ -102,6 +122,9 @@ const mssqlOnlyTokens = [
   MsSqlBracketedIdentifier,
   MsSqlVariable,
   MsSqlTempTableIdentifier,
+  MsSqlIndex,
+  MsSqlHexLiteral,
+  MsSqlColon,
 ];
 
 const mssqlAllTokens = [...mssqlOnlyTokens, ...baseLexer.allTokens];

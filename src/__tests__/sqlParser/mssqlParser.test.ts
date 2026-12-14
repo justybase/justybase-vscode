@@ -42,6 +42,22 @@ describe('MsSqlSqlParser T-SQL', () => {
 		).toHaveLength(4);
 	});
 
+	it.each([
+		'SELECT id FROM (VALUES (1), (2)) AS t(id)',
+		'SELECT TRY_CAST(\'42\' AS INT), TRY_CONVERT(INT, \'42\'), CONVERT(VARCHAR(10), GETDATE(), 120)',
+		'SELECT value FROM STRING_SPLIT(\'a,b\', \',\')',
+		'CREATE UNIQUE INDEX idx_t_id ON dbo.t (id)',
+		'BEGIN TRANSACTION; INSERT INTO dbo.t (id) VALUES (1); COMMIT TRANSACTION;',
+		'DECLARE @v INT = 41; SET @v = @v + 1;',
+		'DELETE TOP (1) FROM dbo.t WHERE id = 1',
+		'UPDATE TOP (1) dbo.t SET val = 0 WHERE id = 1',
+		'INSERT INTO dbo.t DEFAULT VALUES',
+	])('parses wave-1 MSSQL constructs: %s', (sql) => {
+		const result = parse(sql);
+		expect(result.lexResult.errors).toHaveLength(0);
+		expect(result.actionableParserErrors).toHaveLength(0);
+	});
+
 	it('parses TOP and OFFSET/FETCH via authoring runtime', () => {
 		const parsed = parseSqlStatements({
 			sql: 'SELECT TOP 5 Id FROM dbo.Orders ORDER BY Id OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY',
