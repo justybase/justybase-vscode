@@ -49,6 +49,39 @@ describe("Oracle SQL parser", () => {
   });
 
   it.each([
+    "CREATE INDEX idx_orders ON orders (id);",
+    "CREATE INDEX app.idx_orders ON app.orders (id, code);",
+    "CREATE SEQUENCE seq_orders START WITH 10 INCREMENT BY 5 MAXVALUE 1000 MINVALUE 1 CYCLE CACHE 20 ORDER;",
+    "SELECT SUM(val) OVER w FROM (SELECT 1 AS val FROM DUAL UNION ALL SELECT 2 FROM DUAL) s WINDOW w AS (ORDER BY val);",
+    "SELECT SYSTIMESTAMP AT TIME ZONE 'UTC' FROM DUAL;",
+    "SELECT employee_id, CONNECT_BY_ROOT employee_id AS root_id FROM employees CONNECT BY PRIOR employee_id = manager_id;",
+    "SELECT id FROM orders FOR UPDATE OF id NOWAIT;",
+    "SELECT id FROM orders FOR UPDATE SKIP LOCKED;",
+    "SELECT q'[a'b]' FROM DUAL;",
+    "DECLARE TYPE t_tab IS TABLE OF NUMBER INDEX BY PLS_INTEGER; v t_tab; BEGIN v(1) := 5; END;",
+    "CREATE UNIQUE INDEX idx_orders ON orders (id);",
+    "MERGE INTO orders t USING (SELECT 1 AS id, 'x' AS name FROM DUAL) s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.name = s.name DELETE WHERE t.id = 1 WHEN NOT MATCHED THEN INSERT (id, name) VALUES (s.id, s.name);",
+    "MERGE INTO orders t USING src s ON (t.id = s.id) WHEN NOT MATCHED BY SOURCE THEN DELETE;",
+    "SELECT SUM(val) OVER w FROM orders WINDOW w AS (ORDER BY val);",
+    "SELECT q'#a#b#' FROM DUAL;",
+    "SELECT JSON_OBJECT('a' VALUE 1, KEY 'b' VALUE 'x'), JSON_ARRAY(1, 2) FROM DUAL;",
+    "SELECT LISTAGG(name, ',' ON OVERFLOW TRUNCATE '...' WITHOUT COUNT) WITHIN GROUP (ORDER BY name) FROM orders;",
+    "SELECT jt.a FROM JSON_TABLE('[{\"a\":1}]', '$[*]' COLUMNS (a NUMBER PATH '$.a')) jt;",
+  ])("parses wave-1 Oracle constructs: %s", (sql) => {
+    const result = parse(sql);
+    expect(result.lexResult.errors).toHaveLength(0);
+    expect(result.actionableParserErrors).toHaveLength(0);
+  });
+
+  it.each([
+    "MERGE INTO orders t USING (SELECT 1 AS id FROM DUAL) s ON (t.id = s.id);",
+    "MERGE INTO orders t USING (SELECT 1 AS id FROM DUAL) s ON",
+  ])("rejects incomplete MERGE statements: %s", (sql) => {
+    const result = parse(sql);
+    expect(result.actionableParserErrors.length).toBeGreaterThan(0);
+  });
+
+  it.each([
     "SELECT * FROM dual LIMIT 1;",
     "SELECT * FROM DB..TABLE;",
   ])("rejects Netezza-only Oracle syntax: %s", (sql) => {

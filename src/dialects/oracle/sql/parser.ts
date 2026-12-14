@@ -1,4 +1,4 @@
-import type { CstNode, TokenType } from 'chevrotain';
+import { tokenMatcher, type CstNode, type TokenType } from 'chevrotain';
 import * as baseLexer from '../../netezza/sql/lexer';
 import * as oracleLexer from './lexer';
 import type { OrAlternative } from '../../../sqlParser/BaseSqlParser';
@@ -182,6 +182,13 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oracleTriggerUnit!: AnyRule;
     oracleTriggerHeader!: AnyRule;
     oracleAddColumns!: AnyRule;
+    oracleCreateIndexStatement!: AnyRule;
+    oracleLockingClause!: AnyRule;
+    oracleWindowClause!: AnyRule;
+    oracleMergeWhenClause!: AnyRule;
+    oracleJsonObjectCall!: AnyRule;
+    oracleListaggCall!: AnyRule;
+    oracleJsonTableSource!: AnyRule;
 
     public constructor() {
         super(oracleLexer);
@@ -209,7 +216,12 @@ export class OracleSqlParser extends NetezzaSqlParser {
     }
 
     protected getAdditionalTableSourceAlternatives(): OrAlternative[] {
-        return [];
+        return [
+            {
+                GATE: () => tokenImage(this.LA(1)) === 'JSON_TABLE' && this.LA(2).tokenType === baseLexer.LParen,
+                ALT: () => this.SUBRULE(this.oracleJsonTableSource),
+            },
+        ];
     }
 
     protected getAdditionalDropObjectAlternatives(): OrAlternative[] {
@@ -981,13 +993,10 @@ export class OracleSqlParser extends NetezzaSqlParser {
                                 && !(tokenImage(this.LA(1)) === 'INDEX' && tokenImage(this.LA(2)) === 'BY'),
                             DEF: () => this.SUBRULE(this.oracleProgramToken),
                         });
-                        this.OPTION({
-                            GATE: () => tokenImage(this.LA(1)) === 'INDEX',
-                            DEF: () => {
-                                this.CONSUME2(baseLexer.Identifier);
-                                this.CONSUME(oracleLexer.OracleBy);
-                                this.SUBRULE2(this.oracleTypeReference);
-                            },
+                        this.OPTION(() => {
+                            this.CONSUME2(baseLexer.Identifier); // INDEX (OracleIndex token, Identifier category)
+                            this.CONSUME(oracleLexer.OracleBy);
+                            this.SUBRULE2(this.oracleTypeReference);
                         });
                     },
                 },
@@ -1290,13 +1299,305 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.OPTION1(() => this.SUBRULE(this.commandTail));
         });
 
+        // CREATE [UNIQUE] INDEX [schema.]index ON table (columns/expressions) [tail]
+        this.RULE('oracleCreateIndexStatement', () => {
+            this.CONSUME(baseLexer.Create);
+            this.OPTION({
+                GATE: () => tokenImage(this.LA(1)) === 'UNIQUE',
+                DEF: () => this.CONSUME(baseLexer.Unique), // UNIQUE
+            });
+            this.CONSUME(oracleLexer.OracleIndex);
+            this.CONSUME2(baseLexer.Identifier);
+            this.OPTION2(() => { this.CONSUME(baseLexer.Dot); this.CONSUME3(baseLexer.Identifier); });
+            this.CONSUME(baseLexer.On);
+            this.SUBRULE1(this.qualifiedName);
+            this.CONSUME(baseLexer.LParen);
+            this.AT_LEAST_ONE_SEP({
+                SEP: baseLexer.Comma,
+                DEF: () => this.SUBRULE(this.expression),
+            });
+            this.CONSUME(baseLexer.RParen);
+            this.OPTION1(() => this.SUBRULE(this.commandTail));
+        });
+
+        // Statement dispatch with CREATE INDEX ahead of the shared
+        // create-table lookahead (UNIQUE lexes as a plain identifier and
+        // would otherwise be swallowed by tableTypeClause).
+        this.OVERRIDE_RULE('statement', () => {
+            this.OR([
+                {
+                    GATE: () => this.startsOracleIndex(),
+                    ALT: () => this.SUBRULE(this.oracleCreateIndexStatement),
+                },
+                { ALT: () => this.SUBRULE(this.createTableStatement) },
+                { ALT: () => this.SUBRULE(this.createSequenceStatement) },
+                {
+                    GATE: () => this.supportsCreateSchema(),
+                    ALT: () => this.SUBRULE(this.createSchemaStatement),
+                },
+                { ALT: () => this.SUBRULE(this.createDatabaseStatement) },
+                { ALT: () => this.SUBRULE(this.createGroupStatement) },
+                ...this.getAdditionalStatementAlternatives(),
+                {
+                    GATE: () =>
+                        this.LA(2).tokenType === baseLexer.View ||
+                        (this.LA(2).tokenType === baseLexer.Materialized &&
+                            this.LA(3).tokenType === baseLexer.View) ||
+                        (this.LA(2).tokenType === baseLexer.Or &&
+                            this.LA(3).tokenType === baseLexer.Replace &&
+                            (this.LA(4).tokenType === baseLexer.View ||
+                                (this.LA(4).tokenType === baseLexer.Materialized &&
+                                    this.LA(5).tokenType === baseLexer.View))),
+                    ALT: () => this.SUBRULE(this.createViewStatement),
+                },
+                { ALT: () => this.SUBRULE(this.commentStatement) },
+                { ALT: () => this.SUBRULE(this.alterTableStatement) },
+                { ALT: () => this.SUBRULE(this.dropStatement) },
+                { ALT: () => this.SUBRULE(this.truncateStatement) },
+                { ALT: () => this.SUBRULE(this.explainStatement) },
+                { ALT: () => this.SUBRULE(this.grantStatement) },
+                { ALT: () => this.SUBRULE(this.revokeStatement) },
+                { ALT: () => this.SUBRULE(this.showStatement) },
+                { ALT: () => this.SUBRULE(this.copyStatement) },
+                { ALT: () => this.SUBRULE(this.lockStatement) },
+                { ALT: () => this.SUBRULE(this.mergeStatement) },
+                { ALT: () => this.SUBRULE(this.reindexStatement) },
+                { ALT: () => this.SUBRULE(this.resetStatement) },
+                {
+                    GATE: () => this.LA(2).tokenType === baseLexer.User,
+                    ALT: () => this.SUBRULE(this.createUserStatement),
+                },
+                { ALT: () => this.SUBRULE(this.withAnyStatement) },
+                {
+                    GATE: () =>
+                        this.LA(1).tokenType === baseLexer.LParen && this.LA(2).tokenType === baseLexer.Select,
+                    ALT: () => this.SUBRULE(this.parenthesizedSetStatement),
+                },
+                { ALT: () => this.SUBRULE(this.selectStatement) },
+                { ALT: () => this.SUBRULE(this.insertStatement) },
+                { ALT: () => this.SUBRULE(this.updateStatement) },
+                { ALT: () => this.SUBRULE(this.deleteStatement) },
+                { ALT: () => this.SUBRULE(this.commitStatement) },
+                { ALT: () => this.SUBRULE(this.rollbackStatement) },
+                {
+                    GATE: () =>
+                        this.LA(1).tokenType === baseLexer.Call ||
+                        (this.LA(1).tokenType === baseLexer.Exec &&
+                            this.LA(2).tokenType !== baseLexer.Immediate) ||
+                        (this.LA(1).tokenType === baseLexer.Execute &&
+                            this.LA(2).tokenType !== baseLexer.Immediate),
+                    ALT: () => this.SUBRULE(this.callStatement),
+                },
+                { ALT: () => this.SUBRULE(this.beginStatement) },
+                { ALT: () => this.SUBRULE(this.setStatement) },
+            ]);
+        });
+
+        // Structured MERGE: WHEN clauses are required (the shared tail form
+        // accepted incomplete MERGE statements).
+        this.OVERRIDE_RULE('mergeStatement', () => {
+            this.CONSUME(baseLexer.Merge);
+            this.OPTION(() => this.CONSUME(baseLexer.Into));
+            this.SUBRULE(this.qualifiedName);
+            this.OPTION1(() => this.SUBRULE(this.aliasOptional));
+            this.CONSUME(baseLexer.Using);
+            this.OR([
+                {
+                    ALT: () => {
+                        this.CONSUME(baseLexer.LParen);
+                        this.OR1([
+                            { ALT: () => this.SUBRULE(this.withStatement) },
+                            { ALT: () => this.SUBRULE(this.selectStatement) },
+                        ]);
+                        this.CONSUME(baseLexer.RParen);
+                    },
+                },
+                { ALT: () => this.SUBRULE1(this.qualifiedName) },
+            ]);
+            this.OPTION2(() => this.SUBRULE1(this.aliasOptional));
+            this.CONSUME(baseLexer.On);
+            this.SUBRULE(this.expression);
+            this.AT_LEAST_ONE(() => this.SUBRULE(this.oracleMergeWhenClause));
+        });
+
+        this.RULE('oracleMergeWhenClause', () => {
+            this.CONSUME(baseLexer.When);
+            this.OR([
+                {
+                    GATE: () => tokenImage(this.LA(1)) === 'MATCHED',
+                    ALT: () => {
+                        this.CONSUME(baseLexer.Identifier); // MATCHED
+                        this.CONSUME(baseLexer.Then);
+                        this.OR1([
+                            {
+                                ALT: () => {
+                                    this.CONSUME(baseLexer.Update);
+                                    this.CONSUME(baseLexer.Set);
+                                    this.AT_LEAST_ONE_SEP({
+                                        SEP: baseLexer.Comma,
+                                        DEF: () => this.SUBRULE(this.updateSetItem),
+                                    });
+                                    this.OPTION(() => {
+                                        this.CONSUME(baseLexer.Delete);
+                                        this.SUBRULE(this.whereClause);
+                                    });
+                                },
+                            },
+                            {
+                                ALT: () => {
+                                    this.CONSUME1(baseLexer.Delete);
+                                    this.OPTION2(() => this.SUBRULE1(this.whereClause));
+                                },
+                            },
+                        ]);
+                    },
+                },
+                {
+                    ALT: () => {
+                        this.CONSUME(baseLexer.Not);
+                        this.CONSUME1(baseLexer.Identifier); // MATCHED
+                        this.OPTION3({
+                            GATE: () => tokenImage(this.LA(1)) === 'BY',
+                            DEF: () => {
+                                this.CONSUME(oracleLexer.OracleBy); // BY
+                                this.CONSUME2(baseLexer.Identifier); // SOURCE | TARGET
+                            },
+                        });
+                        this.CONSUME1(baseLexer.Then);
+                        this.OR2([
+                            {
+                                ALT: () => {
+                                    this.CONSUME(baseLexer.Insert);
+                                    this.OPTION4(() => {
+                                        this.CONSUME(baseLexer.LParen);
+                                        this.AT_LEAST_ONE_SEP1({
+                                            SEP: baseLexer.Comma,
+                                            DEF: () => this.SUBRULE(this.columnReference),
+                                        });
+                                        this.CONSUME(baseLexer.RParen);
+                                    });
+                                    this.SUBRULE(this.valuesClause);
+                                },
+                            },
+                            { ALT: () => this.SUBRULE(this.selectStatement) },
+                            {
+                                ALT: () => {
+                                    this.CONSUME2(baseLexer.Delete);
+                                    this.OPTION5(() => this.SUBRULE2(this.whereClause));
+                                },
+                            },
+                        ]);
+                    },
+                },
+            ]);
+        });
+
+        // Structured sequence options in canonical Oracle order.
+        this.OVERRIDE_RULE('createSequenceStatement', () => {
+            this.CONSUME(baseLexer.Create);
+            this.CONSUME(baseLexer.Sequence);
+            this.SUBRULE(this.qualifiedName);
+            this.OPTION({
+                GATE: () => tokenImage(this.LA(1)) === 'START',
+                DEF: () => {
+                    this.CONSUME(baseLexer.Start);
+                    this.CONSUME(baseLexer.With);
+                    this.SUBRULE(this.expression);
+                },
+            });
+            this.OPTION1({
+                GATE: () => tokenImage(this.LA(1)) === 'INCREMENT',
+                DEF: () => {
+                    this.CONSUME(baseLexer.Identifier); // INCREMENT
+                    this.CONSUME(oracleLexer.OracleBy); // BY
+                    this.SUBRULE1(this.expression);
+                },
+            });
+            this.OPTION2({
+                GATE: () => tokenImage(this.LA(1)) === 'MAXVALUE',
+                DEF: () => {
+                    this.CONSUME2(baseLexer.Identifier); // MAXVALUE
+                    this.SUBRULE2(this.expression);
+                },
+            });
+            this.OPTION3({
+                GATE: () => tokenImage(this.LA(1)) === 'MINVALUE',
+                DEF: () => {
+                    this.CONSUME3(baseLexer.Identifier); // MINVALUE
+                    this.SUBRULE3(this.expression);
+                },
+            });
+            this.OPTION4({
+                GATE: () => tokenImage(this.LA(1)) === 'CYCLE' || tokenImage(this.LA(1)) === 'NOCYCLE',
+                DEF: () => this.CONSUME4(baseLexer.Identifier),
+            });
+            this.OPTION5({
+                GATE: () => tokenImage(this.LA(1)) === 'CACHE',
+                DEF: () => {
+                    this.CONSUME5(baseLexer.Identifier); // CACHE
+                    this.SUBRULE4(this.expression);
+                },
+            });
+            this.OPTION6({
+                GATE: () => tokenImage(this.LA(1)) === 'ORDER' || tokenImage(this.LA(1)) === 'NOORDER',
+                DEF: () => this.CONSUME6(baseLexer.Identifier),
+            });
+        });
+
+        // OVER window_name in addition to OVER (...).
+        this.OVERRIDE_RULE('overClause', () => {
+            this.CONSUME(baseLexer.Over);
+            this.OR([
+                {
+                    ALT: () => {
+                        this.CONSUME(baseLexer.LParen);
+                        this.OPTION(() => this.SUBRULE(this.partitionByClause));
+                        this.OPTION1(() => this.SUBRULE(this.orderByClause));
+                        this.OPTION2(() => this.SUBRULE(this.windowFrameClause));
+                        this.CONSUME(baseLexer.RParen);
+                    },
+                },
+                { ALT: () => this.SUBRULE(this.identifier) },
+            ]);
+        });
+
+        // AT TIME ZONE postfix on the cast-expression level.
+        this.OVERRIDE_RULE('castExpression', () => {
+            this.SUBRULE(this.primaryExpression);
+            this.MANY({
+                GATE: () => this.LA(1).tokenType === baseLexer.DoubleColon
+                    || (tokenImage(this.LA(1)) === 'AT' && tokenImage(this.LA(2)) === 'TIME' && tokenImage(this.LA(3)) === 'ZONE'),
+                DEF: () => {
+                    this.OR([
+                        {
+                            ALT: () => {
+                                this.CONSUME(baseLexer.DoubleColon);
+                                this.SUBRULE(this.typeName);
+                            },
+                        },
+                        {
+                            ALT: () => {
+                                this.CONSUME(baseLexer.Identifier); // AT
+                                this.CONSUME1(baseLexer.Identifier); // TIME
+                                this.CONSUME2(baseLexer.Identifier); // ZONE
+                                this.SUBRULE1(this.expression);
+                            },
+                        },
+                    ]);
+                },
+            });
+        });
+
         this.OVERRIDE_RULE('typeName', () => {
             this.SUBRULE(this.typeNameWord);
             this.MANY({
-                GATE: () => this.LA(1).tokenType === baseLexer.Identifier
-                    || this.LA(1).tokenType === baseLexer.QuotedIdentifier
-                    || this.LA(1).tokenType === baseLexer.To
-                    || this.LA(1).tokenType === baseLexer.With,
+                // Stop before JSON_TABLE column PATH '...' so the type does
+                // not swallow the path keyword (same hazard as INDEX BY).
+                GATE: () => !(tokenImage(this.LA(1)) === 'PATH' && tokenMatcher(this.LA(2), baseLexer.StringLiteral))
+                    && (this.LA(1).tokenType === baseLexer.Identifier
+                        || this.LA(1).tokenType === baseLexer.QuotedIdentifier
+                        || this.LA(1).tokenType === baseLexer.To
+                        || this.LA(1).tokenType === baseLexer.With),
                 DEF: () => {
                     this.OR([
                         { ALT: () => this.SUBRULE2(this.typeNameWord) },
@@ -1365,10 +1666,10 @@ export class OracleSqlParser extends NetezzaSqlParser {
                             || la1.tokenType === baseLexer.BracesOnlyVariable
                             || la1.tokenType === baseLexer.DollarNumber
                             || la1.tokenType === baseLexer.DollarIdentifier
-                            || la1.tokenType === baseLexer.StringLiteral
+                            || tokenMatcher(la1, baseLexer.StringLiteral)
                             || la1.tokenType === baseLexer.Null
                             || ((la1.tokenType === baseLexer.Identifier || la1.tokenType === baseLexer.QuotedIdentifier)
-                                && la2.tokenType === baseLexer.StringLiteral);
+                                && tokenMatcher(la2, baseLexer.StringLiteral));
                     },
                     ALT: () => this.SUBRULE(this.literal),
                 },
@@ -1385,6 +1686,14 @@ export class OracleSqlParser extends NetezzaSqlParser {
                         this.CONSUME1(baseLexer.RParen);
                     },
                 },
+                {
+                    GATE: () => tokenImage(this.LA(1)) === 'JSON_OBJECT' && this.LA(2).tokenType === baseLexer.LParen,
+                    ALT: () => this.SUBRULE(this.oracleJsonObjectCall),
+                },
+                {
+                    GATE: () => tokenImage(this.LA(1)) === 'LISTAGG' && this.LA(2).tokenType === baseLexer.LParen,
+                    ALT: () => this.SUBRULE(this.oracleListaggCall),
+                },
                 { GATE: () => this.oracleFunctionAhead(), ALT: () => this.SUBRULE(this.functionCall) },
                 { ALT: () => this.SUBRULE(this.castFunctionExpression) },
                 { ALT: () => this.SUBRULE(this.extractExpression) },
@@ -1393,6 +1702,17 @@ export class OracleSqlParser extends NetezzaSqlParser {
                 { ALT: () => this.SUBRULE(this.subquery) },
                 { ALT: () => this.SUBRULE(this.expressionList) },
                 ...this.getAdditionalPrimaryExpressionAlternatives(),
+                {
+                    // CONNECT_BY_ROOT / CONNECT_BY_UNIQUE column prefix in hierarchical queries.
+                    GATE: () => {
+                        const image = tokenImage(this.LA(1));
+                        return image === 'CONNECT_BY_ROOT' || image === 'CONNECT_BY_UNIQUE';
+                    },
+                    ALT: () => {
+                        this.CONSUME(baseLexer.Identifier);
+                        this.SUBRULE1(this.columnReference);
+                    },
+                },
                 { ALT: () => this.SUBRULE(this.columnReference) },
                 { ALT: () => this.CONSUME(baseLexer.Parameter) },
             ]);
@@ -1421,6 +1741,150 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.OPTION2(() => this.SUBRULE(this.filterClause));
             this.OPTION3(() => this.SUBRULE(this.withinGroupClause));
             this.OPTION4(() => this.SUBRULE(this.overClause));
+        });
+
+        // JSON_OBJECT([KEY] key VALUE value [, ...]) — VALUE keyword form
+        // does not fit the generic function-argument grammar.
+        this.RULE('oracleJsonObjectCall', () => {
+            this.CONSUME(baseLexer.Identifier); // JSON_OBJECT
+            this.CONSUME(baseLexer.LParen);
+            this.AT_LEAST_ONE_SEP({
+                SEP: baseLexer.Comma,
+                DEF: () => {
+                    this.OPTION({
+                        GATE: () => tokenImage(this.LA(1)) === 'KEY',
+                        DEF: () => this.CONSUME1(baseLexer.Key), // KEY
+                    });
+                    this.SUBRULE(this.expression);
+                    this.CONSUME(baseLexer.Value);
+                    this.SUBRULE1(this.expression);
+                },
+            });
+            this.CONSUME(baseLexer.RParen);
+        });
+
+        // LISTAGG(measure, delimiter [ON OVERFLOW TRUNCATE|ERROR ...]) WITHIN GROUP ...
+        this.RULE('oracleListaggCall', () => {
+            this.CONSUME(baseLexer.Identifier); // LISTAGG
+            this.CONSUME(baseLexer.LParen);
+            this.OPTION6(() => {
+                this.OR1([
+                    { ALT: () => this.CONSUME(baseLexer.Distinct) },
+                    { ALT: () => this.CONSUME(baseLexer.All) },
+                ]);
+            });
+            this.SUBRULE(this.expression);
+            this.CONSUME(baseLexer.Comma);
+            this.SUBRULE1(this.expression);
+            this.OPTION({
+                GATE: () => tokenImage(this.LA(1)) === 'ON',
+                DEF: () => {
+                    this.CONSUME(baseLexer.On);
+                    this.CONSUME1(baseLexer.Identifier); // OVERFLOW
+                    this.OR([
+                        {
+                            GATE: () => tokenImage(this.LA(1)) === 'TRUNCATE',
+                            ALT: () => {
+                                this.CONSUME2(baseLexer.Truncate); // TRUNCATE
+                                this.OPTION1(() => this.SUBRULE(this.literal));
+                                this.OPTION2(() => {
+                                    this.OR2([
+                                        { ALT: () => this.CONSUME(baseLexer.With) },
+                                        { ALT: () => this.CONSUME3(baseLexer.Identifier) }, // WITHOUT
+                                    ]);
+                                    this.OPTION3(() => this.CONSUME4(baseLexer.Identifier)); // COUNT
+                                });
+                            },
+                        },
+                        {
+                            GATE: () => tokenImage(this.LA(1)) === 'ERROR',
+                            ALT: () => this.CONSUME5(baseLexer.Identifier), // ERROR
+                        },
+                    ]);
+                },
+            });
+            this.CONSUME(baseLexer.RParen);
+            this.OPTION4(() => this.SUBRULE(this.withinGroupClause));
+            this.OPTION5(() => this.SUBRULE(this.overClause));
+        });
+
+        // JSON_TABLE(json, path COLUMNS (name type [PATH '...'] [, ...])) table source.
+        this.RULE('oracleJsonTableSource', () => {
+            this.CONSUME(baseLexer.Identifier); // JSON_TABLE
+            this.CONSUME(baseLexer.LParen);
+            this.SUBRULE(this.expression);
+            this.CONSUME(baseLexer.Comma);
+            this.SUBRULE1(this.expression);
+            this.CONSUME1(baseLexer.Identifier); // COLUMNS
+            this.CONSUME1(baseLexer.LParen);
+            this.AT_LEAST_ONE_SEP({
+                SEP: baseLexer.Comma,
+                DEF: () => {
+                    this.SUBRULE(this.identifier);
+                    this.SUBRULE(this.typeName);
+                    this.OPTION({
+                        GATE: () => tokenImage(this.LA(1)) === 'PATH',
+                        DEF: () => {
+                            this.CONSUME2(baseLexer.Identifier); // PATH
+                            this.SUBRULE2(this.literal);
+                        },
+                    });
+                    this.OPTION1({
+                        GATE: () => tokenImage(this.LA(1)) === 'DEFAULT' || tokenImage(this.LA(1)) === 'ERROR',
+                        DEF: () => {
+                            this.CONSUME3(baseLexer.Identifier);
+                            this.OPTION2(() => this.SUBRULE3(this.literal));
+                        },
+                    });
+                },
+            });
+            this.CONSUME(baseLexer.RParen);
+            this.CONSUME1(baseLexer.RParen);
+        });
+
+        // WINDOW w AS (spec) [, ...] named analytic window definitions.
+        this.RULE('oracleWindowClause', () => {
+            this.CONSUME(baseLexer.Identifier); // WINDOW
+            this.AT_LEAST_ONE_SEP({
+                SEP: baseLexer.Comma,
+                DEF: () => {
+                    this.SUBRULE(this.identifier);
+                    this.CONSUME(baseLexer.As);
+                    this.CONSUME(baseLexer.LParen);
+                    this.OPTION(() => this.SUBRULE(this.partitionByClause));
+                    this.OPTION1(() => this.SUBRULE(this.orderByClause));
+                    this.OPTION2(() => this.SUBRULE(this.windowFrameClause));
+                    this.CONSUME(baseLexer.RParen);
+                },
+            });
+        });
+
+        // FOR UPDATE [OF column [, ...]] [NOWAIT | SKIP LOCKED]
+        this.RULE('oracleLockingClause', () => {
+            this.CONSUME(baseLexer.For);
+            this.CONSUME(baseLexer.Update);
+            this.OPTION(() => {
+                this.CONSUME(baseLexer.Of);
+                this.AT_LEAST_ONE_SEP({
+                    SEP: baseLexer.Comma,
+                    DEF: () => this.SUBRULE(this.columnReference),
+                });
+            });
+            this.OPTION1(() => {
+                this.OR1([
+                    {
+                        GATE: () => tokenImage(this.LA(1)) === 'NOWAIT',
+                        ALT: () => this.CONSUME(baseLexer.Identifier), // NOWAIT
+                    },
+                    {
+                        GATE: () => tokenImage(this.LA(1)) === 'SKIP',
+                        ALT: () => {
+                            this.CONSUME1(baseLexer.Identifier); // SKIP
+                            this.CONSUME2(baseLexer.Identifier); // LOCKED
+                        },
+                    },
+                ]);
+            });
         });
 
         this.RULE('oracleHierarchyClause', () => {
@@ -1545,9 +2009,14 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.OPTION3(() => this.SUBRULE(this.oracleOrderSiblingsByClause));
             this.OPTION4(() => this.SUBRULE(this.groupByClause));
             this.OPTION5(() => this.SUBRULE(this.havingClause));
+            this.MANY2({
+                GATE: () => tokenImage(this.LA(1)) === 'WINDOW',
+                DEF: () => this.SUBRULE(this.oracleWindowClause),
+            });
             this.OPTION6(() => this.SUBRULE(this.orderByClause));
             this.OPTION7(() => this.SUBRULE(this.fetchFirstClause));
             this.OPTION8(() => this.SUBRULE(this.offsetFetchClause));
+            this.OPTION9(() => this.SUBRULE(this.oracleLockingClause));
             this.MANY(() => {
                 this.SUBRULE(this.setOperation);
                 this.OR7([
@@ -1696,6 +2165,17 @@ export class OracleSqlParser extends NetezzaSqlParser {
         return kind === 'TRIGGER';
     }
 
+    private startsOracleIndex(): boolean {
+        if (this.LA(1).tokenType !== baseLexer.Create) {
+            return false;
+        }
+        const second = tokenImage(this.LA(2));
+        if (second === 'INDEX') {
+            return true;
+        }
+        return second === 'UNIQUE' && tokenImage(this.LA(3)) === 'INDEX';
+    }
+
     private startsOracleSynonym(): boolean {
         if (this.LA(1).tokenType !== baseLexer.Create) {
             return false;
@@ -1837,7 +2317,9 @@ export class OracleSqlParser extends NetezzaSqlParser {
             || image === 'CONNECT'
             || image === 'START'
             || image === 'PIVOT'
-            || image === 'UNPIVOT';
+            || image === 'UNPIVOT'
+            || image === 'WINDOW'
+            || image === 'MODEL';
     }
 }
 

@@ -70,6 +70,20 @@ export const OracleOrderSiblingsBy = createToken({
     pattern: /ORDER\s+SIBLINGS\s+BY\b/i,
 });
 
+export const OracleIndex = createToken({
+    name: 'OracleIndex',
+    pattern: /\bINDEX\b/i,
+    longer_alt: baseLexer.Identifier,
+    categories: [baseLexer.Identifier],
+});
+
+export const OracleQQuoteString = createToken({
+    name: 'OracleQQuoteString',
+    pattern: /[qQ]'(?:\[[^\]]*\]'|\([^)]*\)'|\{[^}]*\}'|<[^>]*>'|([!#$%&*+,./:;?@^|~])(?:(?!\1')[\s\S])*?\1')/,
+    categories: [baseLexer.StringLiteral],
+    line_breaks: true,
+});
+
 const oracleOnlyTokens = [
     OracleQualifiedFunction,
     OracleOrderSiblingsBy,
@@ -83,6 +97,8 @@ const oracleOnlyTokens = [
     OraclePragma,
     OracleBindVariable,
     OracleAtSign,
+    OracleIndex,
+    OracleQQuoteString,
 ];
 
 const oracleAllTokens = [...oracleOnlyTokens, ...baseLexer.allTokens];
