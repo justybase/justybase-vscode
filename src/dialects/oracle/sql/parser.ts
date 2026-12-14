@@ -186,6 +186,8 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oracleLockingClause!: AnyRule;
     oracleWindowClause!: AnyRule;
     oracleMergeWhenClause!: AnyRule;
+    oracleModelClause!: AnyRule;
+    oracleModelReturnClause!: AnyRule;
     oracleJsonObjectCall!: AnyRule;
     oracleListaggCall!: AnyRule;
     oracleJsonTableSource!: AnyRule;
@@ -1842,6 +1844,133 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.CONSUME1(baseLexer.RParen);
         });
 
+        // MODEL clause (bounded skeleton): PARTITION/DIMENSION/MEASURES lists
+        // are expression lists; RULES cells are program-token sequences up to
+        // a top-level comma or the closing paren. Cell-reference operators
+        // (+=, -=, ...) and ordering inside rules stay token-soup by design.
+        this.RULE('oracleModelReturnClause', () => {
+            this.CONSUME(baseLexer.Return);
+            this.OR([
+                {
+                    ALT: () => {
+                        this.CONSUME(baseLexer.All);
+                        this.OPTION(() => this.CONSUME(baseLexer.Rows));
+                    },
+                },
+                {
+                    ALT: () => {
+                        this.CONSUME(baseLexer.Identifier); // UPDATED
+                        this.OPTION1(() => this.CONSUME1(baseLexer.Rows));
+                    },
+                },
+            ]);
+        });
+
+        this.RULE('oracleModelClause', () => {
+            this.CONSUME(baseLexer.Identifier); // MODEL
+            this.OPTION({
+                GATE: () => this.LA(1).tokenType === baseLexer.PartitionBy,
+                DEF: () => {
+                    this.CONSUME9(baseLexer.PartitionBy);
+                    this.CONSUME3(baseLexer.LParen);
+                    this.AT_LEAST_ONE_SEP3({
+                        SEP: baseLexer.Comma,
+                        DEF: () => this.SUBRULE2(this.expression),
+                    });
+                    this.CONSUME3(baseLexer.RParen);
+                },
+            });
+            // RETURN ALL|UPDATED [ROWS] may also precede DIMENSION BY.
+            this.MANY7({
+                GATE: () => tokenImage(this.LA(1)) === 'RETURN',
+                DEF: () => this.SUBRULE(this.oracleModelReturnClause),
+            });
+            this.CONSUME1(baseLexer.Identifier); // DIMENSION
+            this.CONSUME1(oracleLexer.OracleBy);
+            this.CONSUME(baseLexer.LParen);
+            this.AT_LEAST_ONE_SEP({
+                SEP: baseLexer.Comma,
+                DEF: () => {
+                    this.SUBRULE(this.expression);
+                    this.OPTION1({
+                        GATE: () => this.LA(1).tokenType === baseLexer.As
+                            || !['MEASURES', 'RULES', 'RETURN', 'UNIQUE', 'IGNORE'].includes(tokenImage(this.LA(1))),
+                        DEF: () => this.SUBRULE(this.aliasOptional),
+                    });
+                },
+            });
+            this.CONSUME(baseLexer.RParen);
+            this.CONSUME2(baseLexer.Identifier); // MEASURES (no BY in Oracle syntax)
+            this.CONSUME1(baseLexer.LParen);
+            this.AT_LEAST_ONE_SEP1({
+                SEP: baseLexer.Comma,
+                DEF: () => {
+                    this.SUBRULE1(this.expression);
+                    this.OPTION2({
+                        GATE: () => this.LA(1).tokenType === baseLexer.As
+                            || !['RULES', 'RETURN', 'UNIQUE', 'IGNORE'].includes(tokenImage(this.LA(1))),
+                        DEF: () => this.SUBRULE1(this.aliasOptional),
+                    });
+                },
+            });
+            this.CONSUME1(baseLexer.RParen);
+            // Trailing MODEL options in canonical order (IGNORE NAV, RETURN,
+            // UNIQUE, RULES): sequential gated OPTIONs instead of a
+            // predicated OR (lookahead over Identifier-first alternatives is
+            // ambiguous for the MANY form).
+            this.OPTION3({
+                GATE: () => tokenImage(this.LA(1)) === 'IGNORE',
+                DEF: () => {
+                    this.CONSUME9(baseLexer.Identifier); // IGNORE
+                    this.OPTION7(() => this.CONSUME5(baseLexer.Identifier)); // NAV
+                },
+            });
+            this.OPTION4({
+                GATE: () => tokenImage(this.LA(1)) === 'RETURN',
+                DEF: () => this.SUBRULE1(this.oracleModelReturnClause),
+            });
+            this.OPTION8({
+                GATE: () => tokenImage(this.LA(1)) === 'UNIQUE',
+                DEF: () => {
+                    this.CONSUME7(baseLexer.Identifier); // UNIQUE
+                    this.MANY4({
+                        GATE: () => ['DIMENSION', 'BOTH'].includes(tokenImage(this.LA(1))),
+                        DEF: () => this.CONSUME8(baseLexer.Identifier),
+                    });
+                },
+            });
+            this.OPTION9({
+                GATE: () => tokenImage(this.LA(1)) === 'RULES',
+                DEF: () => {
+                    this.CONSUME3(baseLexer.Identifier); // RULES
+                    this.MANY1({
+                        GATE: () => ['UPDATE', 'UPSERT', 'ALL', 'AUTOMATIC', 'SEQUENTIAL', 'ORDER', 'IGNORE', 'NAV'].includes(tokenImage(this.LA(1))),
+                        DEF: () => this.OR2([
+                            { ALT: () => this.CONSUME4(baseLexer.Update) },
+                            { ALT: () => this.CONSUME1(baseLexer.All) },
+                            { ALT: () => this.CONSUME4(baseLexer.Identifier) },
+                        ]),
+                    });
+                    this.CONSUME2(baseLexer.LParen);
+                    this.AT_LEAST_ONE_SEP2({
+                        SEP: baseLexer.Comma,
+                        DEF: () => {
+                            this.MANY2({
+                                GATE: () => this.LA(1).tokenType !== baseLexer.Comma
+                                    && this.LA(1).tokenType !== baseLexer.RParen,
+                                DEF: () => this.OR1([
+                                    { ALT: () => this.SUBRULE(this.oracleProgramToken) },
+                                    { ALT: () => this.CONSUME(baseLexer.LBracket) },
+                                    { ALT: () => this.CONSUME(baseLexer.RBracket) },
+                                ]),
+                            });
+                        },
+                    });
+                    this.CONSUME2(baseLexer.RParen);
+                },
+            });
+        });
+
         // WINDOW w AS (spec) [, ...] named analytic window definitions.
         this.RULE('oracleWindowClause', () => {
             this.CONSUME(baseLexer.Identifier); // WINDOW
@@ -2012,6 +2141,10 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.MANY2({
                 GATE: () => tokenImage(this.LA(1)) === 'WINDOW',
                 DEF: () => this.SUBRULE(this.oracleWindowClause),
+            });
+            this.MANY3({
+                GATE: () => tokenImage(this.LA(1)) === 'MODEL',
+                DEF: () => this.SUBRULE(this.oracleModelClause),
             });
             this.OPTION6(() => this.SUBRULE(this.orderByClause));
             this.OPTION7(() => this.SUBRULE(this.fetchFirstClause));

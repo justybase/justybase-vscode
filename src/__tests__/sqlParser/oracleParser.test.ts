@@ -67,6 +67,8 @@ describe("Oracle SQL parser", () => {
     "SELECT JSON_OBJECT('a' VALUE 1, KEY 'b' VALUE 'x'), JSON_ARRAY(1, 2) FROM DUAL;",
     "SELECT LISTAGG(name, ',' ON OVERFLOW TRUNCATE '...' WITHOUT COUNT) WITHIN GROUP (ORDER BY name) FROM orders;",
     "SELECT jt.a FROM JSON_TABLE('[{\"a\":1}]', '$[*]' COLUMNS (a NUMBER PATH '$.a')) jt;",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RETURN ALL ROWS RULES (val[1] = 99);",
+    "SELECT id, val FROM orders MODEL PARTITION BY (grp) DIMENSION BY (id) MEASURES (val) RULES UPDATE (val[id = 1] += 5);",
   ])("parses wave-1 Oracle constructs: %s", (sql) => {
     const result = parse(sql);
     expect(result.lexResult.errors).toHaveLength(0);
