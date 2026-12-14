@@ -73,14 +73,17 @@ jobs:
       - name: Build and check documentation
         run: npm run docs:check
 
-  deploy:
-    name: Publish GitHub Pages
+  # Build and deploy are separate jobs on purpose: when build+upload and
+  # deploy share one job, `gh run rerun --failed` re-uploads the
+  # `github-pages` artifact and deploy then fails with "Multiple artifacts
+  # named github-pages were unexpectedly found". With the split, retrying
+  # a failed deploy re-runs only the deploy job, which downloads the
+  # existing artifact.
+  build-pages:
+    name: Build documentation site
     if: github.event_name != 'pull_request'
     needs: docs-check
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout
@@ -106,6 +109,18 @@ jobs:
         with:
           path: _site
 
+  deploy:
+    name: Publish GitHub Pages
+    needs: build-pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
