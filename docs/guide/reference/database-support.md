@@ -62,7 +62,7 @@ Promoted dialects and their evidence (2026-12-14):
 | Dialect | Declared versions | Verified live | Conformance targets (passing) |
 | --- | --- | --- | --- |
 | PostgreSQL | 16, 17, 18 | 16.15, 17.11, 18.6 (one documented 16 `JSON_TABLE` path-syntax divergence) | P0 ≥ 100, P1 ≥ 150 (baseline: P0 109, P1 162) |
-| Oracle | 21c, 23ai | 21.0 (XE), 23.0 (23ai Free) (five documented 23ai-only divergences on 21c) | P0 ≥ 50, P1 ≥ 150 (baseline: P0 51, P1 157) |
+| Oracle | 21c, 23ai | 21.0 (XE), 23.0 (23ai Free) (five documented 23ai-only divergences on 21c) | P0 ≥ 50, P1 ≥ 150 (baseline: P0 51, P1 158) |
 
 All gates must pass together: zero conformance failures and zero `needs-verification` at P0/P1, a live run with zero failures and zero `not-executed` suites, parser construction under budget, and live evidence on every declared version.
 

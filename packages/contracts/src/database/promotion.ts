@@ -65,7 +65,7 @@ function profile(
  * Oracle 5 P0 / 81 P1 — both targets raised to force corpus growth before
  * promotion. Other dialects keep the defaults until their wave starts.
  *
- * Promoted 2026-12-14 (Waves 1–2): PostgreSQL 109/162 and Oracle 51/157
+ * Promoted 2026-12-14 (Waves 1–2): PostgreSQL 109/162 and Oracle 51/158
  * against 0 fail / 0 needs-verification, with live evidence on every
  * declared version (PG 16.15/17.11/18.6, documented 16 JSON_TABLE
  * divergence; Oracle 21.0/23.0, five documented 23ai-only divergences on

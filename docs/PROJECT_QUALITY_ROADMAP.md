@@ -246,7 +246,7 @@ Functional work follows quality readiness; it does not bypass it.
 | --- | --- | --- | --- | --- | --- |
 | FQ01 | P0 | M | Product/documentation owner | done | Audited the desktop, shared-package, MCP, and companion-extension inventory; restored Snowflake and Vertica to the public matrix as Preview and attached executable gates to supported claims. Evidence: `docs/guide/reference/database-support.md`, `scripts/docs-check.mjs`, and `.github/workflows/optional-extension-build.yml`. Verified 2026-08-31. |
 | FQ02 | P0 | XL | Subsystem owners | in-progress | Close state loss, cancellation, reload, metadata invalidation, error recovery, and cleanup gaps before increasing feature breadth in that subsystem. Progress: Edit Data (request-generation race guard, dispose cancellation, save reentrancy + rollback, DDL identifier/type validation, preserve-grid-on-error, in-panel close confirmation), Import Wizard (cancellation delivery, malformed-message error surface, failure rendering, cooperative import abort for shared batch + Netezza, target-catalog metadata invalidation), Migration Wizard (`analyzing` state, reentrancy guards, malformed-message error surface, temp log cleanup, abort-on-close, source-catalog metadata invalidation, no reset of in-progress migrations). Reload serialization and surfacing messages during import transitions remain open. Evidence: `docs/PANEL_STATE_MATRIX.md`. |
-| FQ04 | P1 | XL | Dialect owners | in-progress | Require the common dialect contract before promoting a database from preview to supported. Document unsupported versions and capability differences explicitly. Progress 2026-12-14 (Waves 0–2): machine-readable promotion registry with per-dialect tiers, version scopes and conformance targets plus a pure gate evaluator in `packages/contracts/src/database/promotion.ts`; PostgreSQL (109/162, live 16.15/17.11/18.6) and Oracle (51/157, live 21.0/23.0) both promoted to `supported` with recorded evidence in `docs/guide/reference/database-support.md`. Remaining: extend the registry gate into the live/conformance runners, then run Waves 3+ for Db2/MSSQL/MySQL and ClickHouse/Snowflake/Vertica. |
+| FQ04 | P1 | XL | Dialect owners | in-progress | Require the common dialect contract before promoting a database from preview to supported. Document unsupported versions and capability differences explicitly. Progress 2026-12-14 (Waves 0–2): machine-readable promotion registry with per-dialect tiers, version scopes and conformance targets plus a pure gate evaluator in `packages/contracts/src/database/promotion.ts`; PostgreSQL (109/162, live 16.15/17.11/18.6) and Oracle (51/158, live 21.0/23.0) both promoted to `supported` with recorded evidence in `docs/guide/reference/database-support.md`. Remaining: extend the registry gate into the live/conformance runners, then run Waves 3+ for Db2/MSSQL/MySQL and ClickHouse/Snowflake/Vertica. |
 | FQ05 | P2 | XL | Product/architecture owners | planned | Defer broad AI, notebook, ETL, ERD, visual-builder, and remote-dialect expansion until their architecture, accessibility, security, and end-to-end gates are defined. |
 
 ## Delivery sequence
@@ -565,7 +565,7 @@ matrix rerun and the anonymous-block decision.
 
 Status: done locally (promotion gates met; CI/release gates remain below).
 
-- **Corpus: Oracle 51 P0 / 157 P1 / 6 P2, 0 fail, 0 needs-verification**
+- **Corpus: Oracle 51 P0 / 158 P1 / 6 P2, 0 fail, 0 needs-verification**
   (targets P0 ≥ 50, P1 ≥ 150). Wave 1 added 46 P0 + 44 P1 retained cases
   (`dialects/oracle/parser/wave1-live.jsonl`), Wave 2 added 28 P1
   (`wave2-live.jsonl`); five candidates were dropped as parser gaps
@@ -606,6 +606,6 @@ Status: done locally (promotion gates met; CI/release gates remain below).
   (standalone 831–992 ms earlier) — headroom is thin; grammar growth stays
   perf-gated by `oracleParserPerf.test.ts`.
 - **Promotion (follow-up 9): Oracle `supported`.** Registry tier flipped
-  after `assessDialectPromotion` passed with recorded evidence (51/157,
+  after `assessDialectPromotion` passed with recorded evidence (51/158,
   parser < 2000 ms, versions 21c/23ai verified). Remaining release-gate
   items: first green CI/live runs and VSIX smoke after push (SQ04).
