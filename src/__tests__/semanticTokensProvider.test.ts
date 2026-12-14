@@ -259,6 +259,25 @@ describe('NetezzaSemanticTokensProvider', () => {
     expect(findToken(tokens, sql, document, 'val', 2)?.tokenType).toBe(COLUMN_IDX);
   });
 
+  it('colors Oracle MODEL function arguments and symbolic ORDER BY dimension', () => {
+    const sql = 'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id IS ANY] ORDER BY id = ABS(val[id = 1]))';
+    const document = createDocument(sql);
+    const oracleConnectionManager = createMockConnectionManager({
+      getExecutionDatabaseKind: jest.fn().mockReturnValue('oracle'),
+    });
+    const oracleProvider = new NetezzaSemanticTokensProvider(
+      undefined,
+      oracleConnectionManager,
+    );
+    const tokens = tokensFor(oracleProvider, sql);
+
+    // Occurrence 3 is the symbolic ORDER BY dimension, 2 the IS ANY predicate.
+    expect(findToken(tokens, sql, document, 'id', 3)?.tokenType).toBe(COLUMN_IDX);
+    expect(findToken(tokens, sql, document, 'id', 2)?.tokenType).toBe(COLUMN_IDX);
+    // Occurrence 3 is the measure inside ABS(...).
+    expect(findToken(tokens, sql, document, 'val', 3)?.tokenType).toBe(COLUMN_IDX);
+  });
+
   it('uses PostgreSQL parsing for semantic roles in schema-qualified queries', () => {
     const sql = 'SELECT e.employee_id FROM hr.employees e WHERE e.manager_id IS NULL';
     const document = createDocument(sql);

@@ -100,6 +100,9 @@ class IdentifierRoleCollector {
       case "oracleModelPredicate":
         this.visitOracleModelPredicate(node);
         return;
+      case "oracleModelOrderBy":
+        this.visitOracleModelOrderBy(node);
+        return;
       case "starExpression":
         this.visitStarExpression(node);
         return;
@@ -369,6 +372,18 @@ class IdentifierRoleCollector {
   // Oracle MODEL cell predicate: dimension names are plain identifier
   // subrules (not columnReferences); operands keep normal role coloring.
   private visitOracleModelPredicate(node: CstNode): void {
+    for (const identifierNode of this.getChildNodes(node, "identifier")) {
+      const token = this.getIdentifierToken(identifierNode);
+      if (token) {
+        this.registerOccurrence(token, "column");
+      }
+    }
+    this.visitChildren(node);
+  }
+
+  // Symbolic MODEL ordering: the dimension name after ORDER BY is a plain
+  // identifier subrule; the RHS keeps normal coloring (cell references).
+  private visitOracleModelOrderBy(node: CstNode): void {
     for (const identifierNode of this.getChildNodes(node, "identifier")) {
       const token = this.getIdentifierToken(identifierNode);
       if (token) {

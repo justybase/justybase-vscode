@@ -1491,6 +1491,14 @@ export class SqlVisitor
     this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
   }
 
+  oracleModelFunctionCall(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
+  }
+
+  oracleModelOrderBy(ctx: Record<string, CstNode[] | IToken[]>): void {
+    this.visitPostgresqlChildren(ctx as Record<string, CstNode[]>);
+  }
+
   oracleAnonymousBlock(ctx: Record<string, CstNode[]>): void {
     procedureVisitor.oracleAnonymousBlock(this, ctx);
   }

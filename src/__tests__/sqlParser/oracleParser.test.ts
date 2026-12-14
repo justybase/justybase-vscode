@@ -73,6 +73,14 @@ describe("Oracle SQL parser", () => {
     "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id IS ANY] = 0);",
     "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES ITERATE (1) UNTIL (val[id = 1] > 10) (val[id = 1] = val[id = 1] + 1);",
     "SELECT id, val FROM orders MODEL REFERENCE refmodel ON (SELECT 1 AS id, 2 AS val FROM DUAL) DIMENSION BY (id) MEASURES (val) DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = refmodel.val[id = 1]);",
+    // Live-verified on 23ai: scalar functions may take cell references;
+    // group functions over cells are rejected by the server (ORA-00934).
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = ABS(val[id = 2]));",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = ROUND(val[id = 2] + 0.6));",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = PRESENTV(val[id = 2], 99, 0));",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 2] = val[id = CV(id) - 1] + 1);",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = CV(id) + ABS(val[id = 3]));",
+    "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id IS ANY] ORDER BY id = val[id = 1] + 1);",
   ])("parses wave-1 Oracle constructs: %s", (sql) => {
     const result = parse(sql);
     expect(result.lexResult.errors).toHaveLength(0);

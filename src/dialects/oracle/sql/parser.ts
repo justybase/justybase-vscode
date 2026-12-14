@@ -192,6 +192,8 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oracleModelPredicate!: AnyRule;
     oracleModelRule!: AnyRule;
     oracleModelExpression!: AnyRule;
+    oracleModelFunctionCall!: AnyRule;
+    oracleModelOrderBy!: AnyRule;
     oracleModelReturnClause!: AnyRule;
     oracleJsonObjectCall!: AnyRule;
     oracleListaggCall!: AnyRule;
@@ -1981,9 +1983,46 @@ export class OracleSqlParser extends NetezzaSqlParser {
         // plain '=' only (live-verified: '+=' fails with ORA-00927).
         this.RULE('oracleModelRule', () => {
             this.SUBRULE(this.oracleModelCellRef);
-            this.OPTION(() => this.SUBRULE(this.orderByClause));
+            this.OPTION(() => this.SUBRULE(this.oracleModelOrderBy));
+            // Symbolic form (ORDER BY dim = expr) has no separate
+            // assignment '='; plain form is measure[pred] = expr.
+            this.OPTION1(() => {
+                this.CONSUME(baseLexer.Equals);
+                this.SUBRULE(this.oracleModelExpression);
+            });
+        });
+
+        // Symbolic referencing: measure[pred IS ANY] ORDER BY dim = expr
+        // (live-verified on 23ai). This replaces a generic orderByClause,
+        // whose items cannot carry cell references on the RHS.
+        this.RULE('oracleModelOrderBy', () => {
+            this.CONSUME(baseLexer.OrderBy);
+            this.SUBRULE(this.identifier);
             this.CONSUME(baseLexer.Equals);
             this.SUBRULE(this.oracleModelExpression);
+        });
+
+        // Function call whose arguments are MODEL expressions, so cell
+        // references may appear inside calls: ABS(val[id = 2]),
+        // ROUND(val[id = 2] + 0.6), PRESENTV(val[id = 2], 99, 0), CV(id).
+        // Reached only through the gated OPTIONs in oracleModelExpression
+        // (gate scans the call's top-level arguments for a '['), never from
+        // primaryExpression — see the cycle note there.
+        this.RULE('oracleModelFunctionCall', () => {
+            this.OR([
+                { ALT: () => this.CONSUME(baseLexer.Identifier) },
+                { ALT: () => this.CONSUME(baseLexer.QuotedIdentifier) },
+            ]);
+            this.OPTION(() => {
+                this.CONSUME(baseLexer.Dot);
+                this.SUBRULE(this.identifier);
+            });
+            this.CONSUME(baseLexer.LParen);
+            this.AT_LEAST_ONE_SEP({
+                SEP: baseLexer.Comma,
+                DEF: () => this.SUBRULE(this.oracleModelExpression),
+            });
+            this.CONSUME(baseLexer.RParen);
         });
 
         // RHS of a MODEL rule: an additive chain whose primaries may be
@@ -1992,15 +2031,69 @@ export class OracleSqlParser extends NetezzaSqlParser {
         // lookahead cycle (primary -> cellRef -> predicate -> expression
         // -> primary) that makes Chevrotain self-analysis hang.
         this.RULE('oracleModelExpression', () => {
+            const cellRefAhead = () =>
+                (this.LA(1).tokenType === baseLexer.Identifier || this.LA(1).tokenType === baseLexer.QuotedIdentifier)
+                && (this.LA(2).tokenType === baseLexer.LBracket
+                    || (this.LA(2).tokenType === baseLexer.Dot && this.LA(4).tokenType === baseLexer.LBracket));
+            // True when a function call's top-level arguments contain a cell
+            // reference, e.g. ABS(val[id = 2]) or ROUND(val[id = 2] + 0.6).
+            // Bounded scan (60 tokens) over LA(n); commas at depth 0 move to
+            // the next argument, the matching ')' ends the search.
+            const modelFunctionAhead = () => {
+                if (this.LA(1).tokenType !== baseLexer.Identifier && this.LA(1).tokenType !== baseLexer.QuotedIdentifier) {
+                    return false;
+                }
+                // CV(dim) carries no cell bracket; route it through the
+                // MODEL function rule so the visitor can check its argument.
+                if (tokenImage(this.LA(1)) === 'CV' && this.LA(2).tokenType === baseLexer.LParen) {
+                    return true;
+                }
+                let argsStart: number;
+                if (this.LA(2).tokenType === baseLexer.LParen) {
+                    argsStart = 3;
+                } else if (this.LA(2).tokenType === baseLexer.Dot && this.LA(4).tokenType === baseLexer.LParen) {
+                    argsStart = 5;
+                } else {
+                    return false;
+                }
+                let depth = 0;
+                for (let offset = argsStart; offset <= argsStart + 60; offset += 1) {
+                    const token = this.LA(offset);
+                    if (!token?.tokenType || token.tokenType.name === 'EOF') {
+                        return false;
+                    }
+                    if (token.tokenType === baseLexer.LParen) {
+                        depth += 1;
+                    } else if (token.tokenType === baseLexer.RParen) {
+                        if (depth <= 1) {
+                            return false;
+                        }
+                        depth -= 1;
+                    } else if (token.tokenType === baseLexer.LBracket && depth <= 1) {
+                        return true;
+                    } else if (token.tokenType === baseLexer.Semicolon) {
+                        return false;
+                    }
+                }
+                return false;
+            };
+            // Exclusive OR (sequential gated OPTIONs are not exclusive: the
+            // fallback OPTION re-fires at a following operator). Fallback
+            // operand is unaryExpression (a single primary), not
+            // additiveExpression: additive would greedily consume the rest
+            // of the chain including later cell-bearing calls
+            // (CV(id) + ABS(val[...])) and fail at the '['. The MANY loop
+            // below owns the operator chain.
             this.OR([
                 {
-                    GATE: () =>
-                        (this.LA(1).tokenType === baseLexer.Identifier || this.LA(1).tokenType === baseLexer.QuotedIdentifier)
-                        && (this.LA(2).tokenType === baseLexer.LBracket
-                            || (this.LA(2).tokenType === baseLexer.Dot && this.LA(4).tokenType === baseLexer.LBracket)),
+                    GATE: cellRefAhead,
                     ALT: () => this.SUBRULE(this.oracleModelCellRef),
                 },
-                { ALT: () => this.SUBRULE(this.additiveExpression) },
+                {
+                    GATE: () => !cellRefAhead() && modelFunctionAhead(),
+                    ALT: () => this.SUBRULE3(this.oracleModelFunctionCall),
+                },
+                { ALT: () => this.SUBRULE4(this.unaryExpression) },
             ]);
             this.MANY(() => {
                 this.OR1([
@@ -2009,21 +2102,17 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     { ALT: () => this.CONSUME(baseLexer.Multiply) },
                     { ALT: () => this.CONSUME(baseLexer.Divide) },
                 ]);
-                // Gated OPTIONs instead of an OR: an OR alternative starting
-                // with oracleModelCellRef makes Chevrotain expand predicate
-                // lookahead paths at construction (~400 ms of the budget).
-                const cellRefAhead = () =>
-                    (this.LA(1).tokenType === baseLexer.Identifier || this.LA(1).tokenType === baseLexer.QuotedIdentifier)
-                    && (this.LA(2).tokenType === baseLexer.LBracket
-                        || (this.LA(2).tokenType === baseLexer.Dot && this.LA(4).tokenType === baseLexer.LBracket));
-                this.OPTION({
-                    GATE: cellRefAhead,
-                    DEF: () => this.SUBRULE1(this.oracleModelCellRef),
-                });
-                this.OPTION1({
-                    GATE: () => !cellRefAhead(),
-                    DEF: () => this.SUBRULE2(this.additiveExpression),
-                });
+                this.OR2([
+                    {
+                        GATE: cellRefAhead,
+                        ALT: () => this.SUBRULE1(this.oracleModelCellRef),
+                    },
+                    {
+                        GATE: () => !cellRefAhead() && modelFunctionAhead(),
+                        ALT: () => this.SUBRULE5(this.oracleModelFunctionCall),
+                    },
+                    { ALT: () => this.SUBRULE2(this.unaryExpression) },
+                ]);
             });
         });
 

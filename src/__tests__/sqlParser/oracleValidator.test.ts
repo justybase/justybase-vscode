@@ -385,6 +385,53 @@ describe('Oracle SQL validator', () => {
     expect(badRhsMeasure.errors.map((error) => error.code)).toContain('SQL054');
   });
 
+  it('accepts functions over cells, CV() and symbolic ORDER BY in MODEL rules', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+
+    const functions = validator.validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = ABS(val[id = 2]) + ROUND(val[id = 3] + 0.6), val[id = 1] = PRESENTV(val[id = 99], 99, 0), val[id = 2] = val[id = CV(id) - 1] + CV(id));',
+    );
+    expect(functions.errors.map((error) => error.code)).not.toContain('SQL054');
+    expect(functions.errors.map((error) => error.code)).not.toContain('SQL055');
+
+    const symbolic = validator.validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id IS ANY] ORDER BY id = val[id = 1] + 1);',
+    );
+    expect(symbolic.errors.map((error) => error.code)).not.toContain('SQL054');
+    expect(symbolic.errors.map((error) => error.code)).not.toContain('SQL055');
+  });
+
+  it('reports unknown CV() dimensions (SQL055) in MODEL rules', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+
+    const badCv = validator.validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = CV(nope));',
+    );
+    expect(badCv.errors.map((error) => error.code)).toContain('SQL055');
+
+    const badCvPredicate = validator.validate(
+      'SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 2] = val[id = CV(nope) - 1]);',
+    );
+    expect(badCvPredicate.errors.map((error) => error.code)).toContain('SQL055');
+  });
+
+  it('validates qualified MODEL references against reference-model columns', () => {
+    const validator = new SqlValidator(undefined, oracleSqlAuthoring.validation);
+    const withRef = (rule: string) =>
+      `SELECT id, val FROM orders MODEL REFERENCE refmodel ON (SELECT 1 AS id, 2 AS val FROM DUAL) DIMENSION BY (id) MEASURES (val) DIMENSION BY (id) MEASURES (val) RULES (${rule});`;
+
+    expect(validator.validate(withRef('val[id = 1] = refmodel.val[id = 1]')).errors.map((e) => e.code)).not.toContain('SQL054');
+
+    const badRefMeasure = validator.validate(withRef('val[id = 1] = refmodel.bogus[id = 1]'));
+    expect(badRefMeasure.errors.map((error) => error.code)).toContain('SQL054');
+
+    const unknownQualifier = validator.validate(withRef('val[id = 1] = nosuch.val[id = 1]'));
+    expect(unknownQualifier.errors.map((error) => error.code)).toContain('SQL054');
+
+    const badRefDimension = validator.validate(withRef('val[id = 1] = refmodel.val[nope = 1]'));
+    expect(badRefDimension.errors.map((error) => error.code)).toContain('SQL055');
+  });
+
   it('reports unsupported database.schema.object qualification in Oracle', () => {
     const result = new SqlValidator(undefined, oracleSqlAuthoring.validation).validate(
       'SELECT * FROM ORCL.HR.EMPLOYEES;',

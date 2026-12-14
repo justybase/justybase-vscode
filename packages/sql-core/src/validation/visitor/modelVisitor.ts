@@ -10,11 +10,10 @@ import type { SqlVisitorHost } from "./sqlVisitorHost";
  *    in the main model's MEASURES list.
  *  - SQL055: a cell predicate references a dimension that is not declared
  *    in the main model's DIMENSION BY list.
- * Qualified references (`refmodel.measure[...]`) are skipped: reference
- * models carry their own column lists and are validated against them by
- * the same checks when their own rules are visited (reference models have
- * no rules of their own in the main clause tree, so only the main model
- * is checked here).
+ * Qualified references (`refmodel.measure[...]`) are checked against the
+ * named reference model's own DIMENSION BY / MEASURES lists; an unknown
+ * qualifier is SQL054. `CV(dim)` arguments are checked against the main
+ * model's dimensions (SQL055).
  */
 
 type Ctx = Record<string, CstNode[] | IToken[]>;
@@ -92,24 +91,65 @@ function declaredModelNames(
   return { dimensions, measures };
 }
 
+interface ModelColumns {
+  dimensions: Set<string>;
+  measures: Set<string>;
+}
+
+function checkDimensionToken(
+  host: SqlVisitorHost,
+  token: IToken,
+  dimensions: Set<string>,
+): void {
+  const dimensionName = host.stripIdentifierQuoting(host.getTokenText(token)).toUpperCase();
+  if (!dimensions.has(dimensionName)) {
+    host.addError(
+      `MODEL dimension '${host.getTokenText(token)}' is not declared in DIMENSION BY`,
+      token,
+      "error",
+      "SQL055",
+    );
+  }
+}
+
 function checkCellRef(
   host: SqlVisitorHost,
   cellRef: CstNode,
-  measures: Set<string>,
-  dimensions: Set<string>,
+  main: ModelColumns,
+  references: Map<string, ModelColumns>,
 ): void {
   const children = (cellRef as { children?: Record<string, unknown[]> }).children ?? {};
   const nameNodes = (children.identifier as CstNode[] | undefined) ?? [];
-  // Qualified reference `refmodel.measure[...]` resolves against the
-  // reference model's own columns, not the main model — skip it.
-  if (nameNodes.length > 1) return;
-  const nameToken = nameNodes[0] ? host.getFirstTokenFromCst(nameNodes[0]) : undefined;
-  if (!nameToken) return;
-  const measureName = host.stripIdentifierQuoting(host.getTokenText(nameToken)).toUpperCase();
-  if (!measures.has(measureName)) {
+  const nameTokens = nameNodes
+    .map((node) => host.getFirstTokenFromCst(node))
+    .filter((token): token is IToken => !!token);
+  if (nameTokens.length === 0) return;
+
+  let target = main;
+  if (nameTokens.length > 1) {
+    // Qualified reference `refmodel.measure[...]`: validate against the
+    // reference model's own columns, not the main model's.
+    const qualifierToken = nameTokens[0];
+    const qualifier = host.stripIdentifierQuoting(host.getTokenText(qualifierToken)).toUpperCase();
+    const reference = references.get(qualifier);
+    if (!reference) {
+      host.addError(
+        `MODEL reference '${host.getTokenText(qualifierToken)}' is not declared`,
+        qualifierToken,
+        "error",
+        "SQL054",
+      );
+      return;
+    }
+    target = reference;
+  }
+
+  const measureToken = nameTokens[nameTokens.length - 1];
+  const measureName = host.stripIdentifierQuoting(host.getTokenText(measureToken)).toUpperCase();
+  if (!target.measures.has(measureName)) {
     host.addError(
-      `MODEL measure '${host.getTokenText(nameToken)}' is not declared in MEASURES`,
-      nameToken,
+      `MODEL measure '${host.getTokenText(measureToken)}' is not declared in MEASURES`,
+      measureToken,
       "error",
       "SQL054",
     );
@@ -120,18 +160,41 @@ function checkCellRef(
   const tokens = collectTokens(predicate);
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
+    // CV(dim) inside a predicate value: check the dimension argument.
+    if (
+      (token.tokenType.name === "Identifier" || token.tokenType.name === "QuotedIdentifier")
+      && host.getTokenText(token).toUpperCase() === "CV"
+      && tokens[i + 1]?.tokenType.name === "LParen"
+    ) {
+      const argToken = tokens[i + 2];
+      if (argToken && (argToken.tokenType.name === "Identifier" || argToken.tokenType.name === "QuotedIdentifier")) {
+        checkDimensionToken(host, argToken, target.dimensions);
+      }
+      continue;
+    }
     const previous = tokens[i - 1];
     const atAtomStart = !previous || previous.tokenType.name === "And" || previous.tokenType.name === "LBracket";
     if (!atAtomStart) continue;
     if (token.tokenType.name !== "Identifier" && token.tokenType.name !== "QuotedIdentifier") continue;
-    const dimensionName = host.stripIdentifierQuoting(host.getTokenText(token)).toUpperCase();
-    if (!dimensions.has(dimensionName)) {
-      host.addError(
-        `MODEL dimension '${host.getTokenText(token)}' is not declared in DIMENSION BY`,
-        token,
-        "error",
-        "SQL055",
-      );
+    checkDimensionToken(host, token, target.dimensions);
+  }
+}
+
+function checkCvCalls(
+  host: SqlVisitorHost,
+  ctx: Ctx,
+  dimensions: Set<string>,
+): void {
+  for (const call of collectNodes(Object.values(ctx), "oracleModelFunctionCall")) {
+    const tokens = collectTokens(call);
+    const nameToken = tokens.find(
+      (token) => token.tokenType.name === "Identifier" || token.tokenType.name === "QuotedIdentifier",
+    );
+    if (!nameToken || host.getTokenText(nameToken).toUpperCase() !== "CV") continue;
+    const lparenIndex = tokens.findIndex((token) => token.tokenType.name === "LParen");
+    const argToken = lparenIndex >= 0 ? tokens[lparenIndex + 1] : undefined;
+    if (argToken && (argToken.tokenType.name === "Identifier" || argToken.tokenType.name === "QuotedIdentifier")) {
+      checkDimensionToken(host, argToken, dimensions);
     }
   }
 }
@@ -141,10 +204,22 @@ export function oracleModelClause(host: SqlVisitorHost, ctx: Ctx): void {
   // Reference models come first; the main model (checked here) is last.
   const mainColumns = columnsNodes[columnsNodes.length - 1];
   if (mainColumns) {
-    const { dimensions, measures } = declaredModelNames(host, mainColumns);
+    const main = declaredModelNames(host, mainColumns);
+    const references = new Map<string, ModelColumns>();
+    const refNameNodes = [...((ctx.identifier as CstNode[] | undefined) ?? [])].sort(
+      (a, b) => (host.getFirstTokenFromCst(a)?.startOffset ?? 0) - (host.getFirstTokenFromCst(b)?.startOffset ?? 0),
+    );
+    refNameNodes.forEach((nameNode, index) => {
+      const columnsNode = columnsNodes[index];
+      const nameToken = host.getFirstTokenFromCst(nameNode);
+      if (!columnsNode || !nameToken) return;
+      const refName = host.stripIdentifierQuoting(host.getTokenText(nameToken)).toUpperCase();
+      references.set(refName, declaredModelNames(host, columnsNode));
+    });
     for (const cellRef of collectNodes(Object.values(ctx), "oracleModelCellRef")) {
-      checkCellRef(host, cellRef, measures, dimensions);
+      checkCellRef(host, cellRef, main, references);
     }
+    checkCvCalls(host, ctx, main.dimensions);
   }
 
   // Visit everything else exactly once (expressions inside columns/rules
