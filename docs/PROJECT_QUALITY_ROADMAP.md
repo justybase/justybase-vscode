@@ -638,3 +638,35 @@ Status: done locally (promotion gates met).
   evaluator passed with recorded evidence (55/111, parser 549 ms,
   version 11.5 verified). The `preview` flag in
   `extensions/db2/package.json` flips at release time with the others.
+
+## Dialect promotion — Wave 3 (MySQL) closure — 2026-12-14
+
+Status: done locally (promotion gates met).
+
+- **Corpus: MySQL 54 P0 / 101 P1, 0 fail, 0 needs-verification**
+  (default targets P0 ≥ 50, P1 ≥ 100). Two wave files in
+  `JustyBase.SqlConformance/dialects/mysql/parser/`, every retained case
+  live-recorded on MySQL 8.4 (`reports/live-matrix/mysql-wave*-8.4-*.json`,
+  LF-normalized for `eol=lf` evidence hashes). Dropped after evidence:
+  `DATE_TRUNC` (not a MySQL function), `GROUPS` window frames (unsupported
+  in 8.4), `ZEROFILL()` as a function, `->>` on a bare string literal
+  (1064), multi-statement procedure CALL blocks, and RLIKE infix.
+- **Parser gaps closed:** infix `DIV`/`MOD` (MANY-gated so identifiers
+  after operands are not swallowed), VALUES ROW() table primaries with
+  derived column lists, `GROUP BY … WITH ROLLUP`, aggregate ORDER BY /
+  SEPARATOR in function arguments, `DATE_ADD`-family INTERVAL calls and
+  INTERVAL primaries, `CONVERT(expr, type)` comma form, `DATABASE()`/
+  `USER()`/`SCHEMA()`/`LEFT`/`RIGHT`/`TRUNCATE` function names, bitwise
+  `&`/`|` operators, `CREATE [UNIQUE] INDEX` dispatch ahead of the shared
+  create-table lookahead, `REPLACE INTO`, `RENAME TABLE`, `CREATE TABLE …
+  LIKE`, `ALTER TABLE … ADD INDEX`, DELETE/UPDATE with ORDER BY/LIMIT and
+  UPDATE JOIN, bounded CREATE PROCEDURE bodies, `OVER window_name` + the
+  `WINDOW` clause, `FOR UPDATE/SHARE…` locking clauses, LATERAL derived
+  tables, and COLLATE postfix. Regression tests in
+  `src/__tests__/sqlParser/mysqlParser.test.ts`.
+- **Authoring parity:** quality rules MYQ001–MYQ004 (backtick-aware),
+  `parsing` module paths, snippets + TextMate injection grammar
+  (`dialects/mysql/…`, registered in the root manifest).
+- **Promotion: MySQL `supported`.** Parser construction ~242 ms cold;
+  version scope `8.0+` verified live on 8.4. The `preview` flag in
+  `extensions/mysql/package.json` is removed with this wave.
