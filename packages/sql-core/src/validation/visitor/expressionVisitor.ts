@@ -584,6 +584,14 @@ export function functionCall(
   host: SqlVisitorHost,
   ctx: Record<string, CstNode[] | IToken[]>,
 ): void {
+  // MySQL wraps the generic call shape in mysqlFunctionCallGeneric (the
+  // DATE_ADD/CONVERT special forms dispatch through the same override);
+  // unwrap it so name-token extraction and argument visiting see the
+  // inner functionCall children.
+  const genericWrapper = (ctx.mysqlFunctionCallGeneric as CstNode[] | undefined)?.[0];
+  if (genericWrapper?.children) {
+    ctx = { ...ctx, ...(genericWrapper.children as Record<string, CstNode[] | IToken[]>) };
+  }
   const nestedIdentifierTokens = ctx.identifier
     ? (ctx.identifier as CstNode[]).map(node => host.getFirstTokenFromCst(node)).filter((token): token is IToken => !!token)
     : [];

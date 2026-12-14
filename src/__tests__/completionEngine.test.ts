@@ -1170,6 +1170,48 @@ SELECT * FROM CTE1`);
       expect(labels(partial)).not.toContain("ORDER_ID");
     });
 
+    it("returns Db2 alias columns after qualifier dot and partial prefix", async () => {
+      metadataProvider.databaseKind = "db2";
+      metadataProvider.effectiveDatabase = "TESTDB";
+      metadataProvider.setTables("TESTDB", ["EMPLOYEES"], "DB2INST1");
+      metadataProvider.setColumns("TESTDB", "EMPLOYEES", ["EMP_ID", "NAME"], "DB2INST1");
+
+      const items = await complete("SELECT e.| FROM DB2INST1.EMPLOYEES e");
+      expect(labels(items)).toEqual(expect.arrayContaining(["EMP_ID", "NAME"]));
+
+      const partial = await complete("SELECT * FROM DB2INST1.EMPLOYEES e WHERE e.EM|");
+      expect(labels(partial)).toEqual(expect.arrayContaining(["EMP_ID"]));
+      expect(labels(partial)).not.toContain("NAME");
+    });
+
+    it("returns MySQL alias columns after qualifier dot and partial prefix", async () => {
+      metadataProvider.databaseKind = "mysql";
+      metadataProvider.effectiveDatabase = "appdb";
+      metadataProvider.setTables("appdb", ["orders"]);
+      metadataProvider.setColumns("appdb", "orders", ["id", "total"]);
+
+      const items = await complete("SELECT o.| FROM orders o");
+      expect(labels(items)).toEqual(expect.arrayContaining(["id", "total"]));
+
+      const partial = await complete("SELECT * FROM orders o WHERE o.to|");
+      expect(labels(partial)).toEqual(expect.arrayContaining(["total"]));
+      expect(labels(partial)).not.toContain("id");
+    });
+
+    it("returns MSSQL alias columns after qualifier dot and partial prefix", async () => {
+      metadataProvider.databaseKind = "mssql";
+      metadataProvider.effectiveDatabase = "AppDb";
+      metadataProvider.setTables("AppDb", ["Orders"], "dbo");
+      metadataProvider.setColumns("AppDb", "Orders", ["Id", "Total"], "dbo");
+
+      const items = await complete("SELECT o.| FROM dbo.Orders o");
+      expect(labels(items)).toEqual(expect.arrayContaining(["Id", "Total"]));
+
+      const partial = await complete("SELECT * FROM dbo.Orders o WHERE o.To|");
+      expect(labels(partial)).toEqual(expect.arrayContaining(["Total"]));
+      expect(labels(partial)).not.toContain("Id");
+    });
+
     it("offers only PostgreSQL statement-opening keywords at a statement start", async () => {
       metadataProvider.databaseKind = "postgresql";
       metadataProvider.effectiveDatabase = "APPDB";
