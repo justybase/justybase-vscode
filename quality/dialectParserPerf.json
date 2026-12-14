@@ -6,6 +6,7 @@
   "dialects": {
     "netezza": 185,
     "postgresql": 590,
-    "oracle": 1249
+    "oracle": 1249,
+    "db2": 549
   }
 }

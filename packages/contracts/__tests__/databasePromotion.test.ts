@@ -30,12 +30,13 @@ describe("dialect promotion registry (FQ04 Wave 0)", () => {
     }
   });
 
-  it("promotes Netezza, PostgreSQL and Oracle; other dialects stay preview until gates pass", () => {
+  it("promotes Netezza, PostgreSQL, Oracle and Db2; other dialects stay preview until gates pass", () => {
     expect(getDialectPromotionProfile("netezza")?.tier).toBe("supported");
     expect(getDialectPromotionProfile("postgresql")?.tier).toBe("supported");
     expect(getDialectPromotionProfile("oracle")?.tier).toBe("supported");
+    expect(getDialectPromotionProfile("db2")?.tier).toBe("supported");
     for (const kind of SUPPORTED_DATABASE_KINDS) {
-      if (kind !== "netezza" && kind !== "postgresql" && kind !== "oracle") {
+      if (kind !== "netezza" && kind !== "postgresql" && kind !== "oracle" && kind !== "db2") {
         expect(getDialectPromotionProfile(kind)?.tier).toBe("preview");
       }
     }
