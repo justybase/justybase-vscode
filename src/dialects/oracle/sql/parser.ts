@@ -1880,7 +1880,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.CONSUME(oracleLexer.OracleBy);
             this.CONSUME(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP({
-                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                 SEP: baseLexer.Comma,
                 DEF: () => {
                     // unaryExpression (not additive) keeps lookahead paths
@@ -1898,7 +1897,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.CONSUME1(baseLexer.Identifier); // MEASURES (no BY in Oracle syntax)
             this.CONSUME1(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP1({
-                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                 SEP: baseLexer.Comma,
                 DEF: () => {
                     this.SUBRULE1(this.unaryExpression);
@@ -1916,7 +1914,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
         // combined with AND.
         this.RULE('oracleModelPredicate', () => {
             this.AT_LEAST_ONE_SEP({
-                GATE: () => this.LA(1).tokenType !== baseLexer.RBracket,
                 SEP: baseLexer.And,
                 DEF: () => {
                     this.OR([
@@ -1948,7 +1945,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
                                             this.CONSUME(baseLexer.In);
                                             this.CONSUME(baseLexer.LParen);
                                             this.AT_LEAST_ONE_SEP1({
-                                                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                                                 SEP: baseLexer.Comma,
                                                 DEF: () => this.SUBRULE1(this.additiveExpression),
                                             });
@@ -2027,7 +2023,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
             });
             this.CONSUME(baseLexer.LParen);
             this.AT_LEAST_ONE_SEP({
-                GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                 SEP: baseLexer.Comma,
                 DEF: () => this.SUBRULE(this.oracleModelExpression),
             });
@@ -2148,7 +2143,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     this.CONSUME(baseLexer.PartitionBy);
                     this.CONSUME(baseLexer.LParen);
                     this.AT_LEAST_ONE_SEP({
-                        GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                         SEP: baseLexer.Comma,
                         DEF: () => this.SUBRULE(this.unaryExpression),
                     });
@@ -2233,7 +2227,6 @@ export class OracleSqlParser extends NetezzaSqlParser {
                     });
                     this.CONSUME2(baseLexer.LParen);
                     this.AT_LEAST_ONE_SEP1({
-                        GATE: () => this.LA(1).tokenType !== baseLexer.RParen,
                         SEP: baseLexer.Comma,
                         DEF: () => this.SUBRULE(this.oracleModelRule),
                     });

@@ -760,8 +760,7 @@ Status: done locally (promotion gates met).
   The dedicated `< 2000 ms` budget test passes solo. The margin was
   recovered by factoring the MODEL RHS operand decisions into one
   `oracleModelOperand` rule (measured ~150 ms of self-analysis for the
-  inlined version), gating list separators in the MODEL clause, and
-  using `unaryExpression` for column-list entries.
+  inlined version) and using `unaryExpression` for column-list entries.
 - **Pages workflow split:** build and deploy are separate jobs in
   `pages.yml`; a failed deploy retry no longer re-uploads the
   `github-pages` artifact (which previously failed every retry with
