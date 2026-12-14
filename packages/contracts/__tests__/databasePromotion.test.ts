@@ -30,14 +30,15 @@ describe("dialect promotion registry (FQ04 Wave 0)", () => {
     }
   });
 
-  it("promotes Netezza, PostgreSQL, Oracle, Db2 and MySQL; other dialects stay preview until gates pass", () => {
+  it("promotes Netezza, PostgreSQL, Oracle, Db2, MySQL and MSSQL; other dialects stay preview until gates pass", () => {
     expect(getDialectPromotionProfile("netezza")?.tier).toBe("supported");
     expect(getDialectPromotionProfile("postgresql")?.tier).toBe("supported");
     expect(getDialectPromotionProfile("oracle")?.tier).toBe("supported");
     expect(getDialectPromotionProfile("db2")?.tier).toBe("supported");
     expect(getDialectPromotionProfile("mysql")?.tier).toBe("supported");
+    expect(getDialectPromotionProfile("mssql")?.tier).toBe("supported");
     for (const kind of SUPPORTED_DATABASE_KINDS) {
-      if (kind !== "netezza" && kind !== "postgresql" && kind !== "oracle" && kind !== "db2" && kind !== "mysql") {
+      if (kind !== "netezza" && kind !== "postgresql" && kind !== "oracle" && kind !== "db2" && kind !== "mysql" && kind !== "mssql") {
         expect(getDialectPromotionProfile(kind)?.tier).toBe("preview");
       }
     }
@@ -63,8 +64,8 @@ describe("dialect promotion registry (FQ04 Wave 0)", () => {
 
   it("passes a dialect that meets every gate", () => {
     const assessment = assessDialectPromotion(
-      getDialectPromotionProfile("mssql")!,
-      passingEvidence({ verifiedVersions: ["2022"] }),
+      getDialectPromotionProfile("vertica")!,
+      passingEvidence({ verifiedVersions: ["9.2"] }),
     );
     expect(assessment.meetsPromotionGates).toBe(true);
     expect(assessment.blockers).toEqual([]);

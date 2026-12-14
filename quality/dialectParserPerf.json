@@ -8,6 +8,7 @@
     "postgresql": 590,
     "oracle": 1249,
     "db2": 549,
-    "mysql": 242
+    "mysql": 242,
+    "mssql": 83
   }
 }

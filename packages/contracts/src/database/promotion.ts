@@ -88,7 +88,7 @@ export const DIALECT_PROMOTION_PROFILES: Readonly<Record<string, DialectPromotio
         { p0PassMin: 50, p1PassMin: 150 },
     ),
     db2: profile('db2', 'supported', ['11.5'], ['11.5']),
-    mssql: profile('mssql', 'preview', ['2022'], ['2022']),
+    mssql: profile('mssql', 'supported', ['2022'], ['2022']),
     mysql: profile('mysql', 'supported', ['8.0'], ['8.0']),
     clickhouse: profile('clickhouse', 'preview', [], []),
     snowflake: profile('snowflake', 'preview', [], []),
