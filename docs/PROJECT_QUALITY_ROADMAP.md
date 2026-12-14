@@ -609,3 +609,32 @@ Status: done locally (promotion gates met; CI/release gates remain below).
   after `assessDialectPromotion` passed with recorded evidence (51/158,
   parser < 2000 ms, versions 21c/23ai verified). Remaining release-gate
   items: first green CI/live runs and VSIX smoke after push (SQ04).
+
+## Dialect promotion — Wave 3 (Db2) closure — 2026-12-14
+
+Status: done locally (promotion gates met).
+
+- **Corpus: Db2 55 P0 / 111 P1 / 2 P2, 0 fail, 0 needs-verification**
+  (default targets P0 ≥ 50, P1 ≥ 100). Three wave files in
+  `JustyBase.SqlConformance/dialects/db2/parser/` (wave1/wave2/wave3),
+  every retained case live-recorded on Db2 11.5.8 (TESTDB) with
+  LF-normalized reports under `reports/live-matrix/db2-wave*-11.5.8-*.json`.
+  Dropped after live/parser evidence: RECURSIVE CTE form (11.5.8 rejects
+  `WITH RECURSIVE name …` in this container), WINDOW clause, GROUPS frame,
+  EXCLUDE, DISTINCT ON, LISTAGG ON OVERFLOW, NATURAL JOIN, integer FOR
+  loops, DGTT (no usable temporary tablespace in TESTDB), POSITION/OVERLAY
+  special forms, XML constructors, and multi-row VALUES fixture setups
+  rewritten to `INSERT … SELECT … UNION ALL` where needed.
+- **Parser gaps closed:** VALUES as subquery/table primary, derived
+  column lists after subquery aliases, standalone OFFSET + FETCH
+  FIRST|NEXT (incl. WITH TIES), CTAS `WITH NO DATA` / `WITH DATA`,
+  `IS [NOT] DISTINCT FROM`, generated-expression columns
+  (`GENERATED ALWAYS AS (expr)`), `FOR UPDATE OF columns`, and
+  `EXCEPT ALL`/`INTERSECT ALL` via a Db2 `setOperation` override.
+  Regression tests in `src/__tests__/sqlParser/db2Parser.test.ts`.
+- **Perf:** Db2 parser construction ~549 ms cold (Jest in-process,
+  2026-12-14) — recorded in `quality/dialectParserPerf.json`.
+- **Promotion: Db2 `supported`.** Registry tier flipped after the gate
+  evaluator passed with recorded evidence (55/111, parser 549 ms,
+  version 11.5 verified). The `preview` flag in
+  `extensions/db2/package.json` flips at release time with the others.

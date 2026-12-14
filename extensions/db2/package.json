@@ -186,6 +186,5 @@
   },
   "dependencies": {
     "@justybase/db2": "0.1.0-alpha.4"
-  },
-  "preview": true
+  }
 }
