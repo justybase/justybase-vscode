@@ -4,7 +4,7 @@ Oracle support is delivered as the optional sibling extension in [`extensions/or
 
 ## Support status
 
-The Oracle pack is published with `"preview": true` in `extensions/oracle/package.json` (the Marketplace flag flips with the next release). The dialect itself is **Supported** in the shared promotion registry as of 2026-12-14: conformance targets met (51 P0 / 153 P1 passing, 0 fail), live-verified on Oracle 23ai Free and 21c XE (five documented 23ai-only divergences on 21c), see the [database support matrix](../../reference/database-support/). Treat it as a **near-full companion runtime** for daily Oracle work, not as a thin connect-only adapter.
+The Oracle pack was published with `"preview": true` in `extensions/oracle/package.json` (removed 2026-12-14). The dialect itself is **Supported** in the shared promotion registry as of 2026-12-14: conformance targets met (51 P0 / 153 P1 passing, 0 fail), live-verified on Oracle 23ai Free and 21c XE (five documented 23ai-only divergences on 21c), see the [database support matrix](../../reference/database-support/). Treat it as a **near-full companion runtime** for daily Oracle work, not as a thin connect-only adapter.
 
 Known parser limitation: standalone anonymous blocks (`BEGIN … END;` executed interactively) are token-soup parsed by design — invalid forms inside them are rejected at execution rather than at parse time. CREATE-unit bodies (procedures, functions, packages, triggers) are parsed structurally.
 
