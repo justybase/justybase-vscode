@@ -48,6 +48,5 @@
     },
     "dependencies": {
         "oracledb": "^6.9.0"
-    },
-    "preview": true
+    }
 }
