@@ -115,6 +115,29 @@ export function normalizeDbSchemaLookupKey(key: string): string {
     return buildDbSchemaCacheKey(key.slice(0, dotIndex), key.slice(dotIndex + 1));
 }
 
+/**
+ * Normalize a DB.SCHEMA or DB.. lookup key for case-sensitive catalogs
+ * (PostgreSQL quoted identifiers). Parts are kept exactly as supplied —
+ * catalog values are authoritative — instead of legacy upper-casing, so
+ * `"Foo"` and `"foo"` never share a cache layer. Separators still split on
+ * the first dot only.
+ */
+export function normalizeCasePreservingDbSchemaLookupKey(key: string): string {
+    if (isNetezzaExactCachePart(key)) {
+        return key;
+    }
+    if (key.endsWith('..')) {
+        return buildDbSchemaCacheKey(key.slice(0, -2), undefined, { preserveCase: true });
+    }
+
+    const dotIndex = key.indexOf('.');
+    if (dotIndex < 0) {
+        return key;
+    }
+
+    return buildDbSchemaCacheKey(key.slice(0, dotIndex), key.slice(dotIndex + 1), { preserveCase: true });
+}
+
 export function parseDbSchemaCacheKey(key: string): {
     dbName: string;
     schemaName?: string;
@@ -232,11 +255,17 @@ export function inferCachedTableLikeType(item: TableMetadata): string {
 }
 
 /** Stable identity of a cached table-like object inside one schema layer. */
-export function tableLikeObjectIdentity(item: TableMetadata): string | undefined {
+export function tableLikeObjectIdentity(
+    item: TableMetadata,
+    options?: { preserveCase?: boolean },
+): string | undefined {
     const label = extractLabel(item) || item.OBJNAME || item.TABLENAME;
     if (!label) return undefined;
-    const schemaName = typeof item.SCHEMA === 'string' ? item.SCHEMA.toUpperCase() : '';
-    return `${inferCachedTableLikeType(item)}|${schemaName}|${label.toUpperCase()}`;
+    const preserveCase = options?.preserveCase === true;
+    const rawSchema = typeof item.SCHEMA === 'string' ? item.SCHEMA : '';
+    const schemaName = preserveCase ? rawSchema : rawSchema.toUpperCase();
+    const identityLabel = preserveCase ? label : label.toUpperCase();
+    return `${inferCachedTableLikeType(item)}|${schemaName}|${identityLabel}`;
 }
 
 /**
@@ -250,10 +279,13 @@ export function tableLikeObjectIdentity(item: TableMetadata): string | undefined
 export function mergeTableLikeObjectsForSchema(
     existingTables: readonly TableMetadata[] | undefined,
     updatedTables: readonly TableMetadata[],
-    targetType: string
+    targetType: string,
+    options?: { preserveCase?: boolean },
 ): TableMetadata[] {
     const normalizedTargetType = targetType.toUpperCase();
     const previousTables = existingTables ?? [];
+    const identityOf = (item: TableMetadata): string | undefined =>
+        tableLikeObjectIdentity(item, options);
     // A refresh may come from a path that does not report `RELTUPLES` (mirrored
     // system catalog, external-only pass, generic type query). The merge treats
     // the incoming row as authoritative, so carry the last known estimate over
@@ -261,13 +293,13 @@ export function mergeTableLikeObjectsForSchema(
     const refreshedTables = carryForwardRowCounts(
         previousTables,
         updatedTables,
-        tableLikeObjectIdentity,
+        identityOf,
     );
     return mergeObjectType(previousTables, refreshedTables, {
         objectType: normalizedTargetType,
         getObjectType: table => inferCachedTableLikeType(table),
         normalizeObjectType: value => value.toUpperCase(),
-        getIdentity: tableLikeObjectIdentity,
+        getIdentity: identityOf,
         sort: (left, right) => {
         const leftType = inferCachedTableLikeType(left);
         const rightType = inferCachedTableLikeType(right);

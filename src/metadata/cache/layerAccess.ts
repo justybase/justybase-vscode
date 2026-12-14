@@ -15,6 +15,7 @@ import {
   isNetezzaExactCachePart,
   normalizeNetezzaDbSchemaLookupKey,
   normalizeDbSchemaLookupKey,
+  normalizeCasePreservingDbSchemaLookupKey,
   parseDbSchemaCacheKey,
 } from '../helpers';
 import {
@@ -117,7 +118,20 @@ export class MetadataLayerAccess {
     return this.deps.connectionManager?.getConnectionDatabaseKind(connectionName) === 'netezza';
   }
 
+  /**
+   * Dialects whose catalog identifiers are case-sensitive beyond quoting
+   * rules shared with Netezza: PostgreSQL quoted objects `"Foo"` and
+   * `"foo"` are distinct catalog entries and must never share a cache
+   * layer, lookup index entry, or merge identity (PG.1, roadmap Wave 1).
+   */
+  private isCaseSensitiveCatalog(connectionName: string): boolean {
+    return this.deps.connectionManager?.getConnectionDatabaseKind(connectionName) === 'postgresql';
+  }
+
   private databaseCachePart(connectionName: string, dbName: string): string {
+    if (this.isCaseSensitiveCatalog(connectionName)) {
+      return dbName;
+    }
     return this.isNetezza(connectionName)
       ? (isNetezzaExactCachePart(dbName)
         ? dbName
@@ -126,8 +140,11 @@ export class MetadataLayerAccess {
   }
 
   private layerCacheKey(connectionName: string, key: string): string {
-    return this.isNetezza(connectionName)
-      ? normalizeNetezzaDbSchemaLookupKey(key)
+    if (this.isNetezza(connectionName)) {
+      return normalizeNetezzaDbSchemaLookupKey(key);
+    }
+    return this.isCaseSensitiveCatalog(connectionName)
+      ? normalizeCasePreservingDbSchemaLookupKey(key)
       : normalizeDbSchemaLookupKey(key);
   }
 
@@ -163,7 +180,7 @@ export class MetadataLayerAccess {
     value: string;
     preserveCase: boolean;
   } {
-    const preserveCase = this.isNetezza(connectionName);
+    const preserveCase = this.isNetezza(connectionName) || this.isCaseSensitiveCatalog(connectionName);
     if (!preserveCase) {
       const value = dbName.toUpperCase();
       return { cachePart: value, value, preserveCase: false };
@@ -222,7 +239,7 @@ export class MetadataLayerAccess {
       this.deps.store,
       connectionName,
       data,
-      this.isNetezza(connectionName),
+      this.isNetezza(connectionName) || this.isCaseSensitiveCatalog(connectionName),
     );
     this.deps.store.dbCache.set(connectionName, { data, timestamp: startMs });
     this.deps.stats.recordRefresh(
@@ -298,7 +315,8 @@ export class MetadataLayerAccess {
     connectionName: string,
     dbName: string,
   ): ProcedureMetadata[] | undefined {
-    const preserveCatalogIdentity = this.isNetezza(connectionName);
+    const preserveCatalogIdentity =
+      this.isNetezza(connectionName) || this.isCaseSensitiveCatalog(connectionName);
     const prefix = `${connectionName}|${this.databaseCachePart(connectionName, dbName)}.`;
     const allProcedures: ProcedureMetadata[] = [];
     const seenLabels = new Set<string>();
@@ -660,7 +678,8 @@ export class MetadataLayerAccess {
     const dbName = parsedKey.dbName;
     const dbCachePart = normalizedKey.split('.')[0];
     const schemaName = parsedKey.schemaName || "";
-    const preserveCatalogIdentity = isNetezzaExactCachePart(dbCachePart);
+    const preserveCatalogIdentity =
+      isNetezzaExactCachePart(dbCachePart) || this.isCaseSensitiveCatalog(connectionName);
 
     if (schemaName) {
       const allSchemasKey = `${connectionName}|${dbCachePart}..`;
@@ -1130,19 +1149,22 @@ export class MetadataLayerAccess {
   ): CachedObjectInfo | undefined {
     ensureTableIndexesBuilt(this.deps.store, this.deps.deferredIndexConnections, connectionName);
     const upperConn = connectionName.toUpperCase();
-    const preserveCatalogIdentity = this.isNetezza(connectionName);
-    const lookupDbName = preserveCatalogIdentity
-      ? createNetezzaUserIdentifier(dbName).value
-      : dbName.toUpperCase();
-    const lookupObjectName = preserveCatalogIdentity
-      ? createNetezzaUserIdentifier(objectName).value
-      : objectName.toUpperCase();
+    const isNetezza = this.isNetezza(connectionName);
+    const caseSensitive = this.isCaseSensitiveCatalog(connectionName);
+    const lookupPart = (value: string): string => {
+      if (isNetezza) {
+        return createNetezzaUserIdentifier(value).value;
+      }
+      // Case-sensitive catalogs (PostgreSQL): callers pass catalog spelling;
+      // quoted and unquoted names must not be folded onto one index entry.
+      return caseSensitive ? value : value.toUpperCase();
+    };
+    const lookupDbName = lookupPart(dbName);
+    const lookupObjectName = lookupPart(objectName);
 
     // O(1) lookup when schema is specified
     if (schemaName != null && schemaName !== "") {
-      const lookupSchemaName = preserveCatalogIdentity
-        ? createNetezzaUserIdentifier(schemaName).value
-        : schemaName.toUpperCase();
+      const lookupSchemaName = lookupPart(schemaName);
       const indexKey = `${upperConn}|${lookupDbName}.${lookupSchemaName}.${lookupObjectName}`;
       const cached = this.deps.store.objectLookupIndex.get(indexKey);
       if (cached) {

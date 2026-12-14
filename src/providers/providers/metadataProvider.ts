@@ -551,6 +551,7 @@ export class MetadataProvider {
                 'TABLE',
                 (merged) =>
                     this.buildTableIdMapForCacheKey(connectionName, dbName, schemaName, merged),
+                { preserveCase: this.connectionManager.getConnectionDatabaseKind(connectionName) === 'postgresql' },
             );
 
             return this.createTableCompletionItems(mergedTableLikeItems, this.connectionManager.getConnectionDatabaseKind(connectionName));
@@ -701,6 +702,7 @@ export class MetadataProvider {
                 'VIEW',
                 (merged) =>
                     this.buildTableIdMapForCacheKey(connectionName, dbName, schemaName, merged),
+                { preserveCase: this.connectionManager.getConnectionDatabaseKind(connectionName) === 'postgresql' },
             );
             this.metadataCache.markViewsCatalogLoaded(connectionName, cacheKey);
 

@@ -53,7 +53,7 @@ export function mergeAndSetTables(
   updated: readonly TableMetadata[],
   targetType: string,
   buildIdMap: (merged: TableMetadata[]) => Map<string, number>,
-  options?: { deferIndexes?: boolean },
+  options?: { deferIndexes?: boolean; preserveCase?: boolean },
 ): TableMetadata[] {
   const existingTables = readExistingTablesForMerge(
     cache,
@@ -64,13 +64,20 @@ export function mergeAndSetTables(
     existingTables,
     updated,
     targetType,
+    { preserveCase: options?.preserveCase },
   );
+  // Preserve the historical `undefined` fifth argument when no option is
+  // actually set; callers/tests assert on the exact setTables signature.
+  const setTablesOptions =
+    options?.deferIndexes !== undefined || options?.preserveCase === true
+      ? options
+      : undefined;
   cache.setTables(
     connectionName,
     schemaKey,
     mergedTables,
     buildIdMap(mergedTables),
-    options,
+    setTablesOptions,
   );
   return mergedTables;
 }

@@ -233,9 +233,21 @@ export class MetadataCache implements MetadataPrefetchTarget {
     return this._connectionManager?.getConnectionDatabaseKind(connectionName) === 'netezza';
   }
 
+  /**
+   * True for dialects whose catalog identifiers are case-sensitive
+   * (currently PostgreSQL): quoted objects differing only by case are
+   * distinct entries and cache identities must preserve catalog spelling.
+   */
+  isCaseSensitiveCatalogConnection(connectionName: string): boolean {
+    return this._connectionManager?.getConnectionDatabaseKind(connectionName) === 'postgresql';
+  }
+
   private databaseIdentity(connectionName: string, dbName: string): string {
     if (this.isNetezzaConnection(connectionName) && isNetezzaExactCachePart(dbName)) {
       return decodeNetezzaCacheDatabasePart(dbName);
+    }
+    if (this.isCaseSensitiveCatalogConnection(connectionName)) {
+      return dbName;
     }
     return this.isNetezzaConnection(connectionName)
       ? createNetezzaUserIdentifier(dbName).value

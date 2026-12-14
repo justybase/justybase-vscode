@@ -68,6 +68,8 @@ export interface MetadataCachePort extends MetadataStorageReader {
   ): PerKeyEntry<DatabaseMetadata[]> | undefined;
   getAllCacheKeys(): string[];
   isNetezzaConnection(connectionName: string): boolean;
+  /** Optional: true when catalog identifiers are case-sensitive (PostgreSQL). */
+  isCaseSensitiveCatalogConnection?(connectionName: string): boolean;
   isLargeTableCatalog(connectionName: string, dbName: string): boolean;
   isCacheGenerationCurrent(generation: number): boolean;
   /**

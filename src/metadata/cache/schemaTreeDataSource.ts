@@ -75,9 +75,12 @@ export function getTablesForScope(
   const isNetezza =
     typeof cache.isNetezzaConnection === 'function' &&
     cache.isNetezzaConnection(connectionName);
+  const caseSensitive =
+    typeof cache.isCaseSensitiveCatalogConnection === 'function' &&
+    cache.isCaseSensitiveCatalogConnection(connectionName);
   const cacheKey = isNetezza
     ? buildNetezzaDbSchemaCacheKey(dbName, schemaName)
-    : buildSchemaCacheKey(dbName, schemaName);
+    : buildSchemaCacheKey(dbName, schemaName, caseSensitive ? { preserveCase: true } : undefined);
   if (schemaName) {
     const direct = cache.getTables(connectionName, cacheKey);
     if (direct !== undefined) {
@@ -88,10 +91,12 @@ export function getTablesForScope(
     // reporting a cache miss (DB.. completion resolves to DEFSCHEMA).
     const aggregate = cache.getTablesAllSchemas(connectionName, dbName);
     if (aggregate && aggregate.length > 0) {
-      const requestedSchema = schemaName.toUpperCase();
+      const requestedSchema = caseSensitive ? schemaName : schemaName.toUpperCase();
       const matching = aggregate.filter((item) =>
         typeof item.SCHEMA === 'string'
-        && item.SCHEMA.trim().toUpperCase() === requestedSchema,
+        && (caseSensitive
+          ? item.SCHEMA === requestedSchema
+          : item.SCHEMA.trim().toUpperCase() === requestedSchema),
       );
       if (matching.length > 0) {
         return matching;
@@ -132,9 +137,12 @@ export function refreshTableLikeTypeForSchema(
   const isNetezza =
     typeof cache.isNetezzaConnection === 'function' &&
     cache.isNetezzaConnection(connectionName);
+  const preserveCase =
+    typeof cache.isCaseSensitiveCatalogConnection === 'function' &&
+    cache.isCaseSensitiveCatalogConnection(connectionName);
   const schemaKey = isNetezza
     ? buildNetezzaDbSchemaCacheKey(dbName, schemaName)
-    : buildSchemaCacheKey(dbName, schemaName);
+    : buildSchemaCacheKey(dbName, schemaName, preserveCase ? { preserveCase: true } : undefined);
   return mergeAndSetTables(
     cache,
     connectionName,
@@ -142,6 +150,7 @@ export function refreshTableLikeTypeForSchema(
     tables,
     objType,
     buildIdMap,
+    { preserveCase },
   );
 }
 
