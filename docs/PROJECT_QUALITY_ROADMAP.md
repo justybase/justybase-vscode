@@ -736,5 +736,33 @@ Status: done locally (promotion gates met).
   measures and predicate names get column semantic roles. Seven new
   corpus cases (`p1-model-*`) are live-recorded on Oracle 23ai Free
   (Oracle corpus now 51 P0 / 165 P1; full conformance green at 3363
-  cases). Known limitation: cell references inside function-call
-  arguments (e.g. `SUM(val[id IS ANY])`) are not yet parsed on the RHS.
+  cases). Follow-up same day: scalar functions over cells
+  (`ABS(val[id = 2])`, `ROUND(val[id = 2] + 0.6)`), `PRESENTV(cell, …)`,
+  `CV(dim)` (dimension argument checked, SQL055), symbolic referencing
+  (`measure[pred IS ANY] ORDER BY dim = expr`), and qualified
+  `REFERENCE` model diagnostics (measure/dimension checked against the
+  reference model's own columns; unknown qualifier is SQL054). Live
+  evidence (23ai probes): group functions over cells are rejected by the
+  server in every probed form (ORA-00934), so no aggregate grammar is
+  needed; `PREVIOUS(...)` misuse is ORA-32618 at execution. Oracle corpus
+  now 51 P0 / 170 P1; MSSQL WINDOW limitation above is closed below.
+- **MSSQL WINDOW after unaliased/aliased tables (closes the Wave 3 known
+  limitation):** `tableReference`'s ungated `aliasOptional` swallowed the
+  WINDOW keyword as a bare alias; it is now gated like `tableSource`'s
+  alias. Regression cases in `mssqlParser.test.ts`; the previously
+  dropped corpus case is restored live (`p1-window-named`, recorded form
+  uses `WINDOW w AS (ORDER BY id)` — SQL Server rejects a named window
+  without ORDER BY for ROW_NUMBER, Msg 5366). MSSQL corpus now
+  57 P0 / 113 P1.
+- **Oracle parser perf re-baselined:** cold construction 1467 ms
+  (Jest in-process, first of 3 consecutive samples, 2026-12-14) after the
+  MODEL grammar extensions; recorded in `quality/dialectParserPerf.json`.
+  The dedicated `< 2000 ms` budget test passes solo.
+- **Pages workflow split:** build and deploy are separate jobs in
+  `pages.yml`; a failed deploy retry no longer re-uploads the
+  `github-pages` artifact (which previously failed every retry with
+  "Multiple artifacts named github-pages").
+- **Designer/docs consistency test (TQ09):** `authoringParity.test.ts`
+  now asserts the documentation matrix lists every supported dialect and
+  that dialects with `supported` table-designer manifests claim a
+  DDL/designer surface in their matrix row.

@@ -62,7 +62,7 @@ Promoted dialects and their evidence (2026-12-14):
 | Dialect | Declared versions | Verified live | Conformance targets (passing) |
 | --- | --- | --- | --- |
 | PostgreSQL | 16, 17, 18 | 16.15, 17.11, 18.6 (one documented 16 `JSON_TABLE` path-syntax divergence) | P0 ≥ 100, P1 ≥ 150 (baseline: P0 109, P1 162) |
-| Oracle | 21c, 23ai | 21.0 (XE), 23.0 (23ai Free) (five documented 23ai-only divergences on 21c) | P0 ≥ 50, P1 ≥ 150 (baseline: P0 51, P1 158) |
+| Oracle | 21c, 23ai | 21.0 (XE), 23.0 (23ai Free) (five documented 23ai-only divergences on 21c) | P0 ≥ 50, P1 ≥ 150 (baseline: P0 51, P1 170) |
 | Db2 | 11.5 | 11.5.8 | P0 ≥ 50, P1 ≥ 100 (baseline: P0 55, P1 111) |
 | MySQL | 8.0+ | 8.4 | P0 ≥ 50, P1 ≥ 100 (baseline: P0 54, P1 101) |
 | MS SQL Server | 2022 | 2022 (16.0.4325.4) | P0 ≥ 50, P1 ≥ 100 (baseline: P0 57, P1 112) |
