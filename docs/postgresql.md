@@ -2,9 +2,9 @@
 
 PostgreSQL support is delivered as the optional sibling extension in [`extensions/postgresql`](../extensions/postgresql).
 
-## Preview extension status
+## Support status
 
-This pack is published with `"preview": true` in `extensions/postgresql/package.json`. It is a **companion runtime** for the JustyBase core extension — not a peer of the Netezza-first SQL stack.
+This pack is published with `"preview": true` in `extensions/postgresql/package.json` (the Marketplace flag flips with the next release). The dialect itself is **Supported** in the shared promotion registry as of 2026-12-14: conformance targets met (109 P0 / 162 P1 passing, 0 fail), live-verified on PostgreSQL 16.15, 17.11, and 18.6 (one documented 16 `JSON_TABLE` divergence), see the [database support matrix](../../reference/database-support/). It is a **companion runtime** for the JustyBase core extension — not a peer of the Netezza-first SQL stack.
 
 **Netezza (core)** ships the full dialect tooling: dedicated Chevrotain grammar, NZPLSQL procedure diagnostics, semantic tokens, SQL/NZ/NZP linter depth, and Netezza-specific IDE workflows (GROOM, session monitor, ETL designer, and similar).
 

@@ -46,11 +46,17 @@ deferred while a command is active. Closing or losing a connection clears this
 context. LSP context changes invalidate incremental diagnostics and warm-up
 state. Authoring does not open a database connection just to discover context.
 
-The older desktop metadata cache still has shared legacy key normalization.
-The LSP identity tests cover its own table-info boundary; they do not prove
-that all host cache/explorer paths distinguish two quoted catalog objects whose
-names differ only by case. That broader metadata migration remains a separate
-acceptance item.
+The desktop metadata cache now applies the same rule on the host side
+(Wave 1, PG.1 — 2026-12-14): for PostgreSQL connections the cache layer
+keys, database identity, table lookup indexes, all-schemas aggregation,
+procedure dedup, and table-like merge identity preserve catalog spelling
+instead of the legacy upper-case normalization, so two quoted catalog
+objects whose names differ only by case (`"Foo"` vs `"foo"`, `"Public"` vs
+`"public"`) stay distinct. Non-case-sensitive dialects keep the legacy
+normalization unchanged. Regression coverage:
+`src/__tests__/metadataCache.postgresqlCase.test.ts`. Disk persistence
+round-trips the exact layer keys; the LSP table-info boundary above is
+unchanged.
 
 ## Lexical and execution contract
 

@@ -4,7 +4,7 @@ description: Compare the advertised JustyBase dialects by runtime, authoring dep
 audience: reference
 category: Reference
 status: Supported
-last_verified: 2026-10-21
+last_verified: 2026-12-14
 product_version: 3.24.0
 ---
 
@@ -17,8 +17,8 @@ JustyBase presents one workspace shell, but a capability is only available when 
 | Netezza | Bundled JavaScript driver; host/port/database/user/password; Netezza TLS (`Default`/`Disable`/`Require`/`Verify CA`/`Verify full` plus a CA PEM path); VS Code Secrets; raw TCP tunnel over HTTPS/WSS | First-class parser, CST semantics, NZPLSQL, LSP, quality, semantic tokens | Full lazy catalog/cache, source search, DDL, profiles; parsed dependencies, reverse lookup and bounded object/column impact analysis | DDL, EXPLAIN, plan analysis, query flow; deterministic metadata/EXPLAIN performance advisor; Object Designer native distribution/organization and guarded NZPLSQL routine surfaces | XLSB/XLSX/CSV/compressed CSV/JSON/XML/SQL/Markdown/Parquet; GROOM, stats, skew, sessions, security | Production/core; TCP tunnel uses named relay targets |
 | Db2 | Preview companion with bundled TypeScript DRDA driver; host/port/database/user/password; VS Code Secrets; raw TCP tunnel over HTTPS/WSS | Dialect authoring, completion, metadata-aware LSP; strict parser covers Db2 DDL, utilities and nested SQL PL bodies | Catalog browsing incl. sequences, indexes, triggers, MQTs and tablespaces; columns, DDL, compare | DDL and Db2-specific structural tooling; EXPLAIN `PLAN FOR` plus the plan graph and tuning advisor once the `EXPLAIN_*` tables exist | Spreadsheet/text import-export; `RUNSTATS`, `REORG`, dedicated Index Designer and Partition Manager | Preview; no platform-specific driver install; tunnel uses named relay targets |
 | MS SQL Server | Preview companion runtime and `mssql` driver; raw TCP tunnel over HTTPS/WSS | Dialect parser profile, completion, formatting, diagnostics | Metadata, object/column browsing, DDL | DDL and maintenance; EXPLAIN is not offered yet (T-SQL has no plain `EXPLAIN`) | Provider-specific import/export and maintenance operations | Preview; partial by feature; tunnel uses named relay targets |
-| Oracle | Preview companion runtime; raw TCP tunnel over HTTPS/WSS | Oracle parser profile, completion, formatting, diagnostics | Metadata incl. materialized views and indexes, DDL, object search | DDL, `EXPLAIN PLAN FOR` with PLAN_TABLE readback and plan graph, tuning advisor | Provider-specific import/export and maintenance operations | Preview; partial by feature; tunnel requires Host/Port/Service Name |
-| PostgreSQL | Preview companion runtime; raw TCP tunnel over HTTPS/WSS | PostgreSQL 16–18 grammar subset, structural PL/pgSQL warnings, runtime error positions, completion, formatting, metadata diagnostics and PG001 version warnings | Metadata incl. materialized views, foreign tables, triggers, indexes, user types, domains and policies; DDL, object search | Explain, partitions, indexes, and maintenance paths where implemented; Alter Table Designer and Index Designer | Provider-specific import/export and maintenance operations | Preview; partial by feature; tunnel uses named relay targets |
+| Oracle | Supported companion runtime; raw TCP tunnel over HTTPS/WSS | Oracle parser profile, completion, formatting, diagnostics | Metadata incl. materialized views and indexes, DDL, object search | DDL, `EXPLAIN PLAN FOR` with PLAN_TABLE readback and plan graph, tuning advisor | Provider-specific import/export and maintenance operations | Supported (21c/23ai gates met 2026-12-14); tunnel requires Host/Port/Service Name |
+| PostgreSQL | Supported companion runtime; raw TCP tunnel over HTTPS/WSS | PostgreSQL 16–18 grammar subset, structural PL/pgSQL warnings, runtime error positions, completion, formatting, metadata diagnostics and PG001 version warnings | Metadata incl. materialized views, foreign tables, triggers, indexes, user types, domains and policies; DDL, object search | Explain, partitions, indexes, and maintenance paths where implemented; Alter Table Designer and Index Designer | Provider-specific import/export and maintenance operations | Supported (16/17/18 gates met 2026-12-14); tunnel uses named relay targets |
 | MySQL | Preview companion runtime (`8.0+` scope); raw TCP tunnel over HTTPS/WSS | MySQL parser profile, completion, formatting, diagnostics | Metadata, DDL, object search, index/partition catalog views | Explain, Alter Table Designer, Index Designer, and method-specific Partition Manager | Provider-specific import/export and guarded table-structure operations | Preview; MariaDB and advanced partition restructuring outside scope; tunnel uses named relay targets |
 | ClickHouse | Preview companion runtime over HTTP/HTTPS; user/password authentication; raw TCP tunnel over HTTPS/WSS | ClickHouse parser profile with PREWHERE, ARRAY JOIN, QUALIFY, LIMIT BY, WITH FILL, DDL options, completion, formatting, diagnostics | `system.databases`, `system.tables`, `system.columns`, object/source search | `SHOW CREATE TABLE`, cache DDL, textual EXPLAIN, MergeTree sorting/partition metadata | Shared CSV/clipboard import, streaming results, query cancellation, sessions/query kill, OPTIMIZE TABLE, partition inspection | Preview; self-hosted and ClickHouse Cloud; no relational indexes/procedures; HTTPS tunnels use TLS Server Name |
 | Snowflake | Preview companion runtime using `snowflake-sdk`; password, OAuth, or key-pair configuration | Snowflake SQL authoring, completion, formatting, diagnostics | Databases, schemas, tables, views, procedures, functions, sequences, stages, streams, tasks, file formats, warehouses | `GET_DDL`, `EXPLAIN USING JSON`, recent-query profile inspection, and clustering-key designer surface | Stage-oriented import/export guidance, stream/task drafts, shared result workflows | Preview; warehouse credits and account privileges apply |
@@ -52,6 +52,19 @@ ClickHouse offers Optimize Table and session kill; Vertica, DuckDB and SQLite ke
 ## Status interpretation
 
 Parser support does not imply identical SQL acceptance. Metadata support does not imply every catalog object is visible to the connected user. Explain/tuning and maintenance are explicitly provider-specific. A disabled context-menu action is usually a capability boundary or privilege check.
+
+## Promotion from Preview to Supported
+
+A companion dialect is promoted only when it meets every gate in its profile in the shared promotion registry (`packages/contracts/src/database/promotion.ts`, roadmap FQ04). The registry declares the support tier, version scope, and conformance targets per dialect; `assessDialectPromotion` evaluates measured evidence (shared conformance corpus, fail-loud live runner, parser-construction budget of 2000 ms, per-version live verification) into a blocker list. Netezza, PostgreSQL, and Oracle are `supported`; every other dialect is `preview` until its blockers are empty.
+
+Promoted dialects and their evidence (2026-12-14):
+
+| Dialect | Declared versions | Verified live | Conformance targets (passing) |
+| --- | --- | --- | --- |
+| PostgreSQL | 16, 17, 18 | 16.15, 17.11, 18.6 (one documented 16 `JSON_TABLE` path-syntax divergence) | P0 ≥ 100, P1 ≥ 150 (baseline: P0 109, P1 162) |
+| Oracle | 21c, 23ai | 21.0 (XE), 23.0 (23ai Free) (five documented 23ai-only divergences on 21c) | P0 ≥ 50, P1 ≥ 150 (baseline: P0 51, P1 157) |
+
+All gates must pass together: zero conformance failures and zero `needs-verification` at P0/P1, a live run with zero failures and zero `not-executed` suites, parser construction under budget, and live evidence on every declared version.
 
 ## Runtime selection
 

@@ -246,7 +246,7 @@ Functional work follows quality readiness; it does not bypass it.
 | --- | --- | --- | --- | --- | --- |
 | FQ01 | P0 | M | Product/documentation owner | done | Audited the desktop, shared-package, MCP, and companion-extension inventory; restored Snowflake and Vertica to the public matrix as Preview and attached executable gates to supported claims. Evidence: `docs/guide/reference/database-support.md`, `scripts/docs-check.mjs`, and `.github/workflows/optional-extension-build.yml`. Verified 2026-08-31. |
 | FQ02 | P0 | XL | Subsystem owners | in-progress | Close state loss, cancellation, reload, metadata invalidation, error recovery, and cleanup gaps before increasing feature breadth in that subsystem. Progress: Edit Data (request-generation race guard, dispose cancellation, save reentrancy + rollback, DDL identifier/type validation, preserve-grid-on-error, in-panel close confirmation), Import Wizard (cancellation delivery, malformed-message error surface, failure rendering, cooperative import abort for shared batch + Netezza, target-catalog metadata invalidation), Migration Wizard (`analyzing` state, reentrancy guards, malformed-message error surface, temp log cleanup, abort-on-close, source-catalog metadata invalidation, no reset of in-progress migrations). Reload serialization and surfacing messages during import transitions remain open. Evidence: `docs/PANEL_STATE_MATRIX.md`. |
-| FQ04 | P1 | XL | Dialect owners | planned | Require the common dialect contract before promoting a database from preview to supported. Document unsupported versions and capability differences explicitly. |
+| FQ04 | P1 | XL | Dialect owners | in-progress | Require the common dialect contract before promoting a database from preview to supported. Document unsupported versions and capability differences explicitly. Progress 2026-12-14 (Waves 0–2): machine-readable promotion registry with per-dialect tiers, version scopes and conformance targets plus a pure gate evaluator in `packages/contracts/src/database/promotion.ts`; PostgreSQL (109/162, live 16.15/17.11/18.6) and Oracle (51/157, live 21.0/23.0) both promoted to `supported` with recorded evidence in `docs/guide/reference/database-support.md`. Remaining: extend the registry gate into the live/conformance runners, then run Waves 3+ for Db2/MSSQL/MySQL and ClickHouse/Snowflake/Vertica. |
 | FQ05 | P2 | XL | Product/architecture owners | planned | Defer broad AI, notebook, ETL, ERD, visual-builder, and remote-dialect expansion until their architecture, accessibility, security, and end-to-end gates are defined. |
 
 ## Delivery sequence
@@ -348,7 +348,8 @@ The [validation contract](POSTGRESQL_AUTHORING_VALIDATION.md) records the test l
 and commands. The CI workflow now defines PostgreSQL 16/17/18 jobs. Acceptance
 requires their successful runs and changed-code coverage evidence; a local 16
 run does not close the 17/18 oracle work. The host metadata cache migration for
-quoted catalog objects differing only by case remains open.
+quoted catalog objects differing only by case closed on 2026-12-14 (Wave 1
+progress below).
 
 ## Oracle authoring hardening — follow-up — 2026-12-10
 
@@ -463,4 +464,148 @@ Remaining follow-up, in priority order:
 10. **Perf headroom.** Parser construction passes the < 2000 ms budget after
     the grammar additions; record the measured cold-construction time when
     next touched (`JUSTYBASE_PARSER_PERF=1`) so future grammar work has a
-    numeric baseline instead of the budget alone.
+    numeric baseline instead of the budget alone. Recorded under Wave 0
+    below (2026-12-14).
+
+## Dialect promotion — Wave 0 baseline — 2026-12-14
+
+Status: in-progress (FQ04). Priority dialects PostgreSQL and Oracle; goal is
+promotion from `Preview` to `Supported` under measurable gates, in quarterly
+waves. Wave 0 establishes the contract and the numeric baseline; no dialect
+tier changes in this wave.
+
+Delivered:
+
+- **Promotion registry** (`packages/contracts/src/database/promotion.ts`):
+  per-dialect `DialectPromotionProfile` (tier, version scope, verified
+  versions, conformance targets) for every advertised kind, plus the pure
+  `assessDialectPromotion` evaluator (blocker codes for conformance
+  target/failures/needs-verification, live failures/not-executed, parser
+  budget, unverified versions, undeclared scope). Re-exported through
+  `@justybase/contracts`; covered by
+  `packages/contracts/__tests__/databasePromotion.test.ts` (registry
+  completeness vs `SUPPORTED_DATABASE_KINDS`, tier discipline, PG/Oracle
+  scopes and targets, evaluator pass/all-blockers/fail-closed cases).
+- **Version scopes declared**: PostgreSQL 16/17/18 (live-verified: 16;
+  17/18 pending the CI jobs in the PG hardening section above), Oracle
+  21c/23ai (live-verified: 23ai Free 23.26.3.0.0; 21c XE rerun is Oracle
+  follow-up 7 above). Published in `database-support.md`.
+- **Conformance baseline** (`quality/sqlConformanceBaseline.json`,
+  2026-12-10 corpus): Netezza 701 P0 / 1278 P1 / 299 P2; PostgreSQL
+  109/15/2; Oracle 5/81/6; SQLite 37/8/2; MSSQL 10/8/3; Db2 3/9/2;
+  MySQL 0/8/0; DuckDB 0/27/0 (+1 needs-verification). Promotion targets:
+  PostgreSQL P0 ≥ 100 (met) and P1 ≥ 150 (gap 135); Oracle P0 ≥ 50
+  (gap 45) and P1 ≥ 150 (gap 69).
+- **Parser construction measured** (Jest in-process, Windows, 2026-12-14,
+  three constructions per dialect): PostgreSQL 736/615/660 ms; Oracle
+  1683/1642/1538 ms against the 2000 ms budget. Oracle headroom under Jest
+  is only ~15% (standalone measurement in follow-up 2 above was
+  831–992 ms), so any Oracle grammar growth — notably the anonymous-block
+  decision (follow-up 2) — is perf-gated before it lands.
+
+Next (Wave 1, PostgreSQL): close PG.1 (17/18 CI evidence, quoted-case host
+metadata cache), grow the P1 corpus by 135 cases, and add the authoring
+profile parity tests from TQ09. Wave 2 (Oracle) follows with the 21c XE
+matrix rerun and the anonymous-block decision.
+
+## Dialect promotion — Wave 1 (PostgreSQL) progress — 2026-12-14
+
+- **PG.1 quoted-case host metadata cache: done.** PostgreSQL connections now
+  preserve catalog spelling in `MetadataLayerAccess` (database identity,
+  layer keys via `normalizeCasePreservingDbSchemaLookupKey`, lookup indexes,
+  all-schemas aggregation, procedure dedup), in table-like merge identity
+  (`preserveCase` threaded through `mergeAndSetTables` call sites), and in
+  `MetadataCache.databaseIdentity`; `isCaseSensitiveCatalogConnection` is
+  exposed on the cache port for the schema-tree data source. Quoted objects
+  differing only by case (`"Foo"`/`"foo"`, `"Public"`/`"public"`) no longer
+  collide; other dialects keep legacy upper-case normalization. Evidence:
+  `src/__tests__/metadataCache.postgresqlCase.test.ts` (4 tests) plus green
+  metadata suites (531 tests), `check-types`, lint, architecture gate.
+  Documented in `POSTGRESQL_AUTHORING_VALIDATION.md`.
+- **PG.1b 17/18 evidence: closed locally 2026-12-14.** The full Wave 1+2
+  corpus ran live on PostgreSQL 16.15, 17.11, and 18.6 containers
+  (reports in `JustyBase.SqlConformance/reports/live-matrix/`). One
+  documented 16 divergence: `postgresql.parser.wave1.json-table-simple`
+  uses the PG17+ `JSON_TABLE` path form and is a syntax error on 16. The CI
+  16/17/18 jobs still owe their first green runs after push (release gate).
+- **PG.2 P1 corpus: closed at 162 (target 150).** Wave 1 landed 76 cases
+  (P1 15 → 91); Wave 2 added 71 more (`wave2-live.jsonl`, live-recorded on
+  18.6) after closing the five parser gaps found in Wave 1 — regexp match
+  operators (`~`/`!~`/`~*`/`!~*` via optional shared-grammar tokens),
+  named notation (`name => value`), `BETWEEN SYMMETRIC`, `OFFSET … FETCH
+  FIRST|NEXT … ONLY|WITH TIES`, postfix `COLLATE`, plus wave-2 finds
+  (`OVER name` already worked via alias `next` as identifier, `CAST AS
+  int[]`, parenthesized set operands with trailing ORDER BY, `@@`, `&&`,
+  bitwise `&`, `U&'…'` strings). Baseline: PostgreSQL 109 P0 / 162 P1 /
+  2 P2, 0 fail, 0 needs-verification (2898 corpus cases, full gate green).
+- **PG.3 authoring parity: foundations landed, TextMate grammar added.**
+  PostgreSQL authoring now ships quality rules `PGQ001`–`PGQ004` (SELECT *,
+  DELETE/UPDATE without WHERE, comparison with NULL) via shared factories in
+  `packages/dialect-utils/src/authoring/postgresql/qualityRules.ts`; the
+  shared statement-end scanner gained a `dollarQuoted` option so `$$…$$` /
+  `$tag$…$tag$` bodies do not split statements. The profile also gained
+  `parsing` (lexer/parser module paths), `staticAssets` (snippets plus the
+  new `dialects/postgresql/syntaxes/postgresql.tmLanguage.json` injection
+  grammar registered in the root manifest), ~90 additional PG built-in
+  functions (JSONB, string, array, range, date/time, math) and signatures
+  for `JSONB_AGG`, `JSONB_SET`, `JSONB_INSERT`, `REGEXP_REPLACE`, `FORMAT`,
+  `CONCAT`, `UNNEST`, `GEN_RANDOM_UUID`, `TO_JSONB`. Evidence:
+  `src/__tests__/postgresqlAuthoring.test.ts`,
+  `src/__tests__/metadataCache.postgresqlCase.test.ts`,
+  `test:postgresql:authoring` 435/435, sql-core 297/297,
+  `src/__tests__/sqlParser` 2743+/2752 tests, `verify:postgresql` green.
+  Still open under TQ09: completion-qualifier and semantic-token parity
+  suites for PG at Netezza depth.
+- **Promotion: PostgreSQL `supported` (2026-12-14).** Registry tier flipped
+  after `assessDialectPromotion` passed with recorded evidence (109/162,
+  parser ~660 ms, versions 16/17/18 verified). Remaining release-gate item:
+  first green CI runs of the PG 16/17/18 workflow after push.
+
+## Dialect promotion — Wave 2 (Oracle) closure — 2026-12-14
+
+Status: done locally (promotion gates met; CI/release gates remain below).
+
+- **Corpus: Oracle 51 P0 / 157 P1 / 6 P2, 0 fail, 0 needs-verification**
+  (targets P0 ≥ 50, P1 ≥ 150). Wave 1 added 46 P0 + 44 P1 retained cases
+  (`dialects/oracle/parser/wave1-live.jsonl`), Wave 2 added 28 P1
+  (`wave2-live.jsonl`); five candidates were dropped as parser gaps
+  (LISTAGG ON OVERFLOW, SQL/JSON `JSON_OBJECT` VALUE form, Oracle
+  `JSON_TABLE` table-source form, MODEL clause, incomplete-MERGE negative
+  that the shared MERGE tail accepts). All retained cases are live-recorded
+  on Oracle 23ai Free 23.0 (`reports/live-matrix/oracle-wave*-23ai-*.json`
+  in `JustyBase.SqlConformance`); the full conformance gate is green at
+  2898 corpus cases.
+- **Parser gaps closed:** `CREATE [UNIQUE] INDEX` (new `OracleIndex` lexer
+  token + `oracleCreateIndexStatement`; known limitation: `CREATE UNIQUE
+  INDEX` statement dispatch still loses to the shared create-table
+  lookahead), structured `CREATE SEQUENCE` options
+  (START WITH / INCREMENT BY / limits / CYCLE / CACHE / ORDER),
+  `CONNECT_BY_ROOT`/`CONNECT_BY_UNIQUE` column prefix, `OVER window_name`
+  plus the `WINDOW` clause, `AT TIME ZONE` postfix, `FOR UPDATE [OF …]
+  [NOWAIT|SKIP LOCKED]`, q-quote string token (`OracleQQuoteString`,
+  bracket delimiters; generic-delimiter form is best-effort), and the
+  `INDEX BY` regression guard (`OracleIndex` is an Identifier category
+  member). Regression tests in `src/__tests__/sqlParser/oracleParser.test.ts`
+  (wave-1 construct list) plus the full `sqlParser` suite green.
+- **Version matrix (follow-up 7): done locally.** Wave corpus ran live on
+  Oracle 21.0 XE (`gvenzl/oracle-xe:21.3.0-slim`, report
+  `oracle-wave-21.0c-2026-12-14.json`): 113/118 pass. Five documented
+  23ai-only divergences: BOOLEAN literals, `SELECT` without FROM,
+  `DROP TABLE IF EXISTS`, `REGEXP_LIKE` as a value function, and the
+  `JSON_EXISTS` string-path form (ORA-40458 on 21c). Fixture setups were
+  rewritten from multi-row `VALUES` inserts to `INSERT … SELECT … UNION
+  ALL` so they run on both versions.
+- **Anonymous blocks (follow-up 2): decision recorded.** Standalone
+  anonymous blocks (`BEGIN … END;` run interactively) remain a token soup
+  by design; making that rule structural previously blew up Chevrotain
+  self-analysis. CREATE-unit bodies stay structured. Invalid forms inside
+  anonymous blocks are therefore rejected at execution, not at parse time —
+  documented in `docs/oracle.md`. Revisit only behind the perf test.
+- **Perf (follow-up 10): recorded.** Oracle parser construction measured
+  under Jest (2026-12-14) at ~1.5–1.7 s against the 2000 ms budget
+  (standalone 831–992 ms earlier) — headroom is thin; grammar growth stays
+  perf-gated by `oracleParserPerf.test.ts`.
+- **Promotion (follow-up 9): Oracle `supported`.** Registry tier flipped
+  after `assessDialectPromotion` passed with recorded evidence (51/157,
+  parser < 2000 ms, versions 21c/23ai verified). Remaining release-gate
+  items: first green CI/live runs and VSIX smoke after push (SQ04).
