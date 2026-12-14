@@ -1,4 +1,5 @@
 import type { CstNode, TokenType } from "chevrotain";
+import type { OrAlternative } from "../../../sqlParser/BaseSqlParser";
 import * as netezzaLexer from "../../netezza/sql/lexer";
 import * as mysqlLexer from "./lexer";
 import { NetezzaSqlParser } from "../../netezza/sql/parser";
