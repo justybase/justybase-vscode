@@ -670,3 +670,39 @@ Status: done locally (promotion gates met).
 - **Promotion: MySQL `supported`.** Parser construction ~242 ms cold;
   version scope `8.0+` verified live on 8.4. The `preview` flag in
   `extensions/mysql/package.json` is removed with this wave.
+
+## Dialect promotion — Wave 3 (MSSQL) closure — 2026-12-14
+
+Status: done locally (promotion gates met).
+
+- **Corpus: MSSQL 57 P0 / 112 P1 / 3 P2, 0 fail, 0 needs-verification**
+  (default targets P0 ≥ 50, P1 ≥ 100). Two wave files in
+  `JustyBase.SqlConformance/dialects/mssql/parser/`, every retained case
+  live-recorded on SQL Server 2022 (16.0.4325.4,
+  `reports/live-matrix/mssql-wave*-2022-*.json`, LF-normalized). Dropped
+  after evidence: `STRING_SPLIT … WITH ORDINALITY` (rejected by this
+  build), `APPROX_PERCENTILE` (not a SQL Server function), FETCH WITH
+  TIES after OFFSET (TIES is TOP-only), `@@VERSION`-style system-variable
+  comparisons through the prepared-statement path, the MERGE upsert case
+  (10713 via the production connection although identical SQL succeeds in
+  sqlcmd — production-path investigation filed as follow-up), XML method
+  chaining, table variables and computed columns.
+- **Parser gaps closed:** VALUES primaries with derived column lists,
+  table-valued functions in FROM (STRING_SPLIT/OPENJSON/GENERATE_SERIES)
+  including OPENJSON WITH column definitions, TRY_CAST/TRY_CONVERT forms,
+  CONVERT(type, expr[, style]), hex literals (0x…), OVER window_name plus
+  the WINDOW clause (with the tableReference MANY gate so WINDOW is not
+  swallowed as an alias or join start), AT TIME ZONE postfix, CREATE
+  [UNIQUE] INDEX dispatch ahead of the shared create-table lookahead,
+  DECLARE statements, BEGIN TRANSACTION…COMMIT blocks, BEGIN TRY/CATCH
+  chaining, DELETE/UPDATE TOP, INSERT DEFAULT VALUES, and PIVOT/UNPIVOT.
+- **Perf:** MSSQL parser construction ~83 ms cold (Jest in-process,
+  2026-12-14) — recorded in `quality/dialectParserPerf.json`.
+- **Promotion: MSSQL `supported`.** Registry tier flipped after the gate
+  evaluator passed with recorded evidence (57/112, parser 83 ms,
+  version 2022 verified). The `preview` flag in
+  `extensions/mssql/package.json` is removed with this wave.
+- **Known limitation:** the WINDOW clause after an unaliased table is
+  still consumed as a table alias by the merged-gast alias option in this
+  dialect layering (named-window cases use an aliased source); tracked as
+  parser follow-up below.
