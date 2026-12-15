@@ -437,8 +437,6 @@ jobs:
         os:
           - ubuntu-latest
           - windows-latest
-    env:
-      JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -463,10 +461,14 @@ jobs:
 
       - name: Package, audit, install and smoke-test core VSIX (Linux)
         if: runner.os == 'Linux'
+        env:
+          JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
         run: xvfb-run -a npm run test:vsix:smoke
 
       - name: Package, audit, install and smoke-test core VSIX (Windows)
         if: runner.os == 'Windows'
+        env:
+          JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
         run: npm run test:vsix:smoke
 
       - name: Upload packaged VSIX smoke diagnostics

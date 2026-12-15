@@ -318,8 +318,6 @@ jobs:
         os:
           - ubuntu-latest
           - windows-latest
-    env:
-      JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
     steps:
       - name: Checkout release source
         uses: actions/checkout@v7
@@ -352,10 +350,14 @@ jobs:
 
       - name: Install and smoke-test packaged VSIX (Linux)
         if: runner.os == 'Linux'
+        env:
+          JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
         run: xvfb-run -a node scripts/vsixSmoke/vsixSmoke.js --vsix "artifacts/justybaselite-netezza-${{ needs.validate-release.outputs.release_version }}.vsix"
 
       - name: Install and smoke-test packaged VSIX (Windows)
         if: runner.os == 'Windows'
+        env:
+          JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
         run: node scripts/vsixSmoke/vsixSmoke.js --vsix "artifacts/justybaselite-netezza-${{ needs.validate-release.outputs.release_version }}.vsix"
 
       - name: Upload packaged VSIX smoke report
