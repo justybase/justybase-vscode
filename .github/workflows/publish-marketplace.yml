@@ -364,7 +364,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: vsix-smoke-${{ matrix.os }}
+          name: smoke-report-${{ matrix.os }}
           path: ${{ runner.temp }}/justybase-vsix-smoke-report.json
           if-no-files-found: warn
           retention-days: 14
