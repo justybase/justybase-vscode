@@ -29,4 +29,10 @@ reproduction steps that use synthetic data, and any proposed mitigation.
 - Review Extension Host screenshots, traces, exports, and backups before
   publishing them; controlled runs may still contain SQL and result values.
 - Report dependency vulnerabilities with `npm audit`; update the lockfile and
-  run the full validation gates before merging.
+  run the full validation gates before merging. Production and development
+  audits, the production license allowlist (`npm run check:licenses`), and
+  weekly supply-chain checks run in CI.
+- Release artifacts are audited (`scripts/audit-marketplace-vsix.js`), the
+  packaged core VSIX is installed and smoke-tested on Linux and Windows before
+  publication (`npm run test:vsix:smoke`), and each release publishes a
+  CycloneDX SBOM alongside the VSIX assets.

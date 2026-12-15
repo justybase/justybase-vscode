@@ -23,6 +23,8 @@ test behavior.
 | Browser | Bundled webview rendering and recovery | `npm run test:playwright` |
 | Extension Host | Real VS Code activation, commands, webview protocol | `npm run test:extension-host` |
 | Extension Host (JOIN index) | Real workspace indexing, completion tier, favorite/block, status counters | `npm run test:extension-host:knowledge-index` |
+| Packaged VSIX | Install the packaged core VSIX into an isolated profile, activate, verify commands/dialects, run a real SQLite query | `npm run test:vsix:smoke` |
+| Supply chain | Production/development `npm audit`, production license allowlist, CycloneDX SBOM | `npm run check:licenses`, `npm run sbom`, `.github/workflows/supply-chain.yml` |
 
 The PR baseline is `npm run verify:pr`. Live proprietary databases are nightly
 or manual because they require credentials and controlled infrastructure.

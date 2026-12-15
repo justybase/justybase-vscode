@@ -71,22 +71,45 @@ queries, path access, or state corruption.
 
 - Every result-panel message is validated at the host boundary with an
   exhaustive command union and per-field rules before it reaches a handler
-  (`src/contracts/webviews/resultPanelRuntime.ts:219`,
+  (`src/contracts/webviews/resultPanelRuntime.ts`,
   `parseResultPanelWebviewMessage` / `parseResultPanelHostMessage`).
 - The webview validates host messages symmetrically
-  (`media/resultPanel/protocol.ts:72`, `:224`).
+  (`media/resultPanel/protocol.ts`).
+- Shared webview boundary guards
+  (`src/contracts/webviews/webviewMessageBoundary.ts`) reject non-record
+  values, arrays, inherited/non-plain prototypes, own `__proto__` keys, and
+  non-string discriminants, and expose bounded string/boolean/number readers.
+  They are applied at host handlers for the Security Panel, Edit Data, Import
+  Wizard, Migration Wizard, Table Designer, Snippets, Session Monitor, Login,
+  Test Data Generator, Query Flow, Explain Plan, Visual Query Builder,
+  Variable Input, File Connection, Query History, ETL Designer, file preview,
+  and explorer search providers (`src/views/*`, `src/editors/filePreviewEditor.ts`,
+  `src/providers/fileSearchProvider.ts`, `src/providers/schemaSearchProvider.ts`).
+- Table Designer re-validates webview-supplied DDL as exactly one
+  `CREATE TABLE` statement before the confirmation and execution path
+  (`src/views/tableDesignerDdlGuard.ts`).
+- Import Wizard validates dropped-file upload ids, names, sizes, base64
+  payloads and chunk bounds, rejects path separators, caps concurrent uploads
+  and message envelopes (`src/views/importWizardMessageHandler.ts`).
 - Webviews are created with `enableScripts: true` and a restricted
   `localResourceRoots`; generated HTML uses a per-load nonce and a
   `default-src 'none'` Content-Security-Policy (e.g.
-  `src/views/resultPanelView.ts:531`, `src/views/securityPanelView.ts:436`).
-- Adversarial coverage: `src/__tests__/resultPanelProtocol.test.ts` rejects
-  non-record values, non-string commands, malformed indexes, wrong field
-  types, unknown enum values, and `__proto__` payloads.
+  `src/views/resultPanelView.ts`, `src/views/securityPanelView.ts`).
+- Adversarial coverage: `src/__tests__/resultPanelProtocol.test.ts`,
+  `src/__tests__/webviewMessageBoundary.test.ts`,
+  `src/__tests__/securityPanelView.test.ts`,
+  `src/__tests__/editDataProvider.test.ts`,
+  `src/__tests__/importWizardMessageHandler.test.ts`,
+  `src/__tests__/migrationWizardView.test.ts`,
+  `src/__tests__/loginPanel.test.ts`, `src/__tests__/snippetsView.test.ts`,
+  and `src/__tests__/sessionMonitorView.test.ts` reject non-record values,
+  non-string commands, malformed indexes, wrong field types, unknown enum
+  values, oversized payloads, path traversal, and `__proto__` payloads.
 
 **Residual risk:** validation accepts additional unknown properties on a known
 command (the record is passed through). Handlers only read declared fields, so
-this is informational rather than exploitable, but new handlers must not trust
-extra keys.
+this is informational rather than exploitable, but new handlers must use the
+shared boundary guard and must not trust extra keys.
 
 ## T3 — Local-file authorization
 
@@ -98,11 +121,21 @@ attach an arbitrary absolute path outside what the user authorized.
 - Runtimes receive only absolute, product-authorized paths or the special
   `:memory:` target. The SQLite runtime rejects relative or empty paths and
   constrains `ATTACH` to a literal authorized path
-  (`packages/sqlite-runtime/src/index.ts:24`, `:137`, `:201`).
+  (`packages/sqlite-runtime/src/index.ts`). `ATTACH` expression targets,
+  concatenated paths, and trailing statements are rejected, and resolved
+  literal paths are escaped for the original quote style.
+- The DuckDB runtime applies the same absolute-path and literal-only `ATTACH`
+  authorization guard before loading its native module
+  (`packages/duckdb-runtime/src/index.ts`).
 - Product adapters own file pickers and workspace authorization before passing
   a path to a runtime (`docs/ARCHITECTURE.md` runtime boundaries).
 - Access (`packages/access-file`) and DuckDB (`packages/duckdb-runtime`) follow
   the same instance-owned session model.
+- Adversarial coverage: `packages/sqlite-runtime/__tests__/sqliteRuntime.test.ts`
+  and `packages/duckdb-runtime/__tests__/duckdbRuntime.test.ts` cover relative
+  and empty paths, expression/trailing `ATTACH` SQL, and quote escaping before
+  the runtime/native module is opened; File SQL integration tests cover the
+  adapter flow.
 
 **Residual risk:** authorization is only as strong as the product adapter that
 selects the path; new file surfaces must route through a picker/workspace check
@@ -117,12 +150,15 @@ user confirmation, or a read-only connection is made to run writes.
 
 - Read-only intent propagates through execution as
   `ExecutionRequest.readOnly` into the backend query options
-  (`packages/database-runtime/src/execution.ts:720`).
+  (`packages/database-runtime/src/execution.ts`).
 - AI/MCP planner access is gated by `buildSafeExplainSql`
-  (`src/core/assistant/sqlAccess.ts`): exactly one statement, must
-  start with `SELECT`/`WITH`, and rejects DML/DDL keywords, `SELECT ... INTO`,
-  and `FOR UPDATE`/`FOR SHARE` locking clauses after stripping strings and
-  comments.
+  (`src/core/assistant/sqlAccess.ts`): exactly one statement, must start with
+  `SELECT`/`WITH`, and rejects DML/DDL keywords, `SELECT ... INTO`, and
+  `FOR UPDATE`/`FOR SHARE` locking clauses. Classification uses a single-pass
+  scanner that treats comments as whitespace and evaluates both standard and
+  MySQL-style lexical interpretations (backslash escapes, backtick/`--`
+  handling, bracket/dollar quotes); a statement is read-only only when both
+  conservative views agree.
 - `classifySqlStatement` fails closed: unknown statements require the write
   tier, and `DROP`/`TRUNCATE`/`GRANT`/`REVOKE`/`ALTER ... DROP` require the
   destructive tier.
@@ -131,12 +167,16 @@ user confirmation, or a read-only connection is made to run writes.
   which share `createNetezzaMcpServer` (`src/mcp/mcpServerCore.ts`).
 - Adversarial coverage: `src/__tests__/assistant/sqlAccess.test.ts`,
   `src/__tests__/aiSqlSafety.test.ts`, and
-  `src/__tests__/mcp/mcpToolRegistry.test.ts`.
+  `src/__tests__/mcp/mcpToolRegistry.test.ts` cover `FOR/**/UPDATE`,
+  comment/quote ordering, backslash/backtick/bracket/dollar-quote ambiguity,
+  and write/DDL classification.
 
 **Residual risk:** Netezza-side read-only enforcement of arbitrary editor SQL
 relies on the connection option and statement classification; the automatic
 replay path is limited to one allow-listed, call-free read-only statement
-(`src/core/execution/desktopExecutionBackend.ts`).
+(`src/core/execution/desktopExecutionBackend.ts`). The lexical scanner is
+conservative for supported syntax but is not a database parser; new SQL
+comment/quote forms must be added to the ambiguity tests.
 
 ## T5 — Write and DDL confirmation
 
@@ -150,8 +190,12 @@ SQL and consequences.
 - Designers emit DDL only after a capability guard accepts the operation for
   the selected dialect (`packages/designer-core/src/designerOperationGuard.ts`,
   `packages/designer-core/src/designer.ts`).
+- Table Designer validates webview DDL through `validateTableDesignerDdlSql`
+  (`src/views/tableDesignerDdlGuard.ts`) so only one `CREATE TABLE` reaches
+  confirmation and execution; tests are in
+  `src/__tests__/webviewMessageBoundary.test.ts`.
 - The security panel renders a generated statement for review before execution
-  (`src/views/securityPanelView.ts:195`).
+  (`src/views/securityPanelView.ts`).
 - Dialects that the generic wizard cannot express safely are gated off rather
   than emitting unsupported DDL (`netezza.alterTableWizard`,
   `netezza.compareSchema`).
@@ -190,18 +234,29 @@ the server without the operator intending to grant that access.
 - Read-only is the default profile for both transports. Tools outside the
   resolved policy are not registered at all, so they cannot be called
   (`src/core/assistant/toolPolicy.ts`, `src/mcp/mcpServerEntry.ts`).
+- Tool-policy overrides accept only known tool ids/aliases, check own
+  properties, fail closed for malformed override values, and never widen the
+  selected surface profile (`src/core/assistant/toolPolicy.ts`).
 - Write tools require the `read-write` profile **and** the selected connection in
   `writableConnections`; destructive tools require `full` plus a `confirm` value
   equal to the target object name (`src/mcp/mcpToolRegistry.ts`).
-- HTTP write mode refuses to start without `JUSTYBASE_MCP_TOKEN` and rejects
-  requests whose `Authorization` header does not match the per-run bearer token
-  (`src/mcp/mcpServerEntry.ts`).
+- HTTP write mode refuses to start without `JUSTYBASE_MCP_TOKEN`. Requests are
+  rejected unless exactly one well-formed `Authorization` header carries the
+  per-run bearer token, compared with timing-safe digest equality
+  (`src/mcp/mcpHttpAuth.ts`). Malformed, duplicate, or mismatched headers fail
+  closed.
+- The HTTP transport caps request bodies at 8 MiB with 413 responses
+  (`src/mcp/mcpHttpBody.ts`), caps concurrent sessions at 32 with 503 responses,
+  binds `127.0.0.1`, and creates a per-session server instance with the same
+  filtered tool definitions (`src/mcp/mcpServerEntry.ts`).
 - The server exposes catalog introspection and parser validation; arbitrary SQL
   entry points are limited to `execute_sql`, `validate_sql`, `explain_query` and
   `compile_procedure`, all classified by `src/core/assistant/sqlAccess.ts`.
-- The HTTP transport binds `127.0.0.1` and creates a per-session server
-  instance with the same filtered tool definitions.
 - The server refuses to start for non-Netezza connections.
+- Adversarial coverage: `src/__tests__/mcp/mcpHttpAuth.test.ts`,
+  `src/__tests__/mcp/mcpHttpBody.test.ts`, `src/__tests__/mcp/mcpEnv.test.ts`,
+  `src/__tests__/mcp/mcpToolRegistry.test.ts`, and
+  `src/__tests__/assistant/toolPolicy.test.ts`.
 
 ## T-relay — Service login relay
 
@@ -239,23 +294,66 @@ proof from extension-host memory, which is the same exposure as other secrets
 the relay and the database can pose as the database. The service must limit the account's rights, restrict `authorize`, and
 keep JWTs short-lived.
 
+## T-supply - Supply chain and release artifacts
+
+**Threat:** a compromised dependency, unreviewed package metadata, vulnerable
+development tooling, or a packaged VSIX that differs from the tested working
+tree reaches users.
+
+**Controls:**
+
+- Dependabot checks GitHub Actions and the root/companion npm lockfiles weekly
+  (`.github/dependabot.yml`); minor and patch updates are grouped, majors stay
+  individual.
+- CodeQL analyzes JavaScript/TypeScript on pushes, pull requests, and a weekly
+  schedule (`.github/workflows/codeql.yml`).
+- The supply-chain workflow runs `npm audit --omit=dev --audit-level=high`,
+  `npm audit --audit-level=high`, and the production license check weekly and
+  on lockfile changes (`.github/workflows/supply-chain.yml`).
+  `scripts/check-licenses.js` enforces an allowlist of permissive SPDX
+  expressions across root/workspace/companion manifests and production
+  lockfile entries, with two documented metadata overrides for verified
+  Snowflake transitive packages.
+- Release builds generate a CycloneDX SBOM with `scripts/generate-sbom.js`
+  (`npm run sbom`), validate it, upload it as the `release-sbom` artifact, and
+  attach it to the GitHub Release in `publish-marketplace.yml`.
+  `scripts/audit-marketplace-vsix.js` checks packaged VSIX contents, licenses,
+  third-party notices, source maps, forbidden files, and secret patterns.
+- The packaged core VSIX is installed into an isolated VS Code profile and
+  smoke-tested on Linux and Windows before publication
+  (`scripts/vsixSmoke/vsixSmoke.js`, `.github/workflows/ci.yml`,
+  `publish-marketplace.yml`). The smoke asserts the installed profile path,
+  production command registration, absence of test-only commands, dialect
+  registration, and a real SQLite query through the packaged API.
+- `src/contracts/webviews`, `docs/THREAT_MODEL.md`, and `SECURITY.md` stay in
+  the release audit path; `npm run check:licenses` is part of `verify:pr`.
+
+**Residual risk:** lockfile metadata is not a legal review, and Dependabot
+updates still require CI and human review before merge. The packaged VSIX
+smoke currently covers the core artifact; companion VSIXs are covered by the
+Marketplace audit and their own runtime/packaging checks. Weekly audit/CodeQL
+alerts require maintainers to act on them.
+
 ## Verification map
 
 | Boundary | Evidence |
 | --- | --- |
-| Webview messages | `src/__tests__/resultPanelProtocol.test.ts`, `npm run test:extension-host` |
-| Read-only SQL (AI/MCP) | `src/__tests__/aiSqlSafety.test.ts`, `src/__tests__/mcp/*` |
-| Local files | `npm run test:sqlite-runtime`, `npm run test:access:integration`, `npm run test:file:integration` |
-| DDL / writes | `src/__tests__/tableCommands.test.ts`, `npm run test:designer-core`, `npm run test:extension-host:designer` |
-| Artifacts | `scripts/extensionHost/extensionHostSmoke.js` sanitization assertions |
-| Secrets | `src/__tests__/connectionManager.test.ts`, `npm run lint` |
+| Webview messages | `src/__tests__/resultPanelProtocol.test.ts`, `src/__tests__/webviewMessageBoundary.test.ts`, panel handler adversarial tests, `npm run test:extension-host` |
+| Read-only SQL (AI/MCP) | `src/__tests__/assistant/sqlAccess.test.ts`, `src/__tests__/aiSqlSafety.test.ts`, `src/__tests__/mcp/*` |
+| Local files | `packages/sqlite-runtime/__tests__/sqliteRuntime.test.ts`, `packages/duckdb-runtime/__tests__/duckdbRuntime.test.ts`, `npm run test:access:integration`, `npm run test:file:integration` |
+| DDL / writes | `src/__tests__/tableCommands.test.ts`, `src/__tests__/webviewMessageBoundary.test.ts`, `npm run test:designer-core`, `npm run test:extension-host:designer` |
+| Artifacts and traces | `scripts/extensionHost/extensionHostSmoke.js` sanitization assertions, `src/activation/resultPanelRegression.ts` allow-list trace projection, opt-in screenshots under gitignored `artifacts/` |
+| Secrets | `src/__tests__/connectionManager.test.ts`, `npm run lint`, secret patterns in `scripts/audit-marketplace-vsix.js` |
 | Service login relay | `src/__tests__/tunnelServiceLogin.test.ts`, `npm run test:database:tunnel`, `npm run test:database:tunnel:relay`, `npm run test:netezza:tunnel:service-login:live`, `pytest` in `samples/database-tunnel-service` |
+| Supply chain | `npm run test:quality-tools`, `npm run check:licenses`, `npm run sbom`, `.github/workflows/supply-chain.yml`, `.github/workflows/codeql.yml`, `.github/dependabot.yml` |
+| Packaged VSIX | `npm run test:vsix:smoke`, `scripts/vsixSmoke/vsixSmoke.test.cjs`, `.github/workflows/ci.yml` `vsix-smoke`, `publish-marketplace.yml` `smoke-vsix` |
 
 ## Open work
 
-- Expand adversarial coverage to every webview protocol (SQ02); the result
-  panel is the reference implementation.
-- Add malformed-payload and read-only-bypass cases for remaining panels and
-  dialects as they are promoted.
+- Keep the shared webview boundary guard applied to every new host message
+  protocol; newly introduced commands need malformed-payload and prototype
+  pollution cases in the panel's test file.
+- Add read-only-bypass lexical cases when a promoted dialect introduces new
+  quoting or comment forms.
 - Keep this model updated when a new trust boundary, file surface, or
   model-driven tool is added.

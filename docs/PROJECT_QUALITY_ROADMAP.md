@@ -233,10 +233,10 @@ Assertions and layers:
 | ID | Pri | Effort | Owner | Status | Work and acceptance criteria |
 | --- | --- | --- | --- | --- | --- |
 | SQ01 | P0 | L | Desktop security owner | done | Maintain a threat model for SecretStorage, untrusted webview messages, local-file authorization, read-only bypass, DDL confirmation, and artifact redaction. Evidence: `docs/THREAT_MODEL.md`, `SECURITY.md`. Verified 2026-10-02. |
-| SQ02 | P0 | XL | Security/test owners | planned | Add adversarial tests for every trust boundary, including malformed webview messages and SQL intended to bypass read-only classification. Preserve the MCP access tiers, writable-connection allowlist, and HTTP bearer-token gate on both transports. |
-| SQ03 | P1 | M | Dependency owner | planned | Add weekly dependency updates, CodeQL for JavaScript/TypeScript, release SBOM generation, license checks, and continued production/development dependency audits. |
-| SQ04 | P0 | L | Release owner | planned | Install and smoke-test packaged VSIX artifacts on Linux and Windows before publication; development-extension tests alone are insufficient release proof. |
-| SQ05 | P0 | S | CI/security owner | planned | Keep traces allow-listed and sanitized. Screenshots remain opt-in and require fixture/data review before external sharing. |
+| SQ02 | P0 | XL | Security/test owners | done | Added adversarial tests and guards for every trust boundary: single-pass SQL read-only scanner covering `FOR/**/UPDATE`, comment/quote ordering and dialect quote ambiguity; shared webview message boundary guards across panels with Table Designer single-`CREATE TABLE` revalidation and bounded Import Wizard uploads; local-file path/`ATTACH` literal guards in SQLite/DuckDB runtimes; constant-time MCP HTTP bearer auth, duplicate/malformed header rejection, 8 MiB body cap, 32-session cap, and fail-closed tool-policy overrides. Evidence: `src/__tests__/assistant/sqlAccess.test.ts`, `src/__tests__/aiSqlSafety.test.ts`, `src/__tests__/webviewMessageBoundary.test.ts`, panel adversarial tests, `src/__tests__/assistant/toolPolicy.test.ts`, `src/__tests__/mcp/*`, `packages/sqlite-runtime/__tests__/sqliteRuntime.test.ts`, `packages/duckdb-runtime/__tests__/duckdbRuntime.test.ts`. Verified 2026-12-15. |
+| SQ03 | P1 | M | Dependency owner | done | Added weekly Dependabot updates for GitHub Actions and root/companion npm lockfiles, CodeQL JavaScript/TypeScript analysis, production/development `npm audit` gates, production license allowlist check (`npm run check:licenses`), validated CycloneDX SBOM generation (`npm run sbom`) attached to releases, and the scheduled `.github/workflows/supply-chain.yml` workflow. Evidence: `.github/dependabot.yml`, `.github/workflows/codeql.yml`, `.github/workflows/supply-chain.yml`, `scripts/check-licenses.js`, `scripts/generate-sbom.js`, `scripts/supply-chain.test.cjs`, `.github/workflows/ci.yml`, `publish-marketplace.yml`. Verified 2026-12-15. |
+| SQ04 | P0 | L | Release owner | done | Added packaged VSIX smoke gate that packages and audits the core VSIX, installs it through the VS Code CLI into an isolated profile, and verifies production activation, registered commands, absence of test-only commands, registered dialects, and a real SQLite query through the packaged API. Runs on Ubuntu and Windows in CI and gates release attachment/publication in `publish-marketplace.yml`. Evidence: `scripts/vsixSmoke/vsixSmoke.js`, `scripts/vsixSmoke/smokeTest.js`, `scripts/vsixSmoke/vsixSmoke.test.cjs`, `package.json` `test:vsix:smoke`, CI `vsix-smoke` job, publish `smoke-vsix` job. Verified 2026-12-15. |
+| SQ05 | P0 | S | CI/security owner | done | Traces remain allow-listed and sanitized (`src/activation/resultPanelRegression.ts`; `scripts/extensionHost/extensionHostSmoke.js` asserts no raw `error`, `sql`, `rows`, or non-fingerprint `sourceUri`), and screenshots remain opt-in under gitignored `artifacts/` with fixture/data review required before sharing. Evidence: `docs/THREAT_MODEL.md` T6, `docs/TESTING_STRATEGY.md`, `SECURITY.md`, Extension Host result-panel tests. Verified 2026-12-15. |
 
 ## FQ — Functional completeness
 
@@ -608,7 +608,8 @@ Status: done locally (promotion gates met; CI/release gates remain below).
 - **Promotion (follow-up 9): Oracle `supported`.** Registry tier flipped
   after `assessDialectPromotion` passed with recorded evidence (51/158,
   parser < 2000 ms, versions 21c/23ai verified). Remaining release-gate
-  items: first green CI/live runs and VSIX smoke after push (SQ04).
+  items: first green CI/live runs after push (packaged VSIX smoke is now
+  covered by SQ04).
 
 ## Dialect promotion — Wave 3 (Db2) closure — 2026-12-14
 

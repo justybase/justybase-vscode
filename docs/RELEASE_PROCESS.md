@@ -104,8 +104,10 @@ publishes the selected extensions to both registries.
   for a queued or running run);
 - creates and pushes the annotated tag;
 - creates the GitHub Release;
-- builds the selected VSIX files, audits them, attaches them to the release, and
-  publishes them to the Visual Studio Code Marketplace and Open VSX.
+- builds the selected VSIX files, audits them, smoke-tests the packaged core
+  VSIX on Linux and Windows, generates and validates a CycloneDX SBOM, attaches
+  the artifacts and SBOM to the release, and publishes the selected extensions
+  to the Visual Studio Code Marketplace and Open VSX.
 
 `Publish Extensions` is the downstream workflow and can also be started
 manually to rebuild or republish an existing tag.
@@ -126,7 +128,39 @@ run on the tagged commit is always fatal.
 
 The publish workflow does not re-run the quality, unit, or integration gates.
 It still validates the release metadata, builds and audits every selected VSIX,
-and keeps the Db2 VS Code runtime smoke matrix in the release path.
+installs and smoke-tests the packaged core VSIX on Linux and Windows
+(`smoke-vsix`), generates the release SBOM, and keeps the Db2 VS Code runtime
+smoke matrix in the release path. Attaching release assets and publishing to
+either registry wait for the packaged VSIX audit, SBOM generation, and
+packaged VSIX smoke gates.
+
+## Supply-chain gates
+
+The repository runs these supply-chain controls continuously and in release:
+
+- **Weekly dependency updates**: `.github/dependabot.yml` checks GitHub Actions
+  plus the root workspace and companion extension npm lockfiles.
+- **CodeQL**: `.github/workflows/codeql.yml` analyzes JavaScript/TypeScript on
+  pushes, pull requests, and a weekly schedule.
+- **Dependency audits**: `npm audit --omit=dev --audit-level=high` and
+  `npm audit --audit-level=high` run in CI and the weekly
+  `.github/workflows/supply-chain.yml` workflow.
+- **License check**: `npm run check:licenses` enforces the permissive SPDX
+  allowlist for root/workspace/companion manifests and production lockfile
+  entries; it runs in CI and `verify:pr`.
+- **Release SBOM**: `npm run sbom` generates a validated CycloneDX SBOM
+  (`scripts/generate-sbom.js`). The publish workflow uploads it as the
+  `release-sbom` artifact and attaches `sbom.cdx.json` to the GitHub Release.
+- **Packaged VSIX smoke**: `npm run test:vsix:smoke` packages the core VSIX,
+  runs the Marketplace artifact audit, installs the VSIX into an isolated VS Code
+  profile, activates the production extension, verifies registered commands and
+  dialects, and executes a real SQLite query. CI runs it on Ubuntu and Windows;
+  the publish workflow requires it before attaching assets or publishing.
+
+The smoke test is deliberately separate from the development Extension Host
+suites: it passes `--extensions-dir` with only the installed VSIX and does not
+load the repository as a development extension. Local runs can reuse the
+downloaded VS Code test build in `.vscode-test/`.
 
 For a manual `Publish Extensions` dispatch, `verify_ci` defaults to `true`, so
 the tagged commit is checked again. Set it to `false` only to recover a tag
