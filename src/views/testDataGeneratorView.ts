@@ -2,11 +2,13 @@ import * as vscode from 'vscode';
 import {
     isWebviewCommandMessage,
     isWebviewMessageRecord,
-    type ColumnGenerationConfig,
-    type DataGenerationConfig,
-    type TestDataGeneratorBootstrapState,
-    type TestDataGeneratorWebviewToHostMessage,
-} from '../contracts/webviews';
+} from '../contracts/webviews/webviewMessageBoundary';
+import type {
+    ColumnGenerationConfig,
+    DataGenerationConfig,
+    TestDataGeneratorBootstrapState,
+    TestDataGeneratorWebviewToHostMessage,
+} from '../contracts/webviews/testDataGeneratorContracts';
 import { ConnectionManager, ConnectionDetails } from '../core/connectionManager';
 import { executeQueryHelper, quoteNameIfNeeded } from '../ddl/helpers';
 import { Logger } from '../utils/logger';

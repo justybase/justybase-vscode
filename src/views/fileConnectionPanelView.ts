@@ -1,12 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import {
-    isWebviewTypeMessage,
-    type FileConnectionPanelHostToWebviewMessage,
-    type FileConnectionPanelState,
-    type FileConnectionPanelWebviewToHostMessage,
-} from '../contracts/webviews';
+import { isWebviewTypeMessage } from '../contracts/webviews/webviewMessageBoundary';
+import type {
+    FileConnectionPanelHostToWebviewMessage,
+    FileConnectionPanelState,
+    FileConnectionPanelWebviewToHostMessage,
+} from '../contracts/webviews/fileConnectionPanelContracts';
 import { tryNormalizeDatabaseKind } from '../contracts/database';
 import type { ConnectionManager } from '../core/connectionManager';
 import type { ConnectionDetails } from '../types';

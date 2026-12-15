@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
-import {
-    isWebviewCommandMessage,
-    type TableDesignerInboundMessage,
-    type TableDesignerOutboundMessage,
-} from '../contracts/webviews';
+import { isWebviewCommandMessage } from '../contracts/webviews/webviewMessageBoundary';
+import type {
+    TableDesignerInboundMessage,
+    TableDesignerOutboundMessage,
+} from '../contracts/webviews/tableDesignerContracts';
 import { ConnectionManager } from '../core/connectionManager';
 import { runQuery } from '../core/queryRunner';
 import { tryGetDatabaseDialect } from '../core/connectionFactory';

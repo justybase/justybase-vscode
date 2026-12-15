@@ -2,11 +2,13 @@ import * as vscode from 'vscode';
 import {
     isWebviewMessageRecord,
     isWebviewTypeMessage,
-    type FileSearchInboundMessage,
-    type FileSearchOptions,
-    type FileSearchOutboundMessage,
-    type FileSearchPatternHistory,
-} from '../contracts/webviews';
+} from '../contracts/webviews/webviewMessageBoundary';
+import type {
+    FileSearchInboundMessage,
+    FileSearchOptions,
+    FileSearchOutboundMessage,
+    FileSearchPatternHistory,
+} from '../contracts/webviews/fileSearchContracts';
 import { FileSearchHtmlGenerator } from '../views/fileSearchHtmlGenerator';
 import { fileSearch, pushPatternHistory, replaceInFiles } from '../services/fileSearchService';
 

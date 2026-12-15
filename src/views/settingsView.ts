@@ -1453,20 +1453,45 @@ export class SettingsView {
                 if (typeof value !== 'object' || value === null || Array.isArray(value)) {
                     throw new Error(`${setting.label} must be an object.`);
                 }
-                const normalized = normalizeAiToolAccess(value);
+                const raw = value as Record<string, unknown>;
                 const known = new Set(ASSISTANT_TOOL_CATALOG.map(tool => tool.id));
+                const validLevels = new Set(['off', 'read', 'write', 'destructive']);
                 for (const surface of ['copilot', 'mcp', 'mcpExternal'] as const) {
-                    for (const toolId of Object.keys(normalized[surface].overrides)) {
+                    const rawSurface = raw[surface];
+                    if (!rawSurface || typeof rawSurface !== 'object' || Array.isArray(rawSurface)) {
+                        continue;
+                    }
+                    const rawOverrides = (rawSurface as Record<string, unknown>).overrides;
+                    if (rawOverrides === undefined) {
+                        continue;
+                    }
+                    if (!rawOverrides || typeof rawOverrides !== 'object' || Array.isArray(rawOverrides)) {
+                        throw new Error(`${setting.label} overrides must be an object.`);
+                    }
+                    for (const [toolId, rawLevel] of Object.entries(rawOverrides as Record<string, unknown>)) {
                         const canonical = toolId.startsWith('netezza_') ? toolId.slice('netezza_'.length) : toolId;
                         if (!known.has(canonical)) {
                             throw new Error(`Unknown tool override "${toolId}" in ${setting.label}.`);
                         }
+                        if (typeof rawLevel !== 'string' || !validLevels.has(rawLevel)) {
+                            throw new Error(`Invalid override level for "${toolId}" in ${setting.label}.`);
+                        }
                     }
                 }
-                for (const connection of normalized.writableConnections) {
-                    if (typeof connection !== 'string' || connection.trim().length === 0) {
-                        throw new Error(`${setting.label} contains an invalid writable connection name.`);
+                const normalized = normalizeAiToolAccess(value);
+                const rawConnections = raw.writableConnections;
+                if (rawConnections !== undefined) {
+                    if (!Array.isArray(rawConnections)) {
+                        throw new Error(`${setting.label} writable connections must be an array.`);
                     }
+                    for (const connection of rawConnections) {
+                        if (typeof connection !== 'string' || connection.trim().length === 0) {
+                            throw new Error(`${setting.label} contains an invalid writable connection name.`);
+                        }
+                    }
+                }
+                if (normalized.writableConnections.length !== (Array.isArray(rawConnections) ? rawConnections.length : 0)) {
+                    throw new Error(`${setting.label} contains an invalid writable connection name.`);
                 }
                 return;
             }
