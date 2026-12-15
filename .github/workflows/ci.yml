@@ -68,6 +68,15 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
+      - name: Audit development dependencies
+        run: npm audit --audit-level=high
+
+      - name: Check dependency licenses
+        run: npm run check:licenses
+
+      - name: Generate release SBOM
+        run: npm run sbom
+
       - name: Validate synchronized versions
         run: npm run version:check
 
@@ -417,3 +426,56 @@ jobs:
 
       - name: Enforce parser construction budgets
         run: npm run test:parser-perf
+
+  vsix-smoke:
+    name: Packaged VSIX Smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: quality
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    env:
+      JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache the VS Code test build
+        uses: actions/cache@v6
+        with:
+          path: .vscode-test
+          key: vscode-test-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            vscode-test-${{ runner.os }}-
+
+      - name: Package, audit, install and smoke-test core VSIX (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:vsix:smoke
+
+      - name: Package, audit, install and smoke-test core VSIX (Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:vsix:smoke
+
+      - name: Upload packaged VSIX smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vsix-smoke-${{ matrix.os }}
+          path: |
+            artifacts/vsix-audit
+            ${{ runner.temp }}/justybase-vsix-smoke-report.json
+          if-no-files-found: warn
+          retention-days: 14

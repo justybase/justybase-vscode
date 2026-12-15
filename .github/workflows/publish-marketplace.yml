@@ -305,6 +305,68 @@ jobs:
           # Keep the VSIX artifacts available for those delayed publication jobs.
           retention-days: 3
 
+  smoke-vsix:
+    name: Smoke packaged VSIX (${{ matrix.os }})
+    needs:
+      - validate-release
+      - build-main
+    if: ${{ needs.validate-release.outputs.publish_core == 'true' && needs.build-main.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    env:
+      JUSTYBASE_VSIX_SMOKE_REPORT_PATH: ${{ runner.temp }}/justybase-vsix-smoke-report.json
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache the VS Code test build
+        uses: actions/cache@v6
+        with:
+          path: .vscode-test
+          key: vscode-test-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            vscode-test-${{ runner.os }}-
+
+      - name: Download main VSIX artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: vsix-main
+          path: artifacts
+
+      - name: Install and smoke-test packaged VSIX (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node scripts/vsixSmoke/vsixSmoke.js --vsix "artifacts/justybaselite-netezza-${{ needs.validate-release.outputs.release_version }}.vsix"
+
+      - name: Install and smoke-test packaged VSIX (Windows)
+        if: runner.os == 'Windows'
+        run: node scripts/vsixSmoke/vsixSmoke.js --vsix "artifacts/justybaselite-netezza-${{ needs.validate-release.outputs.release_version }}.vsix"
+
+      - name: Upload packaged VSIX smoke report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vsix-smoke-${{ matrix.os }}
+          path: ${{ runner.temp }}/justybase-vsix-smoke-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
   verify-db2-vscode-runtime:
     name: Verify Db2 in VS Code ${{ matrix.vscode }}
     needs:
@@ -666,6 +728,9 @@ jobs:
       - name: Install audit dependencies
         run: npm ci
 
+      - name: Generate release SBOM
+        run: node scripts/generate-sbom.js artifacts/sbom.cdx.json
+
       - name: Download packaged VSIX files
         uses: actions/download-artifact@v8
         with:
@@ -683,6 +748,14 @@ jobs:
           path: marketplace-review
           retention-days: 30
 
+      - name: Upload release SBOM
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-sbom
+          path: artifacts/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
   attach-release-assets:
     name: Attach VSIX files to GitHub Release
     needs:
@@ -694,6 +767,7 @@ jobs:
       - build-access
       - build-optional
       - audit-vsix
+      - smoke-vsix
     if: |
       always()
       && needs.validate-release.result == 'success'
@@ -704,6 +778,7 @@ jobs:
       && (needs.build-access.result == 'success' || needs.build-access.result == 'skipped')
       && (needs.build-optional.result == 'success' || needs.build-optional.result == 'skipped')
       && needs.audit-vsix.result == 'success'
+      && (needs.smoke-vsix.result == 'success' || needs.smoke-vsix.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -721,6 +796,12 @@ jobs:
         with:
           name: marketplace-review
           path: marketplace-review
+
+      - name: Download release SBOM
+        uses: actions/download-artifact@v8
+        with:
+          name: release-sbom
+          path: artifacts
 
       - name: Attach VSIX files to GitHub Release
         shell: bash
@@ -751,7 +832,8 @@ jobs:
           printf 'Attaching %s VSIX file(s) to release %s:\n' "${#vsix_files[@]}" "$RELEASE_TAG"
           printf ' - %s\n' "${vsix_files[@]}"
           printf ' - %s (combined archive)\n' "$bundle_path"
-          gh release upload "$RELEASE_TAG" "${vsix_files[@]}" marketplace-review/SHA256SUMS marketplace-review/marketplace-review.json \
+          printf ' - artifacts/sbom.cdx.json (CycloneDX SBOM)\n'
+          gh release upload "$RELEASE_TAG" "${vsix_files[@]}" marketplace-review/SHA256SUMS marketplace-review/marketplace-review.json artifacts/sbom.cdx.json \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 
@@ -772,6 +854,7 @@ jobs:
       - build-access
       - build-optional
       - audit-vsix
+      - smoke-vsix
       - attach-release-assets
     if: |
       always()
@@ -783,6 +866,7 @@ jobs:
       && (needs.build-access.result == 'success' || needs.build-access.result == 'skipped')
       && (needs.build-optional.result == 'success' || needs.build-optional.result == 'skipped')
       && needs.audit-vsix.result == 'success'
+      && (needs.smoke-vsix.result == 'success' || needs.smoke-vsix.result == 'skipped')
       && needs.attach-release-assets.result == 'success'
     runs-on: ubuntu-latest
 
@@ -990,6 +1074,7 @@ jobs:
       - build-access
       - build-optional
       - audit-vsix
+      - smoke-vsix
       - attach-release-assets
     if: |
       always()
@@ -1001,6 +1086,7 @@ jobs:
       && (needs.build-access.result == 'success' || needs.build-access.result == 'skipped')
       && (needs.build-optional.result == 'success' || needs.build-optional.result == 'skipped')
       && needs.audit-vsix.result == 'success'
+      && (needs.smoke-vsix.result == 'success' || needs.smoke-vsix.result == 'skipped')
       && needs.attach-release-assets.result == 'success'
     runs-on: ubuntu-latest
 

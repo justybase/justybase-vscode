@@ -1,0 +1,102 @@
+name: Supply Chain
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "extensions/*/package.json"
+      - "extensions/*/package-lock.json"
+      - "scripts/check-licenses.js"
+      - "scripts/generate-sbom.js"
+      - "scripts/supply-chain.test.cjs"
+      - ".github/workflows/supply-chain.yml"
+  pull_request:
+    branches:
+      - master
+      - main
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "extensions/*/package.json"
+      - "extensions/*/package-lock.json"
+      - "scripts/check-licenses.js"
+      - "scripts/generate-sbom.js"
+      - "scripts/supply-chain.test.cjs"
+      - ".github/workflows/supply-chain.yml"
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: Dependency Audit (production and development)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit all dependencies
+        run: npm audit --audit-level=high
+
+  license-check:
+    name: Production License Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check dependency licenses
+        run: node scripts/check-licenses.js
+
+  release-sbom:
+    name: Generate CycloneDX SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate and validate SBOM
+        run: node scripts/generate-sbom.js artifacts/sbom.cdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-sbom
+          path: artifacts/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
