@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isWebviewCommandMessage } from '../contracts/webviews';
 import type { ExplainPlanGraphWebviewToHostMessage } from '../contracts/webviews/explainPlanGraphContracts';
 
 /**
@@ -455,10 +456,13 @@ export class ExplainPlanView {
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 
         this._panel.webview.onDidReceiveMessage(
-            (message: ExplainPlanGraphWebviewToHostMessage) => {
-                switch (message.command) {
+            (raw: unknown) => {
+                if (!isWebviewCommandMessage<ExplainPlanGraphWebviewToHostMessage>(raw)) {
+                    return;
+                }
+                switch (raw.command) {
                     case 'copyPlan':
-                        vscode.env.clipboard.writeText(plan.rawText);
+                        void vscode.env.clipboard.writeText(plan.rawText);
                         vscode.window.showInformationMessage('Plan copied to clipboard');
                         return;
                 }

@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
-import type {
-    PermissionPayload,
-    SecurityPanelInboundMessage,
-    SecurityPanelOutboundMessage,
-    SecurityPrincipal
+import {
+    isWebviewCommandMessage,
+    isWebviewMessageRecord,
+    type PermissionPayload,
+    type SecurityPanelInboundMessage,
+    type SecurityPanelOutboundMessage,
+    type SecurityPrincipal
 } from '../contracts/webviews';
 import { ConnectionManager } from '../core/connectionManager';
 import { runQueryRaw, queryResultToRows } from '../core/queryRunner';
@@ -117,17 +119,29 @@ export class SecurityPanelView {
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 
         this._panel.webview.onDidReceiveMessage(
-            async (message: SecurityPanelInboundMessage) => {
-                switch (message.command) {
-                    case 'loadData':
-                        await this._loadData();
-                        return;
-                    case 'previewSql':
-                        await this._previewSql(message.payload);
-                        return;
-                    case 'executeSql':
-                        await this._executeSql(message.payload);
-                        return;
+            async (raw: unknown) => {
+                if (!isWebviewCommandMessage<SecurityPanelInboundMessage>(raw)) {
+                    return;
+                }
+                try {
+                    const messageRecord = raw as unknown as Record<string, unknown>;
+                    const payload = isWebviewMessageRecord(messageRecord.payload)
+                        ? messageRecord.payload as PermissionPayload
+                        : undefined;
+                    switch (raw.command) {
+                        case 'loadData':
+                            await this._loadData();
+                            return;
+                        case 'previewSql':
+                            await this._previewSql(payload);
+                            return;
+                        case 'executeSql':
+                            await this._executeSql(payload);
+                            return;
+                    }
+                } catch (err: unknown) {
+                    const text = err instanceof Error ? err.message : String(err);
+                    this._postMessage({ command: 'error', text: `Security panel error: ${text}` });
                 }
             },
             null,
@@ -277,8 +291,8 @@ export class SecurityPanelView {
     }
 
     private _buildPermissionSql(payload: PermissionPayload | undefined): string | undefined {
-        const normalizedAction = (payload?.action || '').trim().toUpperCase();
-        const grantVariant = (payload?.grantVariant || 'object').trim().toLowerCase();
+        const normalizedAction = this._field(payload, 'action').trim().toUpperCase();
+        const grantVariant = (this._field(payload, 'grantVariant') || 'object').trim().toLowerCase();
 
         if (normalizedAction !== 'GRANT' && normalizedAction !== 'REVOKE') {
             return undefined;
@@ -286,7 +300,7 @@ export class SecurityPanelView {
         const action: 'GRANT' | 'REVOKE' = normalizedAction;
 
         if (grantVariant === 'raw') {
-            return this._buildRawPermissionSql(payload?.customSql, action);
+            return this._buildRawPermissionSql(this._field(payload, 'customSql'), action);
         }
 
         if (grantVariant === 'admin') {
@@ -296,11 +310,16 @@ export class SecurityPanelView {
         return this._buildObjectPermissionSql(payload, action);
     }
 
+    private _field(payload: PermissionPayload | undefined, key: keyof PermissionPayload): string {
+        const value = payload?.[key];
+        return typeof value === 'string' ? value : '';
+    }
+
     private _buildObjectPermissionSql(payload: PermissionPayload | undefined, action: 'GRANT' | 'REVOKE'): string | undefined {
-        const privilegeInput = payload?.objectPrivileges || payload?.privilege || '';
+        const privilegeInput = this._field(payload, 'objectPrivileges') || this._field(payload, 'privilege');
         const privileges = this._normalizePrivilegeList(privilegeInput, OBJECT_PRIVILEGES);
-        const objectTarget = this._normalizeClause(payload?.objectTarget || this._legacyObjectTarget(payload));
-        const typeClause = this._normalizeObjectTypeClause(payload?.objectTypeClause);
+        const objectTarget = this._normalizeClause(this._field(payload, 'objectTarget') || this._legacyObjectTarget(payload));
+        const typeClause = this._normalizeObjectTypeClause(this._field(payload, 'objectTypeClause'));
         const targetPrincipal = this._buildTargetPrincipal(payload);
 
         if (!privileges || !objectTarget || !targetPrincipal) {
@@ -315,9 +334,9 @@ export class SecurityPanelView {
     }
 
     private _buildAdminPermissionSql(payload: PermissionPayload | undefined, action: 'GRANT' | 'REVOKE'): string | undefined {
-        const privilegeInput = payload?.adminPrivileges || '';
+        const privilegeInput = this._field(payload, 'adminPrivileges');
         const privileges = this._normalizePrivilegeList(privilegeInput, ADMIN_PRIVILEGES);
-        const scope = this._normalizeClause(payload?.adminScope || '');
+        const scope = this._normalizeClause(this._field(payload, 'adminScope'));
         const targetPrincipal = this._buildTargetPrincipal(payload);
 
         if (!privileges || !targetPrincipal) {
@@ -333,7 +352,7 @@ export class SecurityPanelView {
 
     private _buildRawPermissionSql(rawSql: string | undefined, action: 'GRANT' | 'REVOKE'): string | undefined {
         const normalized = (rawSql || '').trim();
-        if (!normalized) {
+        if (!normalized || normalized.length > 10_000) {
             return undefined;
         }
 
@@ -347,7 +366,9 @@ export class SecurityPanelView {
         if (
             trimmedWithoutTerminator.includes(';') ||
             trimmedWithoutTerminator.includes('--') ||
-            trimmedWithoutTerminator.includes('/*')
+            trimmedWithoutTerminator.includes('/*') ||
+            trimmedWithoutTerminator.includes('*/') ||
+            trimmedWithoutTerminator.includes('\u0000')
         ) {
             return undefined;
         }
@@ -357,8 +378,8 @@ export class SecurityPanelView {
     }
 
     private _legacyObjectTarget(payload: PermissionPayload | undefined): string {
-        const legacyObjectType = (payload?.objectType || '').trim().toUpperCase();
-        const legacyObjectName = (payload?.objectName || '').trim();
+        const legacyObjectType = this._field(payload, 'objectType').trim().toUpperCase();
+        const legacyObjectName = this._field(payload, 'objectName').trim();
         if (!legacyObjectType || !legacyObjectName) {
             return '';
         }
@@ -379,12 +400,12 @@ export class SecurityPanelView {
     }
 
     private _buildTargetPrincipal(payload: PermissionPayload | undefined): string | undefined {
-        const principalType = this._normalizeKeyword(payload?.principalType || 'USER');
+        const principalType = this._normalizeKeyword(this._field(payload, 'principalType') || 'USER');
         if (principalType === 'PUBLIC') {
             return 'PUBLIC';
         }
 
-        const principalName = this._normalizePrincipal(payload?.principal || '');
+        const principalName = this._normalizePrincipal(this._field(payload, 'principal'));
         if (!principalName) {
             return undefined;
         }
@@ -392,8 +413,8 @@ export class SecurityPanelView {
         return principalType === 'GROUP' ? `GROUP ${principalName}` : principalName;
     }
 
-    private _normalizeObjectTypeClause(value: string | undefined): string | undefined {
-        const normalized = this._normalizeKeyword(value || '');
+    private _normalizeObjectTypeClause(value: string): string | undefined {
+        const normalized = this._normalizeKeyword(value);
         if (!normalized) {
             return undefined;
         }
@@ -414,7 +435,14 @@ export class SecurityPanelView {
 
     private _normalizeClause(value: string): string | undefined {
         const normalized = value.trim().replace(/\s+/g, ' ');
-        if (!normalized || normalized.includes(';') || normalized.includes('--') || normalized.includes('/*')) {
+        if (
+            !normalized ||
+            normalized.includes(';') ||
+            normalized.includes('--') ||
+            normalized.includes('/*') ||
+            normalized.includes('*/') ||
+            normalized.includes('\u0000')
+        ) {
             return undefined;
         }
         return normalized;

@@ -1,13 +1,14 @@
 import * as vscode from 'vscode';
 import { queryResultToRows, QueryResult } from '../core/queryRunner';
 import { DatabaseKind } from '../contracts/database';
-import type {
-    SchemaSearchConnectionOption,
-    SchemaSearchInboundMessage,
-    SchemaSearchOutboundMessage,
-    SchemaSearchResultItem,
-    SchemaSearchSourceMode,
-    SchemaSearchSourceOptions
+import {
+    isWebviewTypeMessage,
+    type SchemaSearchConnectionOption,
+    type SchemaSearchInboundMessage,
+    type SchemaSearchOutboundMessage,
+    type SchemaSearchResultItem,
+    type SchemaSearchSourceMode,
+    type SchemaSearchSourceOptions
 } from '../contracts/webviews';
 import { createConnectedDatabaseConnectionFromDetails, getDatabaseMetadataProvider } from '../core/connectionFactory';
 import { SchemaSearchHtmlGenerator } from '../views/schemaSearchHtmlGenerator';
@@ -72,9 +73,12 @@ export class SchemaSearchProvider implements vscode.WebviewViewProvider {
             localResourceRoots: [this._extensionUri]
         };
 
-        this._disposables.push(webviewView.webview.onDidReceiveMessage(async (data: SchemaSearchInboundMessage) => {
-            logWithFallback('debug', '[SchemaSearch] received message from webview:', data.type);
-            await this.handleMessage(data);
+        this._disposables.push(webviewView.webview.onDidReceiveMessage(async (raw: unknown) => {
+            if (!isWebviewTypeMessage<SchemaSearchInboundMessage>(raw)) {
+                return;
+            }
+            logWithFallback('debug', '[SchemaSearch] received message from webview:', raw.type);
+            await this.handleMessage(raw);
         }));
 
         this._disposables.push(this.connectionManager.onDidChangeConnections(() => {

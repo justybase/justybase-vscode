@@ -1,10 +1,12 @@
 import * as vscode from 'vscode';
-import type {
-    ColumnGenerationConfig,
-    DataGenerationConfig,
-    TestDataGeneratorBootstrapState,
-    TestDataGeneratorWebviewToHostMessage,
-} from '../contracts/webviews/testDataGeneratorContracts';
+import {
+    isWebviewCommandMessage,
+    isWebviewMessageRecord,
+    type ColumnGenerationConfig,
+    type DataGenerationConfig,
+    type TestDataGeneratorBootstrapState,
+    type TestDataGeneratorWebviewToHostMessage,
+} from '../contracts/webviews';
 import { ConnectionManager, ConnectionDetails } from '../core/connectionManager';
 import { executeQueryHelper, quoteNameIfNeeded } from '../ddl/helpers';
 import { Logger } from '../utils/logger';
@@ -207,28 +209,38 @@ export class TestDataGeneratorView {
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 
         this._panel.webview.onDidReceiveMessage(
-            async (message: TestDataGeneratorWebviewToHostMessage) => {
-                switch (message.command) {
-                    case 'generateData':
-                        if (message.config) {
-                            await this._handleGenerateData(message.config);
-                        }
-                        break;
-                    case 'copyToClipboard':
-                        if (message.sql) {
-                            await vscode.env.clipboard.writeText(message.sql);
-                            vscode.window.showInformationMessage('SQL copied to clipboard');
-                        }
-                        break;
-                    case 'openInEditor':
-                        if (message.sql) {
-                            const doc = await vscode.workspace.openTextDocument({
-                                content: message.sql,
-                                language: 'sql'
-                            });
-                            await vscode.window.showTextDocument(doc);
-                        }
-                        break;
+            async (raw: unknown) => {
+                if (!isWebviewCommandMessage<TestDataGeneratorWebviewToHostMessage>(raw)) {
+                    return;
+                }
+                const message = raw;
+                try {
+                    switch (message.command) {
+                        case 'generateData':
+                            if (isWebviewMessageRecord(message.config)) {
+                                await this._handleGenerateData(message.config as unknown as DataGenerationConfig);
+                            }
+                            break;
+                        case 'copyToClipboard':
+                            if (typeof message.sql === 'string' && message.sql) {
+                                await vscode.env.clipboard.writeText(message.sql);
+                                vscode.window.showInformationMessage('SQL copied to clipboard');
+                            }
+                            break;
+                        case 'openInEditor':
+                            if (typeof message.sql === 'string' && message.sql) {
+                                const doc = await vscode.workspace.openTextDocument({
+                                    content: message.sql,
+                                    language: 'sql'
+                                });
+                                await vscode.window.showTextDocument(doc);
+                            }
+                            break;
+                    }
+                } catch (error) {
+                    vscode.window.showErrorMessage(
+                        `Test data action failed: ${error instanceof Error ? error.message : String(error)}`
+                    );
                 }
             },
             null,
@@ -253,6 +265,29 @@ export class TestDataGeneratorView {
 
     private async _handleGenerateData(config: DataGenerationConfig): Promise<void> {
         try {
+            if (!isWebviewMessageRecord(config as unknown)) {
+                throw new Error('Invalid generation configuration.');
+            }
+            if (!Number.isInteger(config.rowCount) || config.rowCount < 1 || config.rowCount > 1_000_000) {
+                throw new Error('Invalid row count.');
+            }
+            if (!Number.isInteger(config.batchSize) || config.batchSize < 1 || config.batchSize > 1_000_000) {
+                throw new Error('Invalid batch size.');
+            }
+            if (!Array.isArray(config.columns) || config.columns.length === 0) {
+                throw new Error('At least one column is required.');
+            }
+            for (const column of config.columns) {
+                if (
+                    !isWebviewMessageRecord(column as unknown)
+                    || typeof column.name !== 'string'
+                    || typeof column.type !== 'string'
+                    || typeof column.strategy !== 'string'
+                    || (column.params !== undefined && !isWebviewMessageRecord(column.params as unknown))
+                ) {
+                    throw new Error('Invalid column generation configuration.');
+                }
+            }
             const sql = this._generateInsertSQL(config);
 
             // Open in editor instead of executing directly for safety

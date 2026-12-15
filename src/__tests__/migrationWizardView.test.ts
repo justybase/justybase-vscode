@@ -66,6 +66,19 @@ describe('MigrationWizardView', () => {
         jest.restoreAllMocks();
     });
 
+    it.each([undefined, null, 42, 'ready', [], {}, { type: 42 }, { type: 'analyze', source: 'bad', target: {} }])(
+        'ignores malformed webview message %p without rejecting',
+        async message => {
+            view = await MigrationWizardView.createOrShow(context, connectionManager, options);
+            postMessage.mockClear();
+
+            await expect(messageHandler!(message)).resolves.toBeUndefined();
+            expect(postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'executionFinished' })
+            );
+        },
+    );
+
     it('surfaces a malformed analyze message as executionFailed instead of rejecting', async () => {
         view = await MigrationWizardView.createOrShow(context, connectionManager, options);
         postMessage.mockClear();

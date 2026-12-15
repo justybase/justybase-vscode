@@ -94,6 +94,48 @@ describe('DuckDbRuntime', () => {
     await runtime.closeAll();
   });
 
+  it('rejects relative database paths before loading the native module', async () => {
+    const load = jest.fn(async () => { throw new Error('module must not load'); });
+    const moduleResolver: DuckDbModuleResolver = {
+      load,
+      isAvailable: () => true,
+      invalidate: () => undefined,
+    };
+    const runtime = new DuckDbRuntime({ resolver: moduleResolver, isReadOnlySql: () => true });
+
+    await expect(runtime.execute(
+      { connectionId: 'relative', databasePath: 'relative.duckdb' },
+      'SELECT 1',
+      options,
+      callbacks([]),
+    )).rejects.toThrow('absolute database path');
+    expect(load).not.toHaveBeenCalled();
+    await runtime.closeAll();
+  });
+
+  it.each([
+    "ATTACH printf('%s', 'x') AS x",
+    "ATTACH 'aux.duckdb' || 'x' AS aux",
+    "ATTACH '/tmp/aux.duckdb' AS aux; DROP TABLE records",
+  ])('rejects non-literal or trailing ATTACH SQL before loading the module: %s', async sql => {
+    const load = jest.fn(async () => { throw new Error('module must not load'); });
+    const moduleResolver: DuckDbModuleResolver = {
+      load,
+      isAvailable: () => true,
+      invalidate: () => undefined,
+    };
+    const runtime = new DuckDbRuntime({ resolver: moduleResolver, isReadOnlySql: () => true });
+
+    await expect(runtime.execute(
+      { connectionId: 'attach-guard' },
+      sql,
+      options,
+      callbacks([]),
+    )).rejects.toThrow();
+    expect(load).not.toHaveBeenCalled();
+    await runtime.closeAll();
+  });
+
   it('rejects read-only writes before opening a file session', async () => {
     const create = jest.fn(async () => { throw new Error('session opened'); });
     const fromCache = jest.fn(async () => { throw new Error('session opened'); });

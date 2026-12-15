@@ -126,13 +126,21 @@ function attachedTarget(sql: string, resolveTarget: (path: string) => string): s
   const leadingComments = /^\s*(?:(?:--[^\r\n]*(?:\r\n|\r|\n|$))|(?:\/\*[\s\S]*?\*\/\s*))*/u.exec(sql)?.[0] ?? '';
   const command = sql.slice(leadingComments.length);
   if (!/^ATTACH\b/iu.test(command)) return sql;
-  const pattern = /^(\bATTACH(?:\s+DATABASE)?\s+)(['"])(.*?)\2(\s+AS\s+)(['"]?)([A-Za-z_][A-Za-z0-9_]*)\5/iu;
-  if (!pattern.test(command)) throw new Error('DuckDB ATTACH requires a sandboxed literal database path.');
-  return `${leadingComments}${command.replace(pattern, (_full, prefix: string, quote: string, target: string, asClause: string, nameQuote: string, name: string) => {
-    const resolved = target === ':memory:' ? target : resolveTarget(target);
-    const escaped = quote === "'" ? resolved.replace(/'/g, "''") : resolved.replace(/"/g, '""');
-    return `${prefix}${quote}${escaped}${quote}${asClause}${nameQuote}${name}${nameQuote}`;
-  })}`;
+  const pattern = /^(\bATTACH(?:\s+DATABASE)?\s+)(?:'((?:''|[^'])*)'|"((?:""|[^"])*)")(\s+AS\s+)(['"]?)([A-Za-z_][A-Za-z0-9_]*)\5/iu;
+  const match = pattern.exec(command);
+  if (!match) throw new Error('DuckDB ATTACH requires a sandboxed literal database path.');
+  if (!/^\s*;?\s*$/u.test(command.slice(match[0].length))) {
+    throw new Error('DuckDB ATTACH requires a sandboxed literal database path.');
+  }
+  const [, prefix, singleQuotedTarget, doubleQuotedTarget, asClause, rawNameQuote, name] = match;
+  const nameQuote = rawNameQuote ?? '';
+  const quote = singleQuotedTarget !== undefined ? "'" : '"';
+  const target = singleQuotedTarget !== undefined
+    ? singleQuotedTarget.replace(/''/gu, "'")
+    : doubleQuotedTarget!.replace(/""/gu, '"');
+  const resolved = target === ':memory:' ? target : resolveTarget(target);
+  const escaped = quote === "'" ? resolved.replace(/'/gu, "''") : resolved.replace(/"/gu, '""');
+  return `${leadingComments}${prefix}${quote}${escaped}${quote}${asClause}${nameQuote}${name}${nameQuote}${command.slice(match[0].length)}`;
 }
 
 class RuntimeOperation implements ActiveOperation {

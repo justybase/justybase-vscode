@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isWebviewCommandMessage, isWebviewMessageRecord } from '../contracts/webviews';
 import { normalizeVariableName } from '../core/variableUtils';
 import { compatibilityStateKeys, getMementoValue, updateMementoValue } from '../compatibility/state';
 
@@ -47,7 +48,7 @@ export class VariableInputWebviewPanel {
         this._panel.webview.html = this._getHtmlForWebview(this._panel.webview);
 
         this._panel.webview.onDidReceiveMessage(
-            (message) => this._onMessage(message),
+            (message: unknown) => this._onMessage(message),
             undefined,
             this._disposables,
         );
@@ -102,18 +103,27 @@ export class VariableInputWebviewPanel {
         }
     }
 
-    private _onMessage(message: { command: string; values?: Record<string, string> }): void {
-        switch (message.command) {
-            case 'submit':
-                if (this._resolvePromise && message.values) {
+    private _onMessage(raw: unknown): void {
+        if (!isWebviewCommandMessage<{ command: string; values?: unknown }>(raw)) {
+            return;
+        }
+        switch (raw.command) {
+            case 'submit': {
+                if (this._resolvePromise && isWebviewMessageRecord(raw.values)) {
+                    const entries = Object.entries(raw.values);
+                    if (!entries.every(([, value]) => typeof value === 'string')) {
+                        return;
+                    }
+                    const values = raw.values as Record<string, string>;
                     // Fire-and-forget: save to history in background
-                    void this._saveValues(message.values);
+                    void this._saveValues(values);
                     const resolved = this._resolvePromise;
                     this._resolvePromise = undefined;
-                    resolved(message.values);
+                    resolved(values);
                     this._panel.dispose();
                 }
                 break;
+            }
             case 'cancel':
                 if (this._resolvePromise) {
                     const resolved = this._resolvePromise;

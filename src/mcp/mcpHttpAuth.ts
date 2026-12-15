@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
 /**
  * Bearer-token gate for the HTTP MCP transport.
  *
@@ -10,6 +12,10 @@ export interface HttpAuthorizationHeaders {
     readonly authorization?: string | readonly string[] | undefined;
 }
 
+function digest(value: string): Buffer {
+    return createHash('sha256').update(value, 'utf8').digest();
+}
+
 export function isAuthorizedHttpRequest(
     headers: HttpAuthorizationHeaders,
     token: string | undefined,
@@ -17,8 +23,14 @@ export function isAuthorizedHttpRequest(
     if (!token) {
         return true;
     }
-    const value = Array.isArray(headers.authorization)
-        ? headers.authorization[0]
-        : headers.authorization;
-    return value === `Bearer ${token}`;
+    const raw = headers?.authorization;
+    const value = Array.isArray(raw)
+        ? raw.length === 1 ? raw[0] : undefined
+        : raw;
+    if (typeof value !== 'string') {
+        return false;
+    }
+    // Constant-time comparison over fixed-length digests (token lengths differ
+    // from the header value, so compare hashes instead of raw buffers).
+    return timingSafeEqual(digest(value), digest(`Bearer ${token}`));
 }

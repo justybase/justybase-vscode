@@ -1201,6 +1201,77 @@ describe('ImportWizardMessageHandler', () => {
         }
     });
 
+    it('rejects malformed messages and malformed dropped-file chunks without allocating', async () => {
+        const { service, postMessage } = createPickerService();
+        const handler = createHandlerWithService(service, postMessage);
+
+        for (const malformed of [undefined, null, 42, 'ready', [], {}, { type: 42 }]) {
+            postMessage.mockClear();
+            await expect(handler.handleMessage(malformed)).resolves.toBeUndefined();
+            expect(postMessage).toHaveBeenCalledWith({
+                type: 'executionFailed',
+                message: 'Malformed import wizard message.',
+            });
+        }
+
+        postMessage.mockClear();
+        await handler.handleMessage({
+            type: 'beginDroppedFile',
+            uploadId: 'upload-1',
+            name: '../evil.csv',
+            size: 10,
+        });
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'executionFailed',
+            message: 'The dropped file name is invalid.',
+        });
+
+        postMessage.mockClear();
+        await handler.handleMessage({
+            type: 'beginDroppedFile',
+            uploadId: 'upload-2',
+            name: 'orders.csv',
+            size: 8,
+        });
+        await handler.handleMessage({
+            type: 'droppedFileChunk',
+            uploadId: 'upload-2',
+            dataBase64: 'not base64!',
+        });
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'executionFailed',
+            message: 'Invalid or oversized dropped file chunk.',
+        });
+
+        postMessage.mockClear();
+        await handler.handleMessage({
+            type: 'beginDroppedFile',
+            uploadId: 'upload-3',
+            name: 'orders.csv',
+            size: 4,
+        });
+        // 8 decoded bytes for a file that declared 4.
+        await handler.handleMessage({
+            type: 'droppedFileChunk',
+            uploadId: 'upload-3',
+            dataBase64: Buffer.from('12345678').toString('base64'),
+        });
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'executionFailed',
+            message: 'The dropped file exceeded its declared size.',
+        });
+
+        await expect(handler.handleMessage({
+            type: 'beginDroppedFile',
+            uploadId: 'upload-4',
+            name: 'orders.csv',
+            size: 1.5,
+        })).resolves.toBeUndefined();
+        expect(service.createSession).not.toHaveBeenCalled();
+
+        handler.dispose();
+    });
+
     it('rejects a dropped file above the upload limit', async () => {
         const { service, postMessage } = createPickerService();
         const handler = createHandlerWithService(service, postMessage);

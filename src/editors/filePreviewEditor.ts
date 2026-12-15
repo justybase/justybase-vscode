@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import { isWebviewCommandMessage } from '../contracts/webviews';
 import * as fs from 'fs';
 import { readParquetFile } from '../export/parquetHyparquet';
 import {
@@ -409,23 +410,39 @@ export class FilePreviewEditor implements vscode.CustomReadonlyEditorProvider {
                 FilePreviewEditor._updateContextKeys();
             });
 
-            webviewPanel.webview.onDidReceiveMessage(async msg => {
+            webviewPanel.webview.onDidReceiveMessage(async (raw: unknown) => {
+                if (!isWebviewCommandMessage<{
+                    command: string;
+                    text?: unknown;
+                    key?: unknown;
+                    value?: unknown;
+                    sheetIndex?: unknown;
+                }>(raw)) {
+                    return;
+                }
+                const msg = raw;
                 if (msg.command === 'ready') {
                     startStreaming();
                     return;
                 }
                 if (msg.command === 'info') {
-                    vscode.window.showInformationMessage(msg.text);
+                    if (typeof msg.text === 'string') {
+                        vscode.window.showInformationMessage(msg.text);
+                    }
                 } else if (msg.command === 'error') {
-                    console.error('[FilePreview]', msg.text);
-                    vscode.window.showErrorMessage(msg.text);
+                    if (typeof msg.text === 'string') {
+                        console.error('[FilePreview]', msg.text);
+                        vscode.window.showErrorMessage(msg.text);
+                    }
                 } else if (msg.command === 'setContext') {
+                    if (typeof msg.key !== 'string') return;
                     // Selection/copy keys belong to the SQL Results view; forwarding them would let the
                     // global ctrl+c binding copy from that view instead of this preview.
                     if (!FilePreviewEditor._previewOwnedContextKeys.has(msg.key)) {
                         vscode.commands.executeCommand('setContext', msg.key, msg.value);
                     }
                 } else if (msg.command === 'copyToClipboard') {
+                    if (typeof msg.text !== 'string') return;
                     void vscode.env.clipboard.writeText(msg.text).then(() => {
                         void vscode.window.setStatusBarMessage('Copied to clipboard', 2000);
                     });

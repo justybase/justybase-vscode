@@ -1,5 +1,9 @@
 import * as vscode from 'vscode';
 import type { LoginPanelInboundMessage, LoginPanelOutboundMessage } from '../contracts/webview';
+import {
+    isWebviewCommandMessage,
+    isWebviewMessageRecord,
+} from '../contracts/webviews';
 import type {
     DatabaseConnectionFieldOption,
     DatabaseConnectionFieldSchema,
@@ -178,10 +182,17 @@ export class LoginPanel {
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 
         this._panel.webview.onDidReceiveMessage(
-            async (message: LoginPanelInboundMessage) => {
+            async (raw: unknown) => {
+                if (!isWebviewCommandMessage<LoginPanelInboundMessage>(raw)) {
+                    return;
+                }
+                const message = raw;
                 switch (message.command) {
                     case 'save': {
                         try {
+                            if (!isWebviewMessageRecord(message.data)) {
+                                throw new Error('Invalid connection payload.');
+                            }
                             const originalName = typeof message.originalName === 'string' ? message.originalName : undefined;
                             const passwordChanged = message.passwordChanged === true;
                             const tunnelToken = typeof message.data.tunnelToken === 'string'
@@ -236,6 +247,9 @@ export class LoginPanel {
                     }
                     case 'delete': {
                         try {
+                            if (typeof message.name !== 'string' || !message.name.trim()) {
+                                throw new Error('Invalid connection name.');
+                            }
                             const result = await vscode.window.showWarningMessage(
                                 `Are you sure you want to delete '${message.name}'?`,
                                 { modal: true },
@@ -255,6 +269,9 @@ export class LoginPanel {
                     }
                     case 'test': {
                         try {
+                            if (!isWebviewMessageRecord(message.data)) {
+                                throw new Error('Invalid connection payload.');
+                            }
                             const originalName = typeof message.originalName === 'string' ? message.originalName : undefined;
                             const passwordChanged = message.passwordChanged === true;
                             const tunnelToken = typeof message.data.tunnelToken === 'string'

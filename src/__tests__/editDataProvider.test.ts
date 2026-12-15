@@ -327,6 +327,56 @@ describe('EditDataProvider', () => {
             expect(runQuery).not.toHaveBeenCalled();
         });
 
+        it('ignores malformed webview messages without rejecting', async () => {
+            const malformed: unknown[] = [
+                undefined,
+                null,
+                42,
+                'ready',
+                [],
+                {},
+                { command: 7 },
+                { command: 'save', changes: 'not-an-object' },
+                { command: 'previewSql', changes: [] },
+                { command: 'addColumn', name: 'AGE', type: 123 },
+                { command: 'updateTableComment', comment: { text: 'x' } },
+                { command: 'openSqlInEditor', sql: 5 },
+                { command: 'copyText', text: 5 },
+            ];
+            for (const message of malformed) {
+                await expect(messageHandler!(message as never)).resolves.toBeUndefined();
+            }
+            expect(runQueriesSequentially).not.toHaveBeenCalled();
+            expect(runQuery).not.toHaveBeenCalled();
+        });
+
+        it('rejects malformed save payload entries before building DML', async () => {
+            await messageHandler!({
+                command: 'save',
+                changes: {
+                    updates: [
+                        { rowId: 1, changes: 'not-an-object' },
+                    ],
+                },
+            } as never);
+
+            expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+                expect.stringContaining('update changes must be an object')
+            );
+            expect(runQueriesSequentially).not.toHaveBeenCalled();
+
+            await messageHandler!({
+                command: 'save',
+                changes: {
+                    deletes: { 0: 1 },
+                },
+            } as never);
+            expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+                expect.stringContaining('deletes must be an array')
+            );
+            expect(runQueriesSequentially).not.toHaveBeenCalled();
+        });
+
         it('should handle error command', async () => {
             if (messageHandler) {
                 await messageHandler({

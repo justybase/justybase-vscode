@@ -85,6 +85,21 @@ describe('SqliteRuntime', () => {
     }
   });
 
+  it.each(['', '   ', 'relative.sqlite', './relative.sqlite', '../outside.sqlite'])(
+    'rejects a non-absolute database path: %p',
+    async databasePath => {
+      const runtime = new SqliteRuntime({ isReadOnlySql });
+      await expect(execute(
+        runtime,
+        target('invalid-path', databasePath),
+        'SELECT 1',
+      )).rejects.toThrow('absolute, product-authorized');
+      await expect(runtime.listDatabases(target('invalid-path-list', databasePath)))
+        .rejects.toThrow('absolute, product-authorized');
+      await runtime.closeAll();
+    },
+  );
+
   it('rejects read-only writes before creating a missing database file', async () => {
     const runtime = new SqliteRuntime({ isReadOnlySql });
     const databasePath = path.join(root, 'missing.sqlite');
@@ -156,8 +171,30 @@ describe('rewriteSqliteAttachTarget', () => {
   it('leaves unrelated SQL untouched and rejects expression targets', () => {
     const resolver = jest.fn((requested: string) => requested);
     expect(rewriteSqliteAttachTarget('SELECT 1', resolver)).toBe('SELECT 1');
+    expect(rewriteSqliteAttachTarget("SELECT 'ATTACH ''x'' AS y'", resolver))
+      .toBe("SELECT 'ATTACH ''x'' AS y'");
     expect(() => rewriteSqliteAttachTarget("ATTACH printf('%s', 'aux.sqlite') AS aux", resolver))
       .toThrow('product-authorized literal');
+    expect(() => rewriteSqliteAttachTarget("ATTACH 'aux.sqlite' || 'x' AS aux", resolver))
+      .toThrow('product-authorized literal');
+    expect(() => rewriteSqliteAttachTarget("ATTACH 'aux.sqlite' AS aux; DROP TABLE records", resolver))
+      .toThrow('product-authorized literal');
     expect(resolver).not.toHaveBeenCalled();
+    const sandboxResolver = jest.fn((requested: string) => `/sandbox/${requested}`);
+    expect(rewriteSqliteAttachTarget("ATTACH 'aux.sqlite' AS aux;", sandboxResolver))
+      .toBe("ATTACH '/sandbox/aux.sqlite' AS aux;");
+    expect(sandboxResolver).toHaveBeenCalledWith('aux.sqlite');
+  });
+
+  it('authorizes double-quoted and commented ATTACH forms and escapes the resolved path', () => {
+    const resolver = jest.fn((requested: string) => (requested === 'needs"quote.sqlite'
+      ? '/sandbox/needs"quote.sqlite'
+      : `/sandbox/${requested}`));
+    expect(rewriteSqliteAttachTarget('/* lead */ ATTACH DATABASE "aux.sqlite" AS "aux"', resolver))
+      .toBe('/* lead */ ATTACH DATABASE "/sandbox/aux.sqlite" AS "aux"');
+    // A resolved path containing the quote delimiter is escaped, not injected.
+    expect(rewriteSqliteAttachTarget("ATTACH DATABASE 'needs\"quote.sqlite' AS aux", resolver))
+      .toBe("ATTACH DATABASE '/sandbox/needs\"quote.sqlite' AS aux");
+    expect(resolver).toHaveBeenLastCalledWith('needs"quote.sqlite');
   });
 });

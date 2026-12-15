@@ -1,12 +1,14 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../core/connectionManager';
-import type {
-    VisualQueryBuilderBootstrapState,
-    VisualQueryBuilderData,
-    VisualQueryBuilderInboundMessage,
-    VisualQueryBuilderRelationship,
-    VisualQueryBuilderOutboundMessage,
-    VisualQueryBuilderState
+import {
+    isWebviewCommandMessage,
+    isWebviewMessageRecord,
+    type VisualQueryBuilderBootstrapState,
+    type VisualQueryBuilderData,
+    type VisualQueryBuilderInboundMessage,
+    type VisualQueryBuilderRelationship,
+    type VisualQueryBuilderOutboundMessage,
+    type VisualQueryBuilderState
 } from '../contracts/webviews';
 import {
     buildVisualQueryBuilderDataForAllSchemas
@@ -146,8 +148,17 @@ export class VisualQueryBuilderView {
 
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
         this._panel.webview.onDidReceiveMessage(
-            async (message: VisualQueryBuilderInboundMessage) => {
-                await this._handleMessage(message);
+            async (raw: unknown) => {
+                if (!isWebviewCommandMessage<VisualQueryBuilderInboundMessage>(raw)) {
+                    return;
+                }
+                try {
+                    await this._handleMessage(raw);
+                } catch (error: unknown) {
+                    vscode.window.showErrorMessage(
+                        `Visual Query Builder action failed: ${error instanceof Error ? error.message : String(error)}`
+                    );
+                }
             },
             null,
             this._disposables
@@ -179,15 +190,19 @@ export class VisualQueryBuilderView {
     private async _handleMessage(message: VisualQueryBuilderInboundMessage): Promise<void> {
         switch (message.command) {
             case 'openSql':
+                if (typeof message.sql !== 'string') return;
                 await this._openSqlInEditor(message.sql, false);
                 return;
             case 'runSql':
+                if (typeof message.sql !== 'string') return;
                 await this._openSqlInEditor(message.sql, true);
                 return;
             case 'loadSchema':
+                if (typeof message.schema !== 'string') return;
                 await this._loadAllSchemas(message.schema);
                 return;
             case 'saveState':
+                if (!isWebviewMessageRecord(message.state)) return;
                 await this._context.workspaceState.update(this._stateKey(), message.state);
                 return;
         }

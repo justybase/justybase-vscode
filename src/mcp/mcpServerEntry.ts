@@ -19,6 +19,7 @@ import {
 } from './mcpEnv';
 import { createNetezzaMcpServer } from './mcpServerCore';
 import { isAuthorizedHttpRequest } from './mcpHttpAuth';
+import { McpHttpBodyTooLargeError, readMcpJsonBody } from './mcpHttpBody';
 import type { McpToolRuntime } from './mcpToolRegistry';
 
 /**
@@ -35,6 +36,7 @@ import type { McpToolRuntime } from './mcpToolRegistry';
  */
 
 const DEFAULT_HTTP_PORT = 37210;
+const MAX_HTTP_SESSIONS = 32;
 
 interface McpServerArgs {
     transport: 'stdio' | 'http';
@@ -137,6 +139,11 @@ function startHttp(
             typeof sessionHeader === 'string' ? transports.get(sessionHeader) : undefined;
 
         if (!entry) {
+            if (transports.size >= MAX_HTTP_SESSIONS) {
+                res.writeHead(503, { 'content-type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Too many MCP sessions' }));
+                return;
+            }
             const sessionId = randomUUID();
             const transport = new StreamableHTTPServerTransport({
                 sessionIdGenerator: () => sessionId
@@ -157,9 +164,16 @@ function startHttp(
         try {
             // The SDK requires a pre-parsed body for POST requests; pass the
             // JSON-RPC message directly (undefined for GET/DELETE).
-            const parsedBody = await readJsonBody(req);
+            const parsedBody = await readMcpJsonBody(req);
             await entry.transport.handleRequest(req, res, parsedBody);
         } catch (error: unknown) {
+            if (error instanceof McpHttpBodyTooLargeError) {
+                if (!res.headersSent) {
+                    res.writeHead(413, { 'content-type': 'application/json' });
+                }
+                res.end(JSON.stringify({ error: 'Request body too large' }));
+                return;
+            }
             console.error('[netezza-mcp] request error:', error);
             if (!res.headersSent) {
                 res.writeHead(500);
@@ -176,25 +190,6 @@ function startHttp(
         console.error('[netezza-mcp] HTTP server error:', error);
         process.exit(1);
     });
-}
-
-async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
-    if (req.method !== 'POST') {
-        return undefined;
-    }
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) {
-        chunks.push(chunk as Buffer);
-    }
-    const body = Buffer.concat(chunks).toString('utf8');
-    if (body.length === 0) {
-        return undefined;
-    }
-    try {
-        return JSON.parse(body);
-    } catch {
-        return undefined;
-    }
 }
 
 function shutdown(): void {

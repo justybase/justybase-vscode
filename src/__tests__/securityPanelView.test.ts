@@ -139,6 +139,124 @@ describe('views/securityPanelView', () => {
         });
     });
 
+    it('ignores malformed messages without rejecting or executing SQL', async () => {
+        const { panel, getReceiveMessageHandler } = createPanelMock();
+        (vscode.window.createWebviewPanel as jest.Mock).mockReturnValue(panel);
+
+        SecurityPanelView.createOrShow(mockContext.extensionUri, mockContext, mockConnectionManager);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        (runQueryRaw as jest.Mock).mockClear();
+
+        const handler = getReceiveMessageHandler();
+        const malformed: unknown[] = [
+            undefined,
+            null,
+            42,
+            'loadData',
+            [],
+            {},
+            { command: 123 },
+            { command: 'executeSql', payload: 'not-a-record' },
+        ];
+        for (const message of malformed) {
+            await expect(handler!(message as never)).resolves.toBeUndefined();
+        }
+
+        expect(runQueryRaw).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-string payload fields and raw SQL injection attempts', async () => {
+        const { panel, webview, getReceiveMessageHandler } = createPanelMock();
+        (vscode.window.createWebviewPanel as jest.Mock).mockReturnValue(panel);
+
+        SecurityPanelView.createOrShow(mockContext.extensionUri, mockContext, mockConnectionManager);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        (runQueryRaw as jest.Mock).mockClear();
+        webview.postMessage.mockClear();
+
+        const handler = getReceiveMessageHandler();
+        await handler!({
+            command: 'executeSql',
+            payload: {
+                action: 'GRANT',
+                grantVariant: 'object',
+                objectPrivileges: 42,
+                objectTarget: ['TABLE sales'],
+                principal: { name: 'ANALYST' },
+            },
+        } as unknown as SecurityPanelInboundMessage);
+        expect(webview.postMessage).toHaveBeenCalledWith({
+            command: 'error',
+            text: 'Invalid permission request. Cannot execute SQL.',
+        });
+
+        const rawAttempts = [
+            'GRANT SELECT ON TABLE sales TO ANALYST; DROP TABLE admin.orders',
+            'GRANT SELECT ON TABLE sales TO ANALYST -- comment',
+            'GRANT SELECT ON TABLE sales TO ANALYST /* comment */',
+            'GRANT SELECT ON TABLE sales TO ANALYST */',
+            'DROP TABLE admin.orders',
+            `GRANT SELECT ON TABLE sales TO ANALYST\n-- hidden`,
+            'GRANT ' + 'A'.repeat(10_001),
+        ];
+        for (const customSql of rawAttempts) {
+            webview.postMessage.mockClear();
+            await handler!({
+                command: 'executeSql',
+                payload: {
+                    action: 'GRANT',
+                    grantVariant: 'raw',
+                    customSql,
+                },
+            });
+            expect(webview.postMessage).toHaveBeenCalledWith({
+                command: 'error',
+                text: 'Invalid permission request. Cannot execute SQL.',
+            });
+        }
+
+        await handler!({
+            command: 'previewSql',
+            payload: {
+                action: 'REVOKE',
+                grantVariant: 'object',
+                objectPrivileges: 'SELECT',
+                objectTarget: 'TABLE sales; DROP TABLE admin.orders',
+                principalType: 'USER',
+                principal: 'ANALYST',
+            },
+        });
+        expect(webview.postMessage).toHaveBeenCalledWith({
+            command: 'error',
+            text: 'Invalid permission request. Use valid Netezza identifiers and fields.',
+        });
+        expect(runQueryRaw).not.toHaveBeenCalled();
+    });
+
+    it('previews a valid raw permission statement once', async () => {
+        const { panel, webview, getReceiveMessageHandler } = createPanelMock();
+        (vscode.window.createWebviewPanel as jest.Mock).mockReturnValue(panel);
+
+        SecurityPanelView.createOrShow(mockContext.extensionUri, mockContext, mockConnectionManager);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        webview.postMessage.mockClear();
+
+        const handler = getReceiveMessageHandler();
+        await handler!({
+            command: 'previewSql',
+            payload: {
+                action: 'GRANT',
+                grantVariant: 'raw',
+                customSql: 'GRANT SELECT ON TABLE ADMIN.ORDERS TO ANALYST;',
+            },
+        });
+
+        expect(webview.postMessage).toHaveBeenCalledWith({
+            command: 'previewSql',
+            sql: 'GRANT SELECT ON TABLE ADMIN.ORDERS TO ANALYST;',
+        });
+    });
+
     it('executes SQL for a valid payload and reports completion', async () => {
         const { panel, webview, getReceiveMessageHandler } = createPanelMock();
         (vscode.window.createWebviewPanel as jest.Mock).mockReturnValue(panel);

@@ -197,17 +197,21 @@ export function rewriteSqliteAttachTarget(sql: string, resolveTarget: SqliteAtta
   const leadingComments = /^\s*(?:(?:--[^\r\n]*(?:\r\n|\r|\n|$))|(?:\/\*[\s\S]*?\*\/\s*))*/u.exec(sql)?.[0] ?? '';
   const command = sql.slice(leadingComments.length);
   if (!/^ATTACH\b/iu.test(command)) return sql;
-  const pattern = /^(\bATTACH(?:\s+DATABASE)?\s+)(['"])(.*?)\2(\s+AS\s+)(['"]?)([A-Za-z_][A-Za-z0-9_]*)\5/iu;
-  if (!pattern.test(command)) throw new Error('SQLite ATTACH requires a product-authorized literal database path.');
-  const normalizedCommand = command.replace(
-    pattern,
-    (_full, prefix: string, quote: string, target: string, asClause: string, nameQuote: string, name: string) => {
-      const resolved = resolveTarget(target);
-      const escaped = quote === "'" ? resolved.replace(/'/g, "''") : resolved.replace(/"/g, '""');
-      return `${prefix}${quote}${escaped}${quote}${asClause}${nameQuote}${name}${nameQuote}`;
-    },
-  );
-  return `${leadingComments}${normalizedCommand}`;
+  const pattern = /^(\bATTACH(?:\s+DATABASE)?\s+)(?:'((?:''|[^'])*)'|"((?:""|[^"])*)")(\s+AS\s+)(['"]?)([A-Za-z_][A-Za-z0-9_]*)\5/iu;
+  const match = pattern.exec(command);
+  if (!match) throw new Error('SQLite ATTACH requires a product-authorized literal database path.');
+  if (!/^\s*;?\s*$/u.test(command.slice(match[0].length))) {
+    throw new Error('SQLite ATTACH requires a product-authorized literal database path.');
+  }
+  const [, prefix, singleQuotedTarget, doubleQuotedTarget, asClause, rawNameQuote, name] = match;
+  const nameQuote = rawNameQuote ?? '';
+  const quote = singleQuotedTarget !== undefined ? "'" : '"';
+  const target = singleQuotedTarget !== undefined
+    ? singleQuotedTarget.replace(/''/gu, "'")
+    : doubleQuotedTarget!.replace(/""/gu, '"');
+  const resolved = resolveTarget(target);
+  const escaped = quote === "'" ? resolved.replace(/'/gu, "''") : resolved.replace(/"/gu, '""');
+  return `${leadingComments}${prefix}${quote}${escaped}${quote}${asClause}${nameQuote}${name}${nameQuote}${command.slice(match[0].length)}`;
 }
 
 export class SqliteRuntime {

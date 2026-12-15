@@ -1,15 +1,16 @@
 import * as vscode from 'vscode';
-import type {
-    SessionMonitorAlert,
-    SessionMonitorAlertSettings,
-    SessionMonitorData,
-    SessionMonitorInboundMessage,
-    SessionMonitorOutboundMessage,
-    SessionMonitorOverview,
-    SessionMonitorQuery,
-    SessionMonitorResources,
-    SessionMonitorSession,
-    SessionMonitorStorageInfo
+import {
+    isWebviewCommandMessage,
+    type SessionMonitorAlert,
+    type SessionMonitorAlertSettings,
+    type SessionMonitorData,
+    type SessionMonitorInboundMessage,
+    type SessionMonitorOutboundMessage,
+    type SessionMonitorOverview,
+    type SessionMonitorQuery,
+    type SessionMonitorResources,
+    type SessionMonitorSession,
+    type SessionMonitorStorageInfo
 } from '../contracts/webviews';
 import type {
     DatabaseSessionMonitorProvider,
@@ -61,18 +62,34 @@ export class SessionMonitorView {
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 
         this._panel.webview.onDidReceiveMessage(
-            async (message: SessionMonitorInboundMessage) => {
+            async (raw: unknown) => {
+                if (!isWebviewCommandMessage<SessionMonitorInboundMessage>(raw)) {
+                    return;
+                }
+                const message = raw;
                 switch (message.command) {
                     case 'refresh':
                         await this._fetchAndSendData();
                         return;
-                    case 'killSession':
-                        await this._killSession(message.sessionId, message.status, message.queryId);
+                    case 'killSession': {
+                        if (typeof message.sessionId !== 'number' || !Number.isFinite(message.sessionId)) {
+                            return;
+                        }
+                        const status = typeof message.status === 'string' ? message.status : undefined;
+                        const queryId = typeof message.queryId === 'string' ? message.queryId : undefined;
+                        await this._killSession(message.sessionId, status, queryId);
                         return;
+                    }
                     case 'cancelQuery':
+                        if (typeof message.sessionId !== 'number' || !Number.isFinite(message.sessionId)) {
+                            return;
+                        }
                         await this._cancelQuery(message.sessionId);
                         return;
                     case 'toggleAutoRefresh':
+                        if (typeof message.enabled !== 'boolean') {
+                            return;
+                        }
                         this._toggleAutoRefresh(message.enabled);
                         return;
                     case 'updateAlertSettings':

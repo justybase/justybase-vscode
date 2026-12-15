@@ -463,6 +463,33 @@ describe('SessionMonitorView', () => {
     });
   });
 
+  describe('malformed messages', () => {
+    it('ignores malformed commands and invalid identifiers', async () => {
+      SessionMonitorView.createOrShow(mockExtensionUri, mockContext, mockConnectionManager);
+      const postMessage = mockWebviewPanel.webview.postMessage as jest.Mock;
+      const initialApplyCommands = new Set<string>();
+      mockSessionMonitorProvider.killSession.mockClear();
+
+      for (const message of [undefined, null, 42, 'refresh', [], {}, { command: 1 }, { command: 'unknown' }]) {
+        await expect(messageHandler!(message)).resolves.toBeUndefined();
+      }
+      expect(postMessage.mock.calls.every(([posted]) => {
+        if (posted?.command === 'updateData' || posted?.command === 'setLoading') {
+          return true;
+        }
+        initialApplyCommands.add(String(posted?.command));
+        return false;
+      })).toBe(true);
+
+      await messageHandler!({ command: 'killSession', sessionId: '1; DROP TABLE x' });
+      await messageHandler!({ command: 'cancelQuery', sessionId: { value: 1 } });
+      expect(mockSessionMonitorProvider.killSession).not.toHaveBeenCalled();
+
+      await messageHandler!({ command: 'toggleAutoRefresh', enabled: 'yes' });
+      expect(initialApplyCommands.size).toBe(0);
+    });
+  });
+
   describe('dispose', () => {
     it('should clean up panel reference on dispose', () => {
       SessionMonitorView.createOrShow(mockExtensionUri, mockContext, mockConnectionManager);

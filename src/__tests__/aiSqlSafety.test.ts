@@ -43,6 +43,21 @@ describe('AI EXPLAIN safety policy', () => {
         it('ignores mutation keywords that only appear in comments or strings', () => {
             expect(buildSafeExplainSql('SELECT 1 /* DELETE FROM t */')).toBe('EXPLAIN SELECT 1 /* DELETE FROM t */');
             expect(buildSafeExplainSql("SELECT 'DELETE FROM t'")).toBe("EXPLAIN SELECT 'DELETE FROM t'");
+            expect(buildSafeExplainSql("SELECT '--' AS marker")).toBe("EXPLAIN SELECT '--' AS marker");
+        });
+
+        it.each([
+            'SELECT * FROM admin.orders FOR/**/UPDATE',
+            'SELECT * FROM admin.orders FOR/*x*/SHARE',
+            'SELECT/**/1/**/INTO/**/backup FROM admin.orders',
+            "SELECT 1 /* ' */ FOR UPDATE -- '",
+            'SELECT 1 AS `--` FROM admin.orders FOR UPDATE',
+            'SELECT $tag$--$tag$ FROM admin.orders FOR UPDATE',
+            "SELECT 'foo\\' -- ' FOR UPDATE",
+            'WITH x AS (SELECT 1) SELECT * FROM x FOR NO KEY UPDATE',
+            'WITH x AS (SELECT 1) DELETE FROM admin.orders',
+        ])('rejects comment-separated and lexically ambiguous bypasses: %s', sql => {
+            expect(() => buildSafeExplainSql(sql)).toThrow();
         });
     });
 });

@@ -1,5 +1,12 @@
 import * as vscode from 'vscode';
-import type { FileSearchInboundMessage, FileSearchOptions, FileSearchOutboundMessage, FileSearchPatternHistory } from '../contracts/webviews/fileSearchContracts';
+import {
+    isWebviewMessageRecord,
+    isWebviewTypeMessage,
+    type FileSearchInboundMessage,
+    type FileSearchOptions,
+    type FileSearchOutboundMessage,
+    type FileSearchPatternHistory,
+} from '../contracts/webviews';
 import { FileSearchHtmlGenerator } from '../views/fileSearchHtmlGenerator';
 import { fileSearch, pushPatternHistory, replaceInFiles } from '../services/fileSearchService';
 
@@ -59,8 +66,18 @@ export class FileSearchProvider implements vscode.WebviewViewProvider {
             localResourceRoots: [this._extensionUri]
         };
 
-        this._disposables.push(webviewView.webview.onDidReceiveMessage(async (data: FileSearchInboundMessage) => {
-            await this.handleMessage(data);
+        this._disposables.push(webviewView.webview.onDidReceiveMessage(async (raw: unknown) => {
+            if (!isWebviewTypeMessage<FileSearchInboundMessage>(raw)) {
+                return;
+            }
+            try {
+                await this.handleMessage(raw);
+            } catch (error) {
+                this.postMessage({
+                    type: 'error',
+                    message: error instanceof Error ? error.message : String(error),
+                });
+            }
         }));
 
         webviewView.webview.html = new FileSearchHtmlGenerator(this._sessionId).generateHtml();
@@ -81,19 +98,31 @@ export class FileSearchProvider implements vscode.WebviewViewProvider {
     private async handleMessage(data: FileSearchInboundMessage): Promise<void> {
         switch (data.type) {
             case 'search':
-                await this.runSearch(data.options);
+                if (!isWebviewMessageRecord(data.options)) {
+                    this.postMessage({ type: 'error', message: 'Invalid search options.' });
+                    return;
+                }
+                await this.runSearch(data.options as unknown as FileSearchOptions);
                 return;
             case 'cancel':
                 this.cancelSearch();
                 return;
             case 'openFile':
+                if (typeof data.fileUri !== 'string' || typeof data.line !== 'number' || !Number.isFinite(data.line)) {
+                    this.postMessage({ type: 'error', message: 'Invalid file location.' });
+                    return;
+                }
                 await this.openFile(data.fileUri, data.line);
                 return;
             case 'reset':
                 this.postMessage({ type: 'reset' });
                 return;
             case 'replaceAll':
-                await this.runReplaceAll(data.options);
+                if (!isWebviewMessageRecord(data.options)) {
+                    this.postMessage({ type: 'error', message: 'Invalid replace options.' });
+                    return;
+                }
+                await this.runReplaceAll(data.options as unknown as FileSearchOptions);
                 return;
             case 'ready':
                 this.postPatternHistory();

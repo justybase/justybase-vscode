@@ -808,6 +808,28 @@ describe('LoginPanel', () => {
         });
     });
 
+    describe('malformed webview messages', () => {
+        it('ignores malformed messages and rejects malformed connection payloads', async () => {
+            LoginPanel.createOrShow(mockExtensionUri, mockConnectionManager);
+            (vscode.window.showErrorMessage as jest.Mock).mockClear();
+            (mockConnectionManager.saveConnection as jest.Mock).mockClear();
+
+            for (const message of [undefined, null, 42, 'save', [], {}, { command: 1 }, { command: 'unknown' }]) {
+                await expect(messageHandler!(message)).resolves.toBeUndefined();
+            }
+            expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+            expect(mockConnectionManager.saveConnection).not.toHaveBeenCalled();
+
+            await expect(messageHandler!({ command: 'save', data: 'not-a-record' })).resolves.toBeUndefined();
+            expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Error saving: Invalid connection payload.');
+            expect(mockConnectionManager.saveConnection).not.toHaveBeenCalled();
+
+            await expect(messageHandler!({ command: 'delete', name: 42 })).resolves.toBeUndefined();
+            expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Error deleting: Invalid connection name.');
+            expect(mockConnectionManager.deleteConnection).not.toHaveBeenCalled();
+        });
+    });
+
     describe('dispose', () => {
         it('should clean up panel reference on dispose', () => {
             LoginPanel.createOrShow(mockExtensionUri, mockConnectionManager);

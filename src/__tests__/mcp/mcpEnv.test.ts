@@ -86,4 +86,31 @@ describe('MCP connection env serialization', () => {
         expect(effectiveToolTier(executeSql, 'mcp', writeAccess, 'Production')).toBeUndefined();
         expect(effectiveToolTier(executeSql, 'mcp', DEFAULT_AI_TOOL_ACCESS, 'Dev Netezza')).toBeUndefined();
     });
+
+    it.each([
+        '[]',
+        'null',
+        '"full"',
+        '42',
+        '{"copilot":{"access":"full","overrides":{"execute_sql":"administrator"}},"writableConnections":"Dev"}',
+        '{"__proto__":{"copilot":"full"},"constructor":"full"}',
+    ])('normalizes malformed access env %s safely', raw => {
+        const access = parseMcpAiToolAccess({ [MCP_ENV.ACCESS]: raw });
+        // No malformed payload may enable a write tool without an explicit
+        // profile and allowlisted connection.
+        expect(effectiveToolTier(
+            getAssistantTool('execute_sql')!,
+            'copilot',
+            access,
+        )).toBeUndefined();
+        expect(access.writableConnections).toEqual([]);
+    });
+
+    it('treats a non-Netezza connection database kind as an unsupported fallback', () => {
+        const env = connectionDetailsToEnv({ host: 'h', database: 'd', user: 'u' });
+        env[MCP_ENV.DBTYPE] = 'postgresql';
+        expect(envToConnectionDetails(env)?.dbType).toBe('postgresql');
+        delete env[MCP_ENV.DBTYPE];
+        expect(envToConnectionDetails(env)?.dbType).toBe('netezza');
+    });
 });

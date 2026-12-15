@@ -1,13 +1,15 @@
 import * as vscode from 'vscode';
-import type {
-    TableDesignerInboundMessage,
-    TableDesignerOutboundMessage,
-} from '../contracts/webviews/tableDesignerContracts';
+import {
+    isWebviewCommandMessage,
+    type TableDesignerInboundMessage,
+    type TableDesignerOutboundMessage,
+} from '../contracts/webviews';
 import { ConnectionManager } from '../core/connectionManager';
 import { runQuery } from '../core/queryRunner';
 import { tryGetDatabaseDialect } from '../core/connectionFactory';
 import { SQLITE_RESERVED_KEYWORD_LIST } from '../utils/identifierUtils';
 import { getTableDesignerContainerDisplay } from './tableDesignerDdl';
+import { validateTableDesignerDdlSql } from './tableDesignerDdlGuard';
 
 export class TableDesignerView {
     public static readonly viewType = 'netezza.tableDesigner';
@@ -56,14 +58,22 @@ export class TableDesignerView {
         this.panel.onDidDispose(() => this.dispose(), null);
 
         this.panel.webview.onDidReceiveMessage(
-            async (message: TableDesignerInboundMessage) => {
-                switch (message.command) {
-                    case 'executeDDL':
-                        await this.executeDDL(message.ddl);
-                        return;
-                    case 'saveAsSql':
-                        await this.saveAsSql(message.ddl);
-                        return;
+            async (raw: unknown) => {
+                if (!isWebviewCommandMessage<TableDesignerInboundMessage>(raw)) {
+                    return;
+                }
+                try {
+                    switch (raw.command) {
+                        case 'executeDDL':
+                            await this.executeDDL(validateTableDesignerDdlSql(raw.ddl));
+                            return;
+                        case 'saveAsSql':
+                            await this.saveAsSql(validateTableDesignerDdlSql(raw.ddl));
+                            return;
+                    }
+                } catch (error: unknown) {
+                    const text = error instanceof Error ? error.message : String(error);
+                    this.postToWebview({ command: 'setError', text });
                 }
             },
             null
@@ -283,7 +293,7 @@ export class TableDesignerView {
 
     private async saveAsSql(ddl: string) {
         if (!ddl || ddl.trim() === '') return;
-        
+
         try {
             const document = await vscode.workspace.openTextDocument({
                 language: 'sql',

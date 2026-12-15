@@ -164,7 +164,13 @@ describe('MCP tool registry', () => {
 
     it.each([
         'SELECT * INTO backup FROM admin.orders',
-        'SELECT * FROM admin.orders FOR UPDATE'
+        'SELECT * FROM admin.orders FOR UPDATE',
+        'SELECT * FROM admin.orders FOR/**/UPDATE',
+        'SELECT * FROM admin.orders FOR/*x*/SHARE',
+        'SELECT/**/1/**/INTO/**/backup FROM admin.orders',
+        "SELECT 1 /* ' */ FOR UPDATE -- '",
+        "SELECT 'foo\\' -- ' FOR UPDATE",
+        'SELECT 1 AS `--` FROM admin.orders FOR UPDATE',
     ])('blocks table-materializing and row-locking SQL: %s', async sql => {
         const result = await toolByName(tools, 'explain_query').handler({ sql });
         expect(result.isError).toBe(true);

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isWebviewTypeMessage } from '../contracts/webviews';
 import type {
     MigrationWizardAnalysisState,
     MigrationWizardCatalog,
@@ -71,7 +72,7 @@ export class MigrationWizardView {
         };
         this.panel.webview.html = this.getHtmlForWebview(this.panel.webview);
         this.panel.webview.onDidReceiveMessage(
-            (message: MigrationWizardWebviewToHostMessage) => this.handleMessage(message),
+            (message: unknown) => this.handleMessage(message),
             null,
             this.disposables,
         );
@@ -184,7 +185,11 @@ export class MigrationWizardView {
         this.post({ type: 'progress', progress });
     }
 
-    private async handleMessage(message: MigrationWizardWebviewToHostMessage): Promise<void> {
+    private async handleMessage(rawMessage: unknown): Promise<void> {
+        if (!isWebviewTypeMessage<MigrationWizardWebviewToHostMessage>(rawMessage)) {
+            return;
+        }
+        const message = rawMessage;
         try {
             switch (message?.type) {
                 case 'ready':

@@ -1,12 +1,14 @@
 import * as vscode from 'vscode';
-import type {
-    EditDataChanges,
-    EditDataColumnMetadata,
-    EditDataMetadata,
-    EditDataObjectKind,
-    EditDataPanelInboundMessage,
-    EditDataPanelOutboundMessage,
-    EditDataProperty,
+import {
+    isWebviewCommandMessage,
+    isWebviewMessageRecord,
+    type EditDataChanges,
+    type EditDataColumnMetadata,
+    type EditDataMetadata,
+    type EditDataObjectKind,
+    type EditDataPanelInboundMessage,
+    type EditDataPanelOutboundMessage,
+    type EditDataProperty,
 } from '../contracts/webviews';
 import { runQuery, runQueryRaw, runQueriesSequentially, queryResultToRows } from '../core/queryRunner';
 import { ConnectionManager } from '../core/connectionManager';
@@ -375,7 +377,11 @@ export class EditDataProvider {
         };
 
         // Message Handling
-        panel.webview.onDidReceiveMessage(async (message: EditDataPanelInboundMessage) => {
+        panel.webview.onDidReceiveMessage(async (raw: unknown) => {
+            if (!isWebviewCommandMessage<EditDataPanelInboundMessage>(raw)) {
+                return;
+            }
+            const message = raw;
             try {
                 if (state.readOnly && READ_ONLY_BLOCKED_COMMANDS.has(message.command)) {
                     vscode.window.showWarningMessage(`${objectType} ${fullTableName} is read-only in this panel.`);
@@ -405,9 +411,12 @@ export class EditDataProvider {
                         }
                         break;
                     case 'save': {
+                        if (!isWebviewMessageRecord(message.changes)) {
+                            throw new Error('Invalid edit payload.');
+                        }
                         const saved = await this._handleSave(
                             panel,
-                            message.changes,
+                            message.changes as unknown as EditDataChanges,
                             fullTableName,
                             item.connectionName,
                             context,
@@ -416,16 +425,33 @@ export class EditDataProvider {
                         // Reload only after a successful save; on failure the
                         // webview keeps the pending edits so they can be fixed.
                         if (saved) {
-                            reload({ whereClause: message.whereClause, columns: message.columns, orderBy: message.orderBy });
+                            reload({
+                                whereClause: typeof message.whereClause === 'string' ? message.whereClause : undefined,
+                                columns: typeof message.columns === 'string' ? message.columns : undefined,
+                                orderBy: typeof message.orderBy === 'string' ? message.orderBy : undefined,
+                            });
                         }
                         break;
                     }
                     case 'refresh':
-                        reload({ whereClause: message.whereClause, columns: message.columns, orderBy: message.orderBy });
+                        reload({
+                            whereClause: typeof message.whereClause === 'string' ? message.whereClause : undefined,
+                            columns: typeof message.columns === 'string' ? message.columns : undefined,
+                            orderBy: typeof message.orderBy === 'string' ? message.orderBy : undefined,
+                        });
                         break;
                     case 'previewSql': {
                         try {
-                            const statements = this._buildSaveQueries(message.changes, fullTableName, state.knownColumns, state.databaseKind, state.rowLocator);
+                            if (!isWebviewMessageRecord(message.changes)) {
+                                throw new Error('Invalid edit payload.');
+                            }
+                            const statements = this._buildSaveQueries(
+                                message.changes as unknown as EditDataChanges,
+                                fullTableName,
+                                state.knownColumns,
+                                state.databaseKind,
+                                state.rowLocator,
+                            );
                             this._postMessage(panel, { command: 'sqlPreview', statements });
                         } catch (e: unknown) {
                             this._postMessage(panel, {
@@ -440,32 +466,44 @@ export class EditDataProvider {
                         await this._loadDdl(panel, connectionManager, item.connectionName, database, schema, state.ddlObjectName, state.objectType);
                         break;
                     case 'openSqlInEditor': {
+                        if (typeof message.sql !== 'string') {
+                            throw new Error('Invalid SQL text.');
+                        }
                         const doc = await vscode.workspace.openTextDocument({ content: message.sql, language: 'sql' });
                         await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
                         break;
                     }
                     case 'copyText':
+                        if (typeof message.text !== 'string') {
+                            throw new Error('Invalid clipboard text.');
+                        }
                         await vscode.env.clipboard.writeText(message.text);
                         vscode.window.setStatusBarMessage('$(check) Copied to clipboard', 2000);
                         break;
 
                     // Metadata Actions
                     case 'updateTableComment':
+                        if (typeof message.comment !== 'string') {
+                            throw new Error('Invalid table comment.');
+                        }
                         await this._execSimpleCommand(
                             context,
                             connectionManager,
                             item.connectionName,
-                            `COMMENT ON TABLE ${fullTableName} IS '${(message.comment || '').replace(/'/g, "''")}'`,
+                            `COMMENT ON TABLE ${fullTableName} IS '${message.comment.replace(/'/g, "''")}'`,
                             'Table comment updated'
                         );
                         break;
                     case 'updateColumnComment': {
                         const commentColumn = assertValidIdentifier(message.column, 'column name');
+                        if (typeof message.comment !== 'string') {
+                            throw new Error('Invalid column comment.');
+                        }
                         await this._execSimpleCommand(
                             context,
                             connectionManager,
                             item.connectionName,
-                            `COMMENT ON COLUMN ${fullTableName}.${formatIdentifierForSql(commentColumn)} IS '${(message.comment || '').replace(/'/g, "''")}'`,
+                            `COMMENT ON COLUMN ${fullTableName}.${formatIdentifierForSql(commentColumn)} IS '${message.comment.replace(/'/g, "''")}'`,
                             'Column comment updated'
                         );
                         break;
@@ -502,10 +540,14 @@ export class EditDataProvider {
                         panel.dispose();
                         break;
                     case 'error':
-                        vscode.window.showErrorMessage(message.text);
+                        if (typeof message.text === 'string') {
+                            vscode.window.showErrorMessage(message.text);
+                        }
                         break;
                     case 'info':
-                        vscode.window.showInformationMessage(message.text);
+                        if (typeof message.text === 'string') {
+                            vscode.window.showInformationMessage(message.text);
+                        }
                         break;
                 }
             } catch (e: unknown) {
@@ -949,6 +991,31 @@ export class EditDataProvider {
         databaseKind?: DatabaseKind,
         rowLocator?: EditDataRowLocator | null,
     ): string[] {
+        const rawChanges: unknown = changes;
+        if (!isWebviewMessageRecord(rawChanges)) {
+            throw new Error('Invalid edit payload.');
+        }
+        const rawDeletes = rawChanges.deletes;
+        const rawUpdates = rawChanges.updates;
+        const rawInserts = rawChanges.inserts;
+        if (rawDeletes !== undefined && !Array.isArray(rawDeletes)) {
+            throw new Error('Invalid edit payload: deletes must be an array.');
+        }
+        if (rawUpdates !== undefined && !Array.isArray(rawUpdates)) {
+            throw new Error('Invalid edit payload: updates must be an array.');
+        }
+        if (rawInserts !== undefined && !Array.isArray(rawInserts)) {
+            throw new Error('Invalid edit payload: inserts must be an array.');
+        }
+        if (
+            (rawDeletes?.length ?? 0)
+            + (rawUpdates?.length ?? 0)
+            + (rawInserts?.length ?? 0)
+            > EDIT_DATA_ROW_LIMIT
+        ) {
+            throw new Error('Invalid edit payload: too many changes.');
+        }
+
         const queries: string[] = [];
         const primaryKeyColumns = rowLocator?.kind === 'primary-key' ? rowLocator.columns : [];
         const columnSql = (column: string): string => {
@@ -961,38 +1028,48 @@ export class EditDataProvider {
             ? buildPrimaryKeyLocatorPredicate(rowId, primaryKeyColumns, databaseKind)
             : `ROWID = ${assertRowId(rowId)}`;
 
-        if (changes.deletes && changes.deletes.length > 0) {
+        if (rawDeletes && rawDeletes.length > 0) {
             if (primaryKeyColumns.length > 0) {
                 // Composite keys cannot share one IN list without type casts;
                 // the batch runs in a transaction, so per-row DELETEs stay safe.
-                for (const rowId of changes.deletes) {
-                    queries.push(`DELETE FROM ${tableName} WHERE ${rowPredicate(rowId)}`);
+                for (const rowId of rawDeletes) {
+                    queries.push(`DELETE FROM ${tableName} WHERE ${rowPredicate(rowId as string | number)}`);
                 }
             } else {
-                const ids = changes.deletes.map(assertRowId).join(', ');
+                const ids = rawDeletes.map(rowId => assertRowId(rowId)).join(', ');
                 queries.push(`DELETE FROM ${tableName} WHERE ROWID IN (${ids})`);
             }
         }
 
-        if (changes.updates && changes.updates.length > 0) {
-            for (const update of changes.updates) {
+        if (rawUpdates && rawUpdates.length > 0) {
+            for (const rawUpdate of rawUpdates) {
+                if (!isWebviewMessageRecord(rawUpdate)) {
+                    throw new Error('Invalid edit payload: update rows must be objects.');
+                }
+                const rowChanges = rawUpdate.changes;
+                if (!isWebviewMessageRecord(rowChanges)) {
+                    throw new Error('Invalid edit payload: update changes must be an object.');
+                }
                 const setClauses: string[] = [];
-                for (const [col, val] of Object.entries(update.changes || {})) {
+                for (const [col, val] of Object.entries(rowChanges)) {
                     if (col === 'ROWID') continue;
                     setClauses.push(`${columnSql(col)} = ${this._formatValue(val)}`);
                 }
                 if (setClauses.length > 0) {
-                    queries.push(`UPDATE ${tableName} SET ${setClauses.join(', ')} WHERE ${rowPredicate(update.rowId)}`);
+                    queries.push(`UPDATE ${tableName} SET ${setClauses.join(', ')} WHERE ${rowPredicate(rawUpdate.rowId as string | number)}`);
                 }
             }
         }
 
-        if (changes.inserts && changes.inserts.length > 0) {
-            for (const insert of changes.inserts) {
-                const cols = Object.keys(insert).filter(k => k !== 'ROWID' && k !== '__tempId');
+        if (rawInserts && rawInserts.length > 0) {
+            for (const rawInsert of rawInserts) {
+                if (!isWebviewMessageRecord(rawInsert)) {
+                    throw new Error('Invalid edit payload: insert rows must be objects.');
+                }
+                const cols = Object.keys(rawInsert).filter(k => k !== 'ROWID' && k !== '__tempId');
                 if (cols.length === 0) continue;
 
-                const vals = cols.map(c => this._formatValue(insert[c]));
+                const vals = cols.map(c => this._formatValue(rawInsert[c]));
                 queries.push(`INSERT INTO ${tableName} (${cols.map(columnSql).join(', ')}) VALUES (${vals.join(', ')})`);
             }
         }

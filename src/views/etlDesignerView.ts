@@ -4,6 +4,7 @@
  */
 
 import * as vscode from 'vscode';
+import { isWebviewTypeMessage } from '../contracts/webviews';
 import {
     EtlProject,
     EtlNode,
@@ -129,7 +130,13 @@ export class EtlDesignerView {
 
         // Handle messages from webview
         this._panel.webview.onDidReceiveMessage(
-            message => this._handleMessage(message),
+            (message: unknown) => {
+                void this._handleMessage(message).catch((error: unknown) => {
+                    vscode.window.showErrorMessage(
+                        `ETL designer action failed: ${error instanceof Error ? error.message : String(error)}`
+                    );
+                });
+            },
             null,
             this._disposables
         );
@@ -148,7 +155,11 @@ export class EtlDesignerView {
         }
     }
 
-    private async _handleMessage(message: { type: string; payload?: unknown }) {
+    private async _handleMessage(rawMessage: unknown) {
+        if (!isWebviewTypeMessage<{ type: string; payload?: unknown }>(rawMessage)) {
+            return;
+        }
+        const message = rawMessage;
         const project = this._projectManager.getCurrentProject();
 
         switch (message.type) {

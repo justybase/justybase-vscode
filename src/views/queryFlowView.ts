@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isWebviewCommandMessage } from '../contracts/webviews';
 import type { QueryFlowGraph, QueryFlowNode } from '../sqlParser';
 
 type RevealNodeHandler = (node: QueryFlowNode) => Thenable<void> | void;
@@ -41,12 +42,16 @@ export class QueryFlowView {
 
         this._update(graph, revealNode);
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
-        this._panel.webview.onDidReceiveMessage(message => {
-            if (message.command !== 'revealNode' || typeof message.nodeId !== 'string') {
+        this._panel.webview.onDidReceiveMessage((raw: unknown) => {
+            if (!isWebviewCommandMessage<{ command: string; nodeId?: unknown }>(raw)) {
                 return;
             }
+            if (raw.command !== 'revealNode' || typeof raw.nodeId !== 'string') {
+                return;
+            }
+            const nodeId = raw.nodeId;
 
-            const targetNode = this._graph.nodes.find(node => node.id === message.nodeId);
+            const targetNode = this._graph.nodes.find(node => node.id === nodeId);
             if (!targetNode) {
                 return;
             }

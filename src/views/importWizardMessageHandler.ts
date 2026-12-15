@@ -1,10 +1,11 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
-import type {
-  ImportExecutionProgress,
-  ImportWizardInboundMessage,
-  ImportWizardOutboundMessage,
-  ImportWizardPreviewKind,
+import {
+  isWebviewTypeMessage,
+  type ImportExecutionProgress,
+  type ImportWizardInboundMessage,
+  type ImportWizardOutboundMessage,
+  type ImportWizardPreviewKind,
 } from "../contracts/webviews";
 import type { ImportProgressDetail } from "@justybase/contracts";
 import type { ConnectionManager } from "../core/connectionManager";
@@ -106,6 +107,14 @@ const IMPORT_MAX_CLIPBOARD_MB = 20;
 const IMPORT_MAX_UPLOAD_BYTES = IMPORT_MAX_UPLOAD_MB * 1024 * 1024;
 const IMPORT_MAX_CLIPBOARD_BYTES = IMPORT_MAX_CLIPBOARD_MB * 1024 * 1024;
 const DROPPED_FILE_EXTENSIONS = new Set([".csv", ".txt", ".tsv", ".xlsx", ".xlsb"]);
+const MAX_ACTIVE_DROPPED_UPLOADS = 4;
+const MAX_DROPPED_UPLOAD_ID_LENGTH = 128;
+const MAX_DROPPED_FILE_NAME_LENGTH = 255;
+/** The webview sends 512 KiB chunks; allow up to 1 MiB of decoded data per message. */
+const MAX_DROPPED_CHUNK_BYTES = 1024 * 1024;
+const MAX_DROPPED_CHUNK_BASE64_LENGTH = Math.ceil(MAX_DROPPED_CHUNK_BYTES / 3) * 4;
+const MAX_DROPPED_FILE_CHUNKS = 512;
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/u;
 
 function suggestTargetTableFromSource(sourceName: string): string {
   const baseName = path.basename(sourceName).replace(/\.[^.]+$/, "");
@@ -285,13 +294,16 @@ export class ImportWizardMessageHandler {
   }
 
   public async handleMessage(
-    message: ImportWizardInboundMessage,
+    rawMessage: unknown,
   ): Promise<void> {
     if (this.isExecuting || this.isTransitioning) {
       return;
     }
     try {
-      await this.dispatchMessage(message);
+      if (!isWebviewTypeMessage<ImportWizardInboundMessage>(rawMessage)) {
+        throw new Error("Malformed import wizard message.");
+      }
+      await this.dispatchMessage(rawMessage);
     } catch (error) {
       // Validation and session errors must surface in the wizard instead of
       // rejecting as an unhandled promise.
@@ -683,16 +695,33 @@ export class ImportWizardMessageHandler {
     await vscode.commands.executeCommand("netezza.importData", { mode: "form" });
   }
 
-  private beginDroppedFile(uploadId: string, name: string, size: number): void {
+  private beginDroppedFile(uploadId: unknown, name: unknown, size: unknown): void {
+    if (
+      typeof uploadId !== "string"
+      || uploadId.length === 0
+      || uploadId.length > MAX_DROPPED_UPLOAD_ID_LENGTH
+      || typeof name !== "string"
+      || name.length === 0
+      || name.length > MAX_DROPPED_FILE_NAME_LENGTH
+      || name.includes("\u0000")
+    ) {
+      throw new Error("The dropped file is empty or invalid.");
+    }
+    if (name !== path.basename(name) || name.includes("/") || name.includes("\\")) {
+      throw new Error("The dropped file name is invalid.");
+    }
     const extension = path.extname(name).toLowerCase();
     if (!DROPPED_FILE_EXTENSIONS.has(extension)) {
       throw new Error("Choose an .xlsx, .xlsb, .csv, .txt, or .tsv file.");
     }
-    if (!uploadId || !Number.isFinite(size) || size <= 0) {
+    if (typeof size !== "number" || !Number.isFinite(size) || size <= 0 || !Number.isInteger(size)) {
       throw new Error("The dropped file is empty or invalid.");
     }
     if (size > IMPORT_MAX_UPLOAD_BYTES) {
       throw new Error(`File is larger than the ${formatMegabytes(IMPORT_MAX_UPLOAD_BYTES)} import limit.`);
+    }
+    if (!this.droppedFileUploads.has(uploadId) && this.droppedFileUploads.size >= MAX_ACTIVE_DROPPED_UPLOADS) {
+      throw new Error("Too many simultaneous file uploads.");
     }
     this.droppedFileUploads.set(uploadId, {
       name,
@@ -702,15 +731,44 @@ export class ImportWizardMessageHandler {
     });
   }
 
-  private appendDroppedFileChunk(uploadId: string, dataBase64: string): void {
+  private appendDroppedFileChunk(uploadId: unknown, dataBase64: unknown): void {
+    if (typeof uploadId !== "string") {
+      throw new Error("The dropped file upload is no longer active.");
+    }
     const upload = this.droppedFileUploads.get(uploadId);
     if (!upload) {
       throw new Error("The dropped file upload is no longer active.");
     }
-    if (typeof dataBase64 !== "string" || dataBase64.length === 0) {
+    if (typeof dataBase64 !== "string") {
+      this.droppedFileUploads.delete(uploadId);
+      throw new Error("Invalid dropped file chunk.");
+    }
+    if (dataBase64.length === 0) {
       return;
     }
+    if (
+      dataBase64.length > MAX_DROPPED_CHUNK_BASE64_LENGTH
+      || dataBase64.length % 4 !== 0
+      || !BASE64_PATTERN.test(dataBase64)
+    ) {
+      this.droppedFileUploads.delete(uploadId);
+      throw new Error("Invalid or oversized dropped file chunk.");
+    }
+    const padding = dataBase64.endsWith("==") ? 2 : dataBase64.endsWith("=") ? 1 : 0;
+    const declaredChunkBytes = (dataBase64.length / 4) * 3 - padding;
+    if (declaredChunkBytes > MAX_DROPPED_CHUNK_BYTES || upload.receivedBytes + declaredChunkBytes > upload.size) {
+      this.droppedFileUploads.delete(uploadId);
+      throw new Error("The dropped file exceeded its declared size.");
+    }
     const chunk = Buffer.from(dataBase64, "base64");
+    if (chunk.length !== declaredChunkBytes) {
+      this.droppedFileUploads.delete(uploadId);
+      throw new Error("Invalid dropped file chunk.");
+    }
+    if (upload.chunks.length >= MAX_DROPPED_FILE_CHUNKS) {
+      this.droppedFileUploads.delete(uploadId);
+      throw new Error("The dropped file exceeded the maximum number of chunks.");
+    }
     upload.chunks.push(chunk);
     upload.receivedBytes += chunk.length;
     if (upload.receivedBytes > upload.size) {
@@ -719,7 +777,10 @@ export class ImportWizardMessageHandler {
     }
   }
 
-  private async finishDroppedFile(uploadId: string): Promise<void> {
+  private async finishDroppedFile(uploadId: unknown): Promise<void> {
+    if (typeof uploadId !== "string") {
+      throw new Error("The dropped file upload is no longer active.");
+    }
     const upload = this.droppedFileUploads.get(uploadId);
     if (!upload) {
       throw new Error("The dropped file upload is no longer active.");

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { FavoritesManager } from '../core/favoritesManager';
 import {
+    isWebviewTypeMessage,
     toSnippetDto,
     type SnippetsHostToWebviewMessage,
     type SnippetsWebviewToHostMessage,
@@ -49,26 +50,42 @@ export class SnippetsView implements vscode.WebviewViewProvider {
             }
         });
 
-        webviewView.webview.onDidReceiveMessage(async (message: SnippetsWebviewToHostMessage) => {
-            switch (message.type) {
-                case 'getSnippets':
-                    await this.sendSnippets();
-                    break;
-                case 'getCurrentSql':
-                    await this.postMessage({ type: 'currentSql', sql: this.getCurrentSql() });
-                    break;
-                case 'saveSnippet':
-                    await this.saveSnippet(message);
-                    break;
-                case 'deleteSnippet':
-                    await this.deleteSnippet(message);
-                    break;
-                case 'insertSnippet':
-                    await this.insertSnippet(message.sql);
-                    break;
-                case 'runSnippet':
-                    await this.runSnippet(message.sql);
-                    break;
+        webviewView.webview.onDidReceiveMessage(async (raw: unknown) => {
+            if (!isWebviewTypeMessage<SnippetsWebviewToHostMessage>(raw)) {
+                return;
+            }
+            const message = raw;
+            try {
+                switch (message.type) {
+                    case 'getSnippets':
+                        await this.sendSnippets();
+                        break;
+                    case 'getCurrentSql':
+                        await this.postMessage({ type: 'currentSql', sql: this.getCurrentSql() });
+                        break;
+                    case 'saveSnippet':
+                        await this.saveSnippet(message);
+                        break;
+                    case 'deleteSnippet':
+                        await this.deleteSnippet(message);
+                        break;
+                    case 'insertSnippet':
+                        if (typeof message.sql !== 'string') {
+                            await this.sendError('Could not insert snippet', new Error('Invalid snippet SQL.'));
+                            break;
+                        }
+                        await this.insertSnippet(message.sql);
+                        break;
+                    case 'runSnippet':
+                        if (typeof message.sql !== 'string') {
+                            await this.sendError('Could not run snippet', new Error('Invalid snippet SQL.'));
+                            break;
+                        }
+                        await this.runSnippet(message.sql);
+                        break;
+                }
+            } catch (error) {
+                await this.sendError('Snippet action failed', error);
             }
         });
 
@@ -119,6 +136,15 @@ export class SnippetsView implements vscode.WebviewViewProvider {
     }
 
     private async saveSnippet(message: SaveSnippetMessage): Promise<void> {
+        if (
+            typeof message.name !== 'string'
+            || typeof message.sql !== 'string'
+            || typeof message.tags !== 'string'
+            || (message.id !== undefined && typeof message.id !== 'string')
+        ) {
+            await this.sendError('Could not save snippet', new Error('Invalid snippet payload.'));
+            return;
+        }
         const name = message.name.trim();
         const sql = message.sql.trim();
         const tags = message.tags.trim();
@@ -156,6 +182,10 @@ export class SnippetsView implements vscode.WebviewViewProvider {
     }
 
     private async deleteSnippet(message: DeleteSnippetMessage): Promise<void> {
+        if (typeof message.id !== 'string' || typeof message.name !== 'string') {
+            await this.sendError('Could not delete the snippet', new Error('Invalid snippet payload.'));
+            return;
+        }
         const confirmation = await vscode.window.showWarningMessage(
             `Delete snippet "${message.name}"?`,
             { modal: true },
@@ -176,6 +206,9 @@ export class SnippetsView implements vscode.WebviewViewProvider {
     }
 
     private async insertSnippet(sql: string): Promise<void> {
+        if (typeof sql !== 'string') {
+            throw new Error('Invalid snippet SQL.');
+        }
         const editor = vscode.window.activeTextEditor;
         if (editor && isSqlAuthoringLanguageId(editor.document.languageId)) {
             await editor.edit((builder) => {
@@ -191,6 +224,9 @@ export class SnippetsView implements vscode.WebviewViewProvider {
     }
 
     private async runSnippet(sql: string): Promise<void> {
+        if (typeof sql !== 'string') {
+            throw new Error('Invalid snippet SQL.');
+        }
         await this.openSqlInEditor(sql);
         try {
             await vscode.commands.executeCommand('netezza.runQuery');

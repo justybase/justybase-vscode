@@ -444,4 +444,30 @@ describe('SnippetsView', () => {
             expect.any(Error)
         );
     });
+
+    it('ignores malformed messages and invalid snippet payloads', async () => {
+        for (const message of [undefined, null, 42, 'getSnippets', [], {}, { type: 1 }]) {
+            await expect(messageHandler!(message as never)).resolves.toBeUndefined();
+        }
+        expect(webview.postMessage).not.toHaveBeenCalled();
+        expect(manager.addSqlSnippet).not.toHaveBeenCalled();
+
+        await expect(
+            messageHandler!({ type: 'saveSnippet', name: 1, sql: 2, tags: 3 } as never)
+        ).resolves.toBeUndefined();
+        expect(webview.postMessage).toHaveBeenCalledWith({
+            type: 'snippetsError',
+            message: 'Could not save snippet: Invalid snippet payload.'
+        });
+        expect(manager.addSqlSnippet).not.toHaveBeenCalled();
+
+        await expect(
+            messageHandler!({ type: 'insertSnippet', sql: 42 } as never)
+        ).resolves.toBeUndefined();
+        expect(webview.postMessage).toHaveBeenCalledWith({
+            type: 'snippetsError',
+            message: 'Could not insert snippet: Invalid snippet SQL.'
+        });
+        expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
+    });
 });

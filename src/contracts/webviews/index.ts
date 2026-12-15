@@ -105,6 +105,16 @@ export {
 } from './fileSearchContracts';
 
 export {
+    isWebviewCommandMessage,
+    isWebviewMessageRecord,
+    isWebviewString,
+    isWebviewTypeMessage,
+    readWebviewBoolean,
+    readWebviewFiniteNumber,
+    readWebviewString
+} from './webviewMessageBoundary';
+
+export {
     FILE_CONNECTION_PANEL_HOST_TO_WEBVIEW_TYPES,
     FILE_CONNECTION_PANEL_INBOUND_TYPES,
     FILE_CONNECTION_PANEL_OUTBOUND_TYPES,

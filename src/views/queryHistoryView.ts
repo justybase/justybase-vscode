@@ -1,6 +1,13 @@
 import * as vscode from 'vscode';
-import type { QueryHistoryInboundMessage, QueryHistoryOutboundMessage, QueryHistoryUiState } from '../contracts/webviews';
-import { toQueryHistoryEntryDtos, toQueryHistoryEntryDto } from '../contracts/webviews';
+import {
+    isWebviewMessageRecord,
+    isWebviewTypeMessage,
+    toQueryHistoryEntryDtos,
+    toQueryHistoryEntryDto,
+    type QueryHistoryInboundMessage,
+    type QueryHistoryOutboundMessage,
+    type QueryHistoryUiState,
+} from '../contracts/webviews';
 import { QueryHistoryManager, HistoryFilter, QueryParameter, QueryHistoryEntry } from '../core/queryHistoryManager';
 import type { ConnectionManager } from '../core/connectionManager';
 import { logWithFallback } from '../utils/logger';
@@ -57,84 +64,125 @@ export class QueryHistoryView implements vscode.WebviewViewProvider {
 
         // Handle messages from the webview — the webview sends 'getHistory' on load
         // to request its initial data, so we don't need to push it preemptively.
-        webviewView.webview.onDidReceiveMessage(async (data: QueryHistoryInboundMessage) => {
-            switch (data.type) {
-                case 'refresh':
-                    this.refresh();
-                    break;
-                case 'loadMore':
-                    await this.loadMore();
-                    break;
-                case 'searchArchive':
-                    await this.searchArchive(data.term);
-                    break;
-                case 'search':
-                    await this.handleSearch(data.term);
-                    break;
-                case 'clearAll':
-                    await this.clearAllHistory();
-                    break;
-                case 'deleteEntry':
-                    await this.deleteEntry(data.id, data.query);
-                    break;
-                case 'copyQuery':
-                    await vscode.env.clipboard.writeText(data.query);
-                    vscode.window.showInformationMessage('Query copied to clipboard');
-                    break;
-                case 'executeQuery':
-                    if (typeof data.queryId === 'string') {
-                        await this.executeQuery(data.queryId);
-                    } else if ('query' in data && typeof data.query === 'string') {
-                        // Keep already-open webviews functional during an
-                        // extension upgrade. New webviews always send queryId.
-                        await this.openUntitledQuery(data.query);
-                    }
-                    break;
-                case 'getHistory':
-                    await this.sendHistoryToWebview(true);
-                    break;
-                case 'toggleFavorite':
-                    await this.toggleFavorite(data.id);
-                    break;
-                case 'updateEntry':
-                    await this.updateEntry(data.id, data.tags, data.description);
-                    break;
-                case 'requestEdit':
-                    await this.requestEdit(data.id);
-                    break;
-                case 'requestTagFilter':
-                    await this.requestTagFilter(data.tags);
-                    break;
-                case 'showFavoritesOnly':
-                    await this.sendFavoritesToWebview();
-                    break;
-                case 'filterByTag':
-                    await this.sendFilteredByTagToWebview(data.tag);
-                    break;
-                case 'showExtendedView':
-                    await this.showExtendedView();
-                    break;
-                case 'exportHistory':
-                    await this.exportHistory();
-                    break;
-                case 'getSavedViews':
-                    await this.sendSavedViewsToWebview();
-                    break;
-                case 'saveView':
-                    await this.saveView(data.name, data.filter, data.description);
-                    break;
-                case 'deleteView':
-                    await this.deleteView(data.viewId);
-                    break;
-                case 'applyView':
-                    await this.applyView(data.viewId);
-                    break;
-                case 'parseQueryParameters':
-                    await this.parseQueryParameters(data.query);
-                    break;
-                case 'quickRerun':
-                    await this.quickRerun(data.queryId, data.parameters);
-                    break;
+        webviewView.webview.onDidReceiveMessage(async (raw: unknown) => {
+            if (!isWebviewTypeMessage<QueryHistoryInboundMessage>(raw)) {
+                return;
+            }
+            const data = raw;
+            try {
+                switch (data.type) {
+                    case 'refresh':
+                        this.refresh();
+                        break;
+                    case 'loadMore':
+                        await this.loadMore();
+                        break;
+                    case 'searchArchive':
+                        if (typeof data.term !== 'string') return;
+                        await this.searchArchive(data.term);
+                        break;
+                    case 'search':
+                        if (typeof data.term !== 'string') return;
+                        await this.handleSearch(data.term);
+                        break;
+                    case 'clearAll':
+                        await this.clearAllHistory();
+                        break;
+                    case 'deleteEntry':
+                        if (typeof data.id !== 'string') return;
+                        await this.deleteEntry(data.id, typeof data.query === 'string' ? data.query : undefined);
+                        break;
+                    case 'copyQuery':
+                        if (typeof data.query !== 'string') return;
+                        await vscode.env.clipboard.writeText(data.query);
+                        vscode.window.showInformationMessage('Query copied to clipboard');
+                        break;
+                    case 'executeQuery':
+                        if (typeof data.queryId === 'string') {
+                            await this.executeQuery(data.queryId);
+                        } else if ('query' in data && typeof data.query === 'string') {
+                            // Keep already-open webviews functional during an
+                            // extension upgrade. New webviews always send queryId.
+                            await this.openUntitledQuery(data.query);
+                        }
+                        break;
+                    case 'getHistory':
+                        await this.sendHistoryToWebview(true);
+                        break;
+                    case 'toggleFavorite':
+                        if (typeof data.id !== 'string') return;
+                        await this.toggleFavorite(data.id);
+                        break;
+                    case 'updateEntry':
+                        if (typeof data.id !== 'string') return;
+                        await this.updateEntry(
+                            data.id,
+                            typeof data.tags === 'string' ? data.tags : undefined,
+                            typeof data.description === 'string' ? data.description : undefined,
+                        );
+                        break;
+                    case 'requestEdit':
+                        if (typeof data.id !== 'string') return;
+                        await this.requestEdit(data.id);
+                        break;
+                    case 'requestTagFilter':
+                        if (!Array.isArray(data.tags)) return;
+                        await this.requestTagFilter(data.tags.filter((tag): tag is string => typeof tag === 'string'));
+                        break;
+                    case 'showFavoritesOnly':
+                        await this.sendFavoritesToWebview();
+                        break;
+                    case 'filterByTag':
+                        if (typeof data.tag !== 'string') return;
+                        await this.sendFilteredByTagToWebview(data.tag);
+                        break;
+                    case 'showExtendedView':
+                        await this.showExtendedView();
+                        break;
+                    case 'exportHistory':
+                        await this.exportHistory();
+                        break;
+                    case 'getSavedViews':
+                        await this.sendSavedViewsToWebview();
+                        break;
+                    case 'saveView':
+                        if (
+                            typeof data.name !== 'string'
+                            || typeof data.description !== 'string'
+                            || !isWebviewMessageRecord(data.filter)
+                        ) {
+                            return;
+                        }
+                        await this.saveView(data.name, data.filter, data.description);
+                        break;
+                    case 'deleteView':
+                        if (typeof data.viewId !== 'string') return;
+                        await this.deleteView(data.viewId);
+                        break;
+                    case 'applyView':
+                        if (typeof data.viewId !== 'string') return;
+                        await this.applyView(data.viewId);
+                        break;
+                    case 'parseQueryParameters':
+                        if (typeof data.query !== 'string') return;
+                        await this.parseQueryParameters(data.query);
+                        break;
+                    case 'quickRerun':
+                        if (typeof data.queryId !== 'string' || !Array.isArray(data.parameters)) return;
+                        await this.quickRerun(
+                            data.queryId,
+                            data.parameters.filter((parameter): parameter is NonNullable<typeof parameter> => isWebviewMessageRecord(parameter)) as typeof data.parameters,
+                        );
+                        break;
+                }
+            } catch (error) {
+                this.sendErrorState(
+                    webviewView.webview,
+                    'history',
+                    'Query history action failed',
+                    error,
+                    'getHistory',
+                );
             }
         });
     }
@@ -670,41 +718,67 @@ export class QueryHistoryView implements vscode.WebviewViewProvider {
         panel.webview.html = this._getExtendedViewHtml(panel.webview, styleUri, scriptUri, tanstackTableUri, tanstackVirtualUri);
 
         // Handle messages from the extended view
-        panel.webview.onDidReceiveMessage(async (data: QueryHistoryInboundMessage) => {
-            switch (data.type) {
-                case 'refresh':
-                case 'getHistory':
-                    await this.sendHistoryToExtendedView(panel);
-                    break;
-                case 'search':
-                    await this.handleExtendedSearch(panel, data.term);
-                    break;
-                case 'filterByStatus':
-                    await this.handleExtendedStatusFilter(panel, data.status);
-                    break;
-                case 'executeQuery':
-                    if (typeof data.queryId === 'string') {
-                        await this.executeQuery(data.queryId);
-                    } else if ('query' in data && typeof data.query === 'string') {
-                        await this.openUntitledQuery(data.query);
-                    }
-                    break;
-                case 'copyQuery':
-                    await vscode.env.clipboard.writeText(data.query);
-                    vscode.window.showInformationMessage('Query copied to clipboard');
-                    break;
-                case 'deleteEntry':
-                    await this.deleteEntry(data.id, data.query);
-                    break;
-                case 'toggleFavorite':
-                    await this.toggleFavorite(data.id);
-                    break;
-                case 'parseQueryParameters':
-                    await this.sendQueryParameters(panel.webview, data.query);
-                    break;
-                case 'quickRerun':
-                    await this.quickRerun(data.queryId, data.parameters);
-                    break;
+        panel.webview.onDidReceiveMessage(async (raw: unknown) => {
+            if (!isWebviewTypeMessage<QueryHistoryInboundMessage>(raw)) {
+                return;
+            }
+            const data = raw;
+            try {
+                switch (data.type) {
+                    case 'refresh':
+                    case 'getHistory':
+                        await this.sendHistoryToExtendedView(panel);
+                        break;
+                    case 'search':
+                        if (typeof data.term !== 'string') return;
+                        await this.handleExtendedSearch(panel, data.term);
+                        break;
+                    case 'filterByStatus':
+                        if (data.status !== 'success' && data.status !== 'error' && data.status !== 'cancelled' && data.status !== 'all') {
+                            return;
+                        }
+                        await this.handleExtendedStatusFilter(panel, data.status);
+                        break;
+                    case 'executeQuery':
+                        if (typeof data.queryId === 'string') {
+                            await this.executeQuery(data.queryId);
+                        } else if ('query' in data && typeof data.query === 'string') {
+                            await this.openUntitledQuery(data.query);
+                        }
+                        break;
+                    case 'copyQuery':
+                        if (typeof data.query !== 'string') return;
+                        await vscode.env.clipboard.writeText(data.query);
+                        vscode.window.showInformationMessage('Query copied to clipboard');
+                        break;
+                    case 'deleteEntry':
+                        if (typeof data.id !== 'string') return;
+                        await this.deleteEntry(data.id, typeof data.query === 'string' ? data.query : undefined);
+                        break;
+                    case 'toggleFavorite':
+                        if (typeof data.id !== 'string') return;
+                        await this.toggleFavorite(data.id);
+                        break;
+                    case 'parseQueryParameters':
+                        if (typeof data.query !== 'string') return;
+                        await this.sendQueryParameters(panel.webview, data.query);
+                        break;
+                    case 'quickRerun':
+                        if (typeof data.queryId !== 'string' || !Array.isArray(data.parameters)) return;
+                        await this.quickRerun(
+                            data.queryId,
+                            data.parameters.filter((parameter): parameter is NonNullable<typeof parameter> => isWebviewMessageRecord(parameter)) as typeof data.parameters,
+                        );
+                        break;
+                }
+            } catch (error) {
+                this.sendErrorState(
+                    panel.webview,
+                    'history',
+                    'Query history action failed',
+                    error,
+                    'getHistory',
+                );
             }
         });
 

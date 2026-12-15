@@ -100,6 +100,58 @@ describe('assistant SQL access policy', () => {
         it('fails closed for unknown statements', () => {
             expect(classifySqlStatement('FROBNICATE t').kind).toBe('write');
         });
+
+        describe('adversarial token separation and lexical ambiguity', () => {
+            it.each([
+                'SELECT * FROM admin.orders FOR/**/UPDATE',
+                'SELECT * FROM admin.orders FOR/* locking */SHARE',
+                'SELECT * FROM admin.orders FOR/**/NO/**/KEY/**/UPDATE',
+                'SELECT/**/1/**/INTO/**/backup FROM admin.orders',
+                'WITH src AS (SELECT 1) SELECT * FROM src FOR/**/UPDATE',
+                'SELECT 1 /* \' */ FOR UPDATE -- \'',
+                'SELECT 1 AS `--` FROM admin.orders FOR UPDATE',
+                'SELECT 1 AS [--] FROM admin.orders FOR UPDATE',
+                'SELECT $tag$--$tag$ FROM admin.orders FOR UPDATE',
+                "SELECT 'foo\\' -- ' FOR UPDATE",
+                "SELECT 'a\\' FOR UPDATE, 'b'",
+                'SELECT 1 /* unterminated FOR UPDATE',
+                "SELECT 'unterminated FOR UPDATE",
+            ])('never classifies %s as read', sql => {
+                expect(classifySqlStatement(sql).kind).not.toBe('read');
+                expect(() => buildSafeExplainSql(sql)).toThrow();
+            });
+
+            it.each([
+                'DELETE/**/FROM admin.orders',
+                'UPDATE/**/admin.orders SET a = 1',
+                'INSERT/**/INTO admin.orders VALUES (1)',
+                'MERGE/**/INTO admin.orders USING src ON 1 = 1',
+                'CREATE/**/TABLE t (id INT)',
+                'SET/**/search_path TO admin',
+            ])('classifies comment-separated statement %s as write', sql => {
+                expect(classifySqlStatement(sql).kind).toBe('write');
+            });
+
+            it.each([
+                'DROP/**/TABLE admin.orders',
+                'TRUNCATE/**/TABLE admin.orders',
+                'GRANT/**/SELECT ON admin.orders TO PUBLIC',
+                'REVOKE/**/SELECT ON admin.orders FROM PUBLIC',
+                'CALL/**/admin.proc(1)',
+                'EXECUTE/**/admin.proc(1)',
+                'ALTER/**/TABLE admin.orders DROP/**/COLUMN x',
+            ])('classifies comment-separated statement %s as destructive', sql => {
+                expect(classifySqlStatement(sql).kind).toBe('destructive');
+            });
+
+            it('keeps read-only queries with comment markers inside literals and identifiers read', () => {
+                expect(classifySqlStatement("SELECT '--' AS marker FROM admin.orders").kind).toBe('read');
+                expect(classifySqlStatement("SELECT '/*' AS marker FROM admin.orders").kind).toBe('read');
+                expect(classifySqlStatement('SELECT "/*" FROM admin.orders').kind).toBe('read');
+                expect(classifySqlStatement('SELECT \'DELETE FROM admin.orders\' AS text').kind).toBe('read');
+                expect(classifySqlStatement('SELECT $tag$DELETE FROM admin.orders$tag$ AS text').kind).toBe('read');
+            });
+        });
     });
 
     describe('destructiveTarget', () => {
@@ -117,7 +169,10 @@ describe('assistant SQL access policy', () => {
             ['ALTER TABLE ADMIN.ORDERS DROP COLUMN X', 'ORDERS'],
             ['GRANT SELECT ON TABLE ADMIN.ORDERS TO PUBLIC', 'ORDERS'],
             ['REVOKE SELECT ON ADMIN.ORDERS FROM PUBLIC', 'ORDERS'],
-            ['-- note\nDROP TABLE ADMIN.ORDERS', 'ORDERS']
+            ['-- note\nDROP TABLE ADMIN.ORDERS', 'ORDERS'],
+            ['DROP/**/TABLE ADMIN.ORDERS', 'ORDERS'],
+            ['/* lead */ TRUNCATE/**/TABLE ADMIN.ORDERS', 'ORDERS'],
+            ['CALL/**/ADMIN.P(1)', 'P']
         ])('extracts the short name from %s', (sql, expected) => {
             expect(destructiveTarget(sql)).toBe(expected);
         });

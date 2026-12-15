@@ -1,11 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type {
-    FileConnectionPanelHostToWebviewMessage,
-    FileConnectionPanelState,
-    FileConnectionPanelWebviewToHostMessage,
-} from '../contracts/webviews/fileConnectionPanelContracts';
+import {
+    isWebviewTypeMessage,
+    type FileConnectionPanelHostToWebviewMessage,
+    type FileConnectionPanelState,
+    type FileConnectionPanelWebviewToHostMessage,
+} from '../contracts/webviews';
 import { tryNormalizeDatabaseKind } from '../contracts/database';
 import type { ConnectionManager } from '../core/connectionManager';
 import type { ConnectionDetails } from '../types';
@@ -62,7 +63,14 @@ export class FileConnectionPanelView {
         };
         this.panel.webview.html = this.getHtmlForWebview(this.panel.webview);
         this.panel.webview.onDidReceiveMessage(
-            (message: FileConnectionPanelWebviewToHostMessage) => this.handleMessage(message),
+            (message: unknown) => {
+                void this.handleMessage(message).catch((error: unknown) => {
+                    this.post({
+                        type: 'error',
+                        message: error instanceof Error ? error.message : String(error),
+                    });
+                });
+            },
             null,
             this.disposables,
         );
@@ -222,12 +230,17 @@ export class FileConnectionPanelView {
         this.post({ type: 'notice', message });
     }
 
-    private async handleMessage(message: FileConnectionPanelWebviewToHostMessage): Promise<void> {
+    private async handleMessage(raw: unknown): Promise<void> {
+        if (!isWebviewTypeMessage<FileConnectionPanelWebviewToHostMessage>(raw)) {
+            return;
+        }
+        const message = raw;
         switch (message.type) {
             case 'ready':
                 this.postState();
                 return;
             case 'selectConnection':
+                if (typeof message.connectionName !== 'string') return;
                 this.selectedConnectionName = message.connectionName;
                 this.postState();
                 return;
@@ -241,12 +254,15 @@ export class FileConnectionPanelView {
                 await this.addNetezzaSource();
                 return;
             case 'editWorkspaceSource':
+                if (typeof message.sourceId !== 'string') return;
                 await this.editWorkspaceSource(message.sourceId);
                 return;
             case 'refreshWorkspaceSource':
+                if (typeof message.sourceId !== 'string') return;
                 await this.refreshWorkspaceSource(message.sourceId);
                 return;
             case 'removeWorkspaceSource':
+                if (typeof message.sourceId !== 'string') return;
                 await this.removeWorkspaceSource(message.sourceId);
                 return;
             case 'queryWorkspace':

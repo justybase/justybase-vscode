@@ -42,6 +42,10 @@ const ACCESS_LEVEL_RANK: Record<ToolAccessLevel, number> = {
 const RANK_TIER: readonly ToolTier[] = ['read', 'write', 'destructive'];
 const ACCESS_PROFILES: readonly AccessProfile[] = ['off', 'read-only', 'read-write', 'full'];
 const ACCESS_LEVELS: readonly ToolAccessLevel[] = ['off', 'read', 'write', 'destructive'];
+const KNOWN_OVERRIDE_KEYS: ReadonlySet<string> = new Set(
+  ASSISTANT_TOOL_CATALOG.flatMap(tool => [tool.id, copilotToolName(tool.id)]),
+);
+const hasOwn = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
 
 export const DEFAULT_SURFACE_ACCESS: ToolSurfaceAccess = {
   access: 'off',
@@ -75,8 +79,12 @@ function normalizeOverrides(value: unknown): Record<string, ToolAccessLevel> {
   if (!isRecord(value)) return {};
   const overrides: Record<string, ToolAccessLevel> = {};
   for (const [key, raw] of Object.entries(value)) {
+    // Ignore stale/unknown keys and never copy prototype-sensitive names.
+    if (!KNOWN_OVERRIDE_KEYS.has(key)) continue;
     const level = normalizeLevel(raw);
-    if (level !== undefined) overrides[key] = level;
+    // A malformed value for a known tool fails closed instead of inheriting
+    // the wider surface profile.
+    overrides[key] = level ?? 'off';
   }
   return overrides;
 }
@@ -108,20 +116,30 @@ export function normalizeAiToolAccess(value: unknown): AiToolAccessConfig {
 }
 
 export function surfaceAccess(config: AiToolAccessConfig, surface: ToolSurface): ToolSurfaceAccess {
-  return config[surface];
+  const access = config?.[surface];
+  return access && isRecord(access) && typeof access.access === 'string' && isRecord(access.overrides)
+    ? access
+    : DEFAULT_SURFACE_ACCESS;
 }
 
 function overrideFor(tool: AssistantToolDefinition, surfaceAccessValue: ToolSurfaceAccess): ToolAccessLevel | undefined {
-  return (
-    surfaceAccessValue.overrides[tool.id]
-    ?? surfaceAccessValue.overrides[copilotToolName(tool.id)]
-  );
+  const overrides = surfaceAccessValue.overrides;
+  if (!isRecord(overrides)) return undefined;
+  if (hasOwn(overrides, tool.id)) {
+    return normalizeLevel(overrides[tool.id]) ?? 'off';
+  }
+  const alias = copilotToolName(tool.id);
+  if (hasOwn(overrides, alias)) {
+    return normalizeLevel(overrides[alias]) ?? 'off';
+  }
+  return undefined;
 }
 
 function connectionAllowsWrites(config: AiToolAccessConfig, connectionName?: string): boolean {
-  const selected = (connectionName ?? '').trim().toLowerCase();
+  const selected = (typeof connectionName === 'string' ? connectionName : '').trim().toLowerCase();
   if (!selected) return false;
-  return config.writableConnections.some(name => name.trim().toLowerCase() === selected);
+  const allowlist = Array.isArray(config?.writableConnections) ? config.writableConnections : [];
+  return allowlist.some(name => typeof name === 'string' && name.trim().toLowerCase() === selected);
 }
 
 /**
