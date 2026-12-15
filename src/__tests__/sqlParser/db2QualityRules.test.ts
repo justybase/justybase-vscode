@@ -12,6 +12,7 @@ import {
 	ruleDB2007,
 	ruleDB2008,
 } from '../../../extensions/db2/src/sql/qualityRules';
+import { getDatabaseSqlAuthoring } from '../../core/sqlAuthoringRegistry';
 import { SqlQualityEngine } from '../../providers/sqlQualityEngine';
 import { InMemorySchemaProvider } from '../../sqlParser/schemaProvider';
 import { SqlValidator } from '../../sqlParser/validator';
@@ -47,15 +48,55 @@ describe('Db2 quality rules', () => {
 		);
 	});
 
-	it('flags SELECT * as DB2001', () => {
+	it('flags SELECT * as DB2001 and ignores explicit projections', () => {
 		const issues = ruleDB2001.check('SELECT * FROM T');
 		expect(issues).toHaveLength(1);
 		expect(issues[0].ruleId).toBe('DB2001');
+		expect(ruleDB2001.check('SELECT A, B FROM T')).toEqual([]);
+		expect(ruleDB2001.check("SELECT '*' AS STAR_TEXT FROM T")).toEqual([]);
 	});
 
-	it('flags DELETE/UPDATE without WHERE', () => {
+	it('runs every DB2001-DB2008 rule through the registered authoring profile', () => {
+		const rules = getDatabaseSqlAuthoring('db2').qualityRules;
+		const issues = rules.flatMap((rule) =>
+			rule.check(
+				[
+					'SELECT * FROM T;',
+					'DELETE FROM T;',
+					'UPDATE T SET X = 1;',
+					'GROOM TABLE T;',
+					'CREATE TABLE T (A INT) DISTRIBUTE ON (A);',
+					'SELECT A FROM T FETCH FIRST 5 ROWS ONLY;',
+					'SELECT A FROM T LIMIT 5;',
+					'SELECT A FROM DB..TABLE;',
+				].join(' '),
+			),
+		);
+		expect(new Set(issues.map((issue) => issue.ruleId))).toEqual(
+			new Set([
+				'DB2001',
+				'DB2002',
+				'DB2003',
+				'DB2004',
+				'DB2005',
+				'DB2006',
+				'DB2007',
+				'DB2008',
+			]),
+		);
+	});
+
+	it('flags DELETE/UPDATE without WHERE and allows guarded statements', () => {
 		expect(ruleDB2002.check('DELETE FROM T').map((i) => i.ruleId)).toEqual(['DB2002']);
 		expect(ruleDB2003.check('UPDATE T SET X = 1').map((i) => i.ruleId)).toEqual(['DB2003']);
+		expect(ruleDB2002.check('DELETE FROM T WHERE ID = 1')).toEqual([]);
+		expect(ruleDB2003.check('UPDATE T SET X = 1 WHERE ID = 2')).toEqual([]);
+		expect(
+			ruleDB2002.check('DELETE FROM T; DELETE FROM U WHERE ID = 1').map((i) => i.ruleId),
+		).toEqual(['DB2002']);
+		expect(
+			ruleDB2003.check("UPDATE T SET NOTE = 'delete from x' WHERE ID = 1"),
+		).toEqual([]);
 	});
 
 	it('rejects Netezza-only GROOM and DISTRIBUTE ON', () => {
@@ -63,6 +104,8 @@ describe('Db2 quality rules', () => {
 		expect(ruleDB2005.check('CREATE TABLE T (A INT) DISTRIBUTE ON (A)').map((i) => i.ruleId)).toEqual([
 			'DB2005',
 		]);
+		expect(ruleDB2005.check('CREATE TABLE T (A INT) DISTRIBUTE BY HASH (A)')).toEqual([]);
+		expect(ruleDB2004.check("SELECT 'GROOM' AS WORD FROM T")).toEqual([]);
 	});
 
 	it('flags FETCH FIRST / OPTIMIZE FOR without ORDER BY', () => {
@@ -72,11 +115,28 @@ describe('Db2 quality rules', () => {
 		expect(
 			ruleDB2006.check('SELECT * FROM T ORDER BY ID FETCH FIRST 5 ROWS ONLY').map((i) => i.ruleId),
 		).toEqual([]);
+		expect(
+			ruleDB2006.check('SELECT ID FROM T OPTIMIZE FOR 10 ROWS').map((i) => i.ruleId),
+		).toEqual(['DB2006']);
+		expect(
+			ruleDB2006.check('SELECT ID FROM T ORDER BY ID OPTIMIZE FOR 10 ROWS').map((i) => i.ruleId),
+		).toEqual([]);
+		expect(
+			ruleDB2006.check('SELECT ID FROM T FETCH NEXT 5 ROWS ONLY').map((i) => i.ruleId),
+		).toEqual(['DB2006']);
+		expect(
+			ruleDB2006
+				.check('SELECT ID FROM T FETCH FIRST 5 ROWS ONLY; SELECT ID FROM U ORDER BY ID FETCH FIRST 5 ROWS ONLY')
+				.map((i) => i.ruleId),
+		).toEqual(['DB2006']);
 	});
 
-	it('rejects LIMIT and DB..TABLE notation', () => {
+	it('rejects LIMIT and DB..TABLE notation without false positives', () => {
 		expect(ruleDB2007.check('SELECT * FROM T LIMIT 10').map((i) => i.ruleId)).toEqual(['DB2007']);
 		expect(ruleDB2008.check('SELECT * FROM DB..TABLE').map((i) => i.ruleId)).toEqual(['DB2008']);
+		expect(ruleDB2007.check("SELECT 'LIMIT 10' AS NOTE FROM T")).toEqual([]);
+		expect(ruleDB2007.check('SELECT ID FROM T FETCH FIRST 10 ROWS ONLY')).toEqual([]);
+		expect(ruleDB2008.check('SELECT * FROM DB2INST1.EMPLOYEES')).toEqual([]);
 	});
 
 	it('runs through SqlQualityEngine with Db2 authoring', () => {

@@ -769,3 +769,41 @@ Status: done locally (promotion gates met).
   now asserts the documentation matrix lists every supported dialect and
   that dialects with `supported` table-designer manifests claim a
   DDL/designer surface in their matrix row.
+
+## Supported dialect hardening - 2026-12-15
+
+Focused hardening wave for the promoted dialects (PostgreSQL, Oracle, Db2,
+MySQL, MSSQL); Snowflake/Vertica/ClickHouse were intentionally not touched.
+
+- **Negative parser/live corpus wave:** 240 new live-verified negative cases
+  (`wave3-negatives-live.jsonl` per dialect: PostgreSQL 50, MySQL 50, MSSQL
+  48, Oracle 50, Db2 42), covering query and fixture-backed DML/DDL syntax
+  errors through the production parser and live connection. Every retained
+  case has `expect.valid=false`, a live `syntax-error` outcome with the
+  dialect error codes, and LF-normalized evidence reports
+  (`reports/live-matrix/*-wave3-*-2026-12-15.json`). Candidates were dropped
+  when the server accepted the SQL or returned non-syntax/semantic errors
+  (`mysql` arbitrary table-option tail, `mssql` CASE misuse and duplicate
+  fixture table, `db2` incomplete trailing clauses/incomplete WHERE
+  predicates/`DELETE ... WHERE`, PostgreSQL `WHERE EXISTS` semantic error).
+  Full conformance: **3609 cases PASS** (P0 1080, P1 2210, P2 314; one
+  pre-existing P1 needs-verification and four not-applicable), baseline
+  refreshed in `quality/sqlConformanceBaseline.json`.
+- **Parser gaps closed:** Oracle `LATERAL` derived tables and `CROSS APPLY` /
+  `OUTER APPLY` (`oracleApplyClause` + `tableReference` override); Db2
+  `LATERAL` / `CROSS JOIN LATERAL` derived tables. Live-verified on Oracle
+  23ai and Db2 11.5.8, with parser regression cases in
+  `src/__tests__/sqlParser/oracleParser.test.ts` and `db2Parser.test.ts`.
+- **TQ09 authoring matrix completion:** `completionEngine.test.ts` now covers
+  per-dialect `schema.partial` completion, CTE qualified dot/partial columns,
+  subquery alias non-leak, quoted qualifiers (`"o"`, `` `o` ``, `[o]`), and
+  LATERAL/APPLY derived-table columns; `dialectSchemaDiagnosticsParity.test.ts`
+  asserts identical SQL003/SQL004 diagnostics through both
+  `MetadataCacheSchemaProvider` and `LspSchemaProvider` for all five
+  dialects; `supportedDialectAuthoringMatrix.test.ts` audits signature
+  metadata and formatter idempotence/parse preservation; signature-help
+  resolution per dialect is covered in `signatureHelpProvider.test.ts`.
+- **Quality rules and authoring profiles:** added `mssqlAuthoring.test.ts`
+  covering MSS001-MSS008 and strict `SqlQualityEngine` wiring, extended
+  Db2 rule edge coverage in `db2QualityRules.test.ts`, and set the missing
+  `databaseKind: 'mssql'` on the MSSQL validation profile.

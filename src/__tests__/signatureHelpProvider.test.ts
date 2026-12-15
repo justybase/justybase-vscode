@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ConnectionManager } from '../core/connectionManager';
 import { NetezzaSignatureHelpProvider } from '../providers/signatureHelpProvider';
 
 // Mock vscode module
@@ -192,5 +193,68 @@ describe('NetezzaSignatureHelpProvider', () => {
             
             expect(result).toBeUndefined();
         });
+    });
+
+    describe('supported dialect signatures', () => {
+        const cases: Array<{
+            kind: 'postgresql' | 'oracle' | 'db2' | 'mysql' | 'mssql';
+            sql: string;
+            expectedLabel: string;
+            expectedParameter: number;
+        }> = [
+            {
+                kind: 'postgresql',
+                sql: 'SELECT JSONB_SET(target, ',
+                expectedLabel: 'JSONB_SET(target, path, new_value, create_missing?)',
+                expectedParameter: 1,
+            },
+            {
+                kind: 'oracle',
+                sql: "SELECT TO_DATE('2026-01-01', ",
+                expectedLabel: 'TO_DATE(value, format?)',
+                expectedParameter: 1,
+            },
+            {
+                kind: 'db2',
+                sql: 'SELECT VARCHAR(col, ',
+                expectedLabel: 'VARCHAR(expression, length?)',
+                expectedParameter: 1,
+            },
+            {
+                kind: 'mysql',
+                sql: 'SELECT CONCAT(first_name, ',
+                expectedLabel: 'CONCAT(str1, str2, ...)',
+                expectedParameter: 1,
+            },
+            {
+                kind: 'mssql',
+                sql: 'SELECT ISNULL(Total, ',
+                expectedLabel: 'ISNULL(check_expression, replacement_value)',
+                expectedParameter: 1,
+            },
+        ];
+
+        it.each(cases)(
+            'resolves $kind signatures from the authoring profile',
+            async ({ kind, sql, expectedLabel, expectedParameter }) => {
+                const connectionManager = {
+                    getExecutionDatabaseKind: () => kind,
+                } as unknown as ConnectionManager;
+                const dialectProvider = new NetezzaSignatureHelpProvider(connectionManager);
+                const document = createMockDocument(sql);
+                const position = new vscode.Position(0, sql.length);
+
+                const result = await dialectProvider.provideSignatureHelp(
+                    document,
+                    position,
+                    {} as vscode.CancellationToken,
+                    {} as vscode.SignatureHelpContext,
+                );
+
+                expect(result).toBeDefined();
+                expect(result!.signatures.map((signature) => signature.label)).toContain(expectedLabel);
+                expect(result!.activeParameter).toBe(expectedParameter);
+            },
+        );
     });
 });

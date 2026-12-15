@@ -6285,6 +6285,200 @@ SELECT M.| FROM MIXED M`);
     });
   });
 
+  describe("supported dialect authoring matrix (TQ09)", () => {
+    interface MatrixDialect {
+      kind: DatabaseKind;
+      database: string;
+      schema?: string;
+      table: string;
+      columns: [string, string, string];
+      qualified: string;
+      quotedAlias: string;
+      lateralSql: string;
+      lateralColumns: string[];
+    }
+
+    const DIALECTS: MatrixDialect[] = [
+      {
+        kind: "postgresql",
+        database: "APPDB",
+        schema: "public",
+        table: "orders",
+        columns: ["id", "total", "status"],
+        qualified: "public.orders",
+        quotedAlias: '"o"',
+        lateralSql: "SELECT * FROM public.orders o, LATERAL (SELECT o.total AS t) l WHERE l.|",
+        lateralColumns: ["t"],
+      },
+      {
+        kind: "oracle",
+        database: "ORCL",
+        schema: "HR",
+        table: "ORDERS",
+        columns: ["ID", "TOTAL", "STATUS"],
+        qualified: "HR.ORDERS",
+        quotedAlias: '"o"',
+        lateralSql: "SELECT * FROM HR.ORDERS o, LATERAL (SELECT o.TOTAL AS t FROM DUAL) l WHERE l.|",
+        lateralColumns: ["t"],
+      },
+      {
+        kind: "db2",
+        database: "TESTDB",
+        schema: "DB2INST1",
+        table: "EMPLOYEES",
+        columns: ["ID", "TOTAL", "STATUS"],
+        qualified: "DB2INST1.EMPLOYEES",
+        quotedAlias: '"o"',
+        lateralSql: "SELECT * FROM DB2INST1.EMPLOYEES o, LATERAL (SELECT o.TOTAL AS t FROM SYSIBM.SYSDUMMY1) l WHERE l.|",
+        lateralColumns: ["t"],
+      },
+      {
+        kind: "mysql",
+        database: "appdb",
+        table: "orders",
+        columns: ["id", "total", "status"],
+        qualified: "orders",
+        quotedAlias: "`o`",
+        lateralSql: "SELECT * FROM orders o, LATERAL (SELECT o.total AS t) l WHERE l.|",
+        lateralColumns: ["t"],
+      },
+      {
+        kind: "mssql",
+        database: "AppDb",
+        schema: "dbo",
+        table: "Orders",
+        columns: ["Id", "Total", "Status"],
+        qualified: "dbo.Orders",
+        quotedAlias: "[o]",
+        lateralSql: "SELECT * FROM dbo.Orders o CROSS APPLY (SELECT o.Total AS t) a WHERE a.|",
+        lateralColumns: ["t"],
+      },
+    ];
+
+    const setupDialect = (dialect: MatrixDialect): void => {
+      metadataProvider.databaseKind = dialect.kind;
+      metadataProvider.effectiveDatabase = dialect.database;
+      metadataProvider.setTables(dialect.database, [dialect.table], dialect.schema);
+      metadataProvider.setColumns(
+        dialect.database,
+        dialect.table,
+        [...dialect.columns],
+        dialect.schema,
+      );
+    };
+
+    it.each(DIALECTS)(
+      "completes schema-qualified objects and partial names in FROM ($kind)",
+      async (dialect) => {
+        setupDialect(dialect);
+        const prefix = dialect.schema ? `${dialect.schema}.` : "";
+        const partial = dialect.table.slice(0, 2);
+
+        const items = await complete(`SELECT * FROM ${prefix}${partial}|`);
+
+        expect(labels(items)).toContain(dialect.table);
+      },
+    );
+
+    it.each(DIALECTS)(
+      "completes CTE columns after qualifier dot and partial prefix ($kind)",
+      async (dialect) => {
+        setupDialect(dialect);
+        const [first, second] = dialect.columns;
+
+        const dotted = await complete(
+          `WITH c AS (SELECT ${first}, ${second} FROM ${dialect.qualified}) SELECT c.| FROM c c`,
+        );
+        expect(labels(dotted)).toEqual(expect.arrayContaining([first, second]));
+
+        const partial = await complete(
+          `WITH c AS (SELECT ${first}, ${second} FROM ${dialect.qualified}) SELECT c.${second.slice(0, 2)}| FROM c c`,
+        );
+        expect(labels(partial)).toContain(second);
+        expect(labels(partial)).not.toContain(first);
+      },
+    );
+
+    it.each(DIALECTS)(
+      "does not leak inner subquery alias columns outside the subquery ($kind)",
+      async (dialect) => {
+        setupDialect(dialect);
+        const [first, second] = dialect.columns;
+
+        const items = await complete(
+          `SELECT X.${first} FROM ${dialect.qualified} X JOIN (SELECT AA.${first} FROM ${dialect.qualified} AA) ON 1=1 WHERE AA.|`,
+        );
+
+        expect(labels(items)).not.toContain(first);
+        expect(labels(items)).not.toContain(second);
+      },
+    );
+
+    it.each(DIALECTS)(
+      "resolves quoted alias qualifiers with dot and partial prefixes ($kind)",
+      async (dialect) => {
+        setupDialect(dialect);
+        const [first, second, third] = dialect.columns;
+
+        const dotted = await complete(
+          `SELECT ${dialect.quotedAlias}.| FROM ${dialect.qualified} ${dialect.quotedAlias}`,
+        );
+        expect(labels(dotted)).toEqual(expect.arrayContaining([first, second, third]));
+
+        const partial = await complete(
+          `SELECT ${dialect.quotedAlias}.${second.slice(0, 2)}| FROM ${dialect.qualified} ${dialect.quotedAlias}`,
+        );
+        expect(labels(partial)).toContain(second);
+        expect(labels(partial)).not.toContain(first);
+      },
+    );
+
+    it.each(DIALECTS)(
+      "completes lateral/apply derived table columns ($kind)",
+      async (dialect) => {
+        setupDialect(dialect);
+
+        const items = await complete(dialect.lateralSql);
+
+        expect(labels(items)).toEqual(expect.arrayContaining(dialect.lateralColumns));
+      },
+    );
+
+    it("completes Oracle CROSS APPLY and OUTER APPLY derived table columns", async () => {
+      const oracle = DIALECTS.find((dialect) => dialect.kind === "oracle")!;
+      setupDialect(oracle);
+
+      for (const keyword of ["CROSS", "OUTER"]) {
+        const items = await complete(
+          `SELECT * FROM HR.ORDERS o ${keyword} APPLY (SELECT o.TOTAL AS t FROM DUAL) a WHERE a.|`,
+        );
+        expect(labels(items)).toContain("t");
+      }
+    });
+
+    it("completes Db2 CROSS JOIN LATERAL derived table columns", async () => {
+      const db2 = DIALECTS.find((dialect) => dialect.kind === "db2")!;
+      setupDialect(db2);
+
+      const items = await complete(
+        "SELECT * FROM DB2INST1.EMPLOYEES o CROSS JOIN LATERAL (SELECT o.TOTAL AS t FROM SYSIBM.SYSDUMMY1) l WHERE l.|",
+      );
+
+      expect(labels(items)).toContain("t");
+    });
+
+    it("completes MSSQL OUTER APPLY derived table columns", async () => {
+      const mssql = DIALECTS.find((dialect) => dialect.kind === "mssql")!;
+      setupDialect(mssql);
+
+      const items = await complete(
+        "SELECT * FROM dbo.Orders o OUTER APPLY (SELECT o.Total AS t) a WHERE a.|",
+      );
+
+      expect(labels(items)).toContain("t");
+    });
+  });
+
   describe("DocumentParseSession", () => {
     it("reuses parse cache for repeated qualifier completion on the same statement", async () => {
       metadataProvider.setColumns("JUST_DATA", "T1", ["COL1", "COL2"]);

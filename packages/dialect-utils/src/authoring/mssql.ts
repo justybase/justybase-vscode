@@ -143,6 +143,7 @@ const mssqlFormatterProfile = extendFormatterProfile(BASE_SQL_FORMATTER_PROFILE,
 });
 
 const mssqlValidationProfile: DatabaseSqlValidationProfile = {
+	databaseKind: 'mssql',
 	builtinFunctions: mergeStringSets(BASE_SQL_BUILTIN_FUNCTIONS, MSSQL_BUILTIN_FUNCTION_OVERLAYS),
 	systemColumns: new Set([]),
 	specialBuiltinValues: mergeStringSets(BASE_SQL_SPECIAL_BUILTIN_VALUES, MSSQL_SPECIAL_BUILTIN_VALUE_OVERLAYS),
