@@ -81,6 +81,9 @@ describe("Oracle SQL parser", () => {
     "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 2] = val[id = CV(id) - 1] + 1);",
     "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id = 1] = CV(id) + ABS(val[id = 3]));",
     "SELECT id, val FROM orders MODEL DIMENSION BY (id) MEASURES (val) RULES (val[id IS ANY] ORDER BY id = val[id = 1] + 1);",
+    "SELECT * FROM (SELECT 1 AS id FROM DUAL) t, LATERAL (SELECT t.id AS x FROM DUAL) l;",
+    "SELECT * FROM (SELECT 1 AS id FROM DUAL) t CROSS APPLY (SELECT t.id AS x FROM DUAL) a;",
+    "SELECT * FROM (SELECT 1 AS id FROM DUAL) t OUTER APPLY (SELECT t.id AS x FROM DUAL) a WHERE a.x = 1;",
   ])("parses wave-1 Oracle constructs: %s", (sql) => {
     const result = parse(sql);
     expect(result.lexResult.errors).toHaveLength(0);

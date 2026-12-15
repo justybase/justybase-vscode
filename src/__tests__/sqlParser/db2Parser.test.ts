@@ -87,6 +87,14 @@ describe('Db2SqlParser LUW', () => {
 			'SELECT id, name FROM (VALUES (1, \'a\'), (2, \'b\')) AS t(id, name)',
 		],
 		[
+			'lateral derived table',
+			'SELECT id, name FROM (VALUES (1)) AS t(id), LATERAL (SELECT t.id AS x FROM SYSIBM.SYSDUMMY1) l',
+		],
+		[
+			'cross join lateral',
+			'SELECT id, name FROM (VALUES (1)) AS t(id) CROSS JOIN LATERAL (SELECT t.id AS x FROM SYSIBM.SYSDUMMY1) l',
+		],
+		[
 			'offset fetch next',
 			'SELECT ID FROM T ORDER BY ID OFFSET 1 ROWS FETCH NEXT 2 ROWS ONLY',
 		],

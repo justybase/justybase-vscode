@@ -1362,6 +1362,13 @@ export class Db2SqlParser extends NetezzaSqlParser {
 		// No LIMIT (Netezza-only). Keep FETCH FIRST + Db2 trailing clauses.
 		// Derived column lists after subquery aliases: FROM (VALUES ...) AS t(id, name).
 		this.OVERRIDE_RULE('tableSource', () => {
+			// LATERAL prefix on a derived table: ..., LATERAL (SELECT ...) l
+			this.OPTION2({
+				GATE: () =>
+					(this.LA(1).image ?? "").toUpperCase() === "LATERAL" &&
+					this.LA(2).tokenType === baseLexer.LParen,
+				DEF: () => this.CONSUME(baseLexer.Identifier), // LATERAL
+			});
 			this.OR([
 				{ ALT: () => this.SUBRULE(this.subquery) },
 				...this.getAdditionalTableSourceAlternatives(),

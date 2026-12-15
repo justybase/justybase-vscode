@@ -131,6 +131,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
     oracleHierarchyClause!: AnyRule;
     oracleOrderSiblingsByClause!: AnyRule;
     oraclePivotClause!: AnyRule;
+    oracleApplyClause!: AnyRule;
     oracleUnpivotClause!: AnyRule;
     oracleReturningClause!: AnyRule;
     oracleReturningTarget!: AnyRule;
@@ -2453,6 +2454,11 @@ export class OracleSqlParser extends NetezzaSqlParser {
         });
 
         this.OVERRIDE_RULE('tableSource', () => {
+            // LATERAL prefix on a derived table: ..., LATERAL (SELECT ...) l
+            this.OPTION3({
+                GATE: () => tokenImage(this.LA(1)) === 'LATERAL' && this.LA(2).tokenType === baseLexer.LParen,
+                DEF: () => this.CONSUME(baseLexer.Identifier), // LATERAL
+            });
             this.OR([
                 { ALT: () => this.SUBRULE(this.subquery) },
                 ...this.getAdditionalTableSourceAlternatives(),
@@ -2474,6 +2480,42 @@ export class OracleSqlParser extends NetezzaSqlParser {
             this.OPTION2({
                 GATE: () => !this.startsJoinOrClause(),
                 DEF: () => this.SUBRULE(this.aliasOptional),
+            });
+        });
+
+        // CROSS APPLY / OUTER APPLY <tableSource> (Oracle 12c+).
+        this.RULE('oracleApplyClause', () => {
+            this.OR([
+                {
+                    ALT: () => {
+                        this.CONSUME(baseLexer.Cross);
+                        this.CONSUME(baseLexer.Identifier); // APPLY
+                    },
+                },
+                {
+                    ALT: () => {
+                        this.CONSUME(baseLexer.Outer);
+                        this.CONSUME1(baseLexer.Identifier); // APPLY
+                    },
+                },
+            ]);
+            this.SUBRULE(this.tableSource);
+        });
+
+        this.OVERRIDE_RULE('tableReference', () => {
+            this.SUBRULE(this.tableSource);
+            this.MANY(() => {
+                this.OR([
+                    {
+                        GATE: () => {
+                            const first = this.LA(1).tokenType;
+                            return (first === baseLexer.Cross || first === baseLexer.Outer)
+                                && tokenImage(this.LA(2)) === 'APPLY';
+                        },
+                        ALT: () => this.SUBRULE(this.oracleApplyClause),
+                    },
+                    { ALT: () => this.SUBRULE(this.joinClause) },
+                ]);
             });
         });
 
@@ -2707,6 +2749,7 @@ export class OracleSqlParser extends NetezzaSqlParser {
             || image === 'RIGHT'
             || image === 'FULL'
             || image === 'CROSS'
+            || image === 'OUTER'
             || image === 'WHERE'
             || image === 'GROUP'
             || image === 'HAVING'
