@@ -5342,7 +5342,7 @@
     "@justybase/ui-react": "*",
     "@modelcontextprotocol/sdk": "^1.31.0",
     "@msgpack/msgpack": "^3.1.3",
-    "@xyflow/react": "^12.11.2",
+    "@xyflow/react": "^13.1.0",
     "adm-zip": "^0.6.1",
     "chevrotain": "^13.2.0",
     "echarts": "^6.1.0",
