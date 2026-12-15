@@ -5,7 +5,7 @@ audience: reference
 category: Reference
 status: Supported
 last_verified: 2026-12-14
-product_version: 3.24.0
+product_version: 3.24.1
 ---
 
 # Database support matrix
