@@ -47,9 +47,9 @@
         "package": "node ../../scripts/package-optional-vsix.js package"
     },
     "dependencies": {
-        "mssql": "^11.0.1"
+        "mssql": "^12.8.4"
     },
     "devDependencies": {
-        "@types/mssql": "^9.1.9"
+        "@types/mssql": "^12.3.2"
     }
 }
