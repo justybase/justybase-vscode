@@ -5,7 +5,7 @@ audience: developer
 category: Developers
 status: Supported
 last_verified: 2026-08-19
-product_version: 3.24.1
+product_version: 3.24.2
 ---
 
 # Data Grid performance benchmarks

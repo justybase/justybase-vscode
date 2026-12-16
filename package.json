@@ -2,7 +2,7 @@
   "name": "justybaselite-netezza",
   "displayName": "JustyBase SQL Editor (Netezza)",
   "description": "Netezza-first SQL workspace for VS Code: connect without ODBC drivers, write and validate SQL, explore results, browse schemas, and manage warehouse workflows.",
-  "version": "3.24.1",
+  "version": "3.24.2",
   "workspaces": [
     "packages/*"
   ],
@@ -5332,7 +5332,7 @@
     "@justybase/database-runtime": "*",
     "@justybase/duckdb-runtime": "*",
     "@justybase/metadata-core": "*",
-    "@justybase/netezza-driver": "^4.0.1",
+    "@justybase/netezza-driver": "^5.0.1",
     "@justybase/netezza-runtime": "*",
     "@justybase/result-core": "*",
     "@justybase/spreadsheet-tasks": "^3.2.0",
