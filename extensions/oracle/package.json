@@ -47,6 +47,6 @@
         "package": "node ../../scripts/package-optional-vsix.js package"
     },
     "dependencies": {
-        "oracledb": "^6.9.0"
+        "oracledb": "^26.1.0"
     }
 }
