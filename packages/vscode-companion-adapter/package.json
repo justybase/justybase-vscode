@@ -21,7 +21,7 @@
     "@justybase/contracts": "*"
   },
   "devDependencies": {
-    "@types/vscode": "^1.103.0",
+    "@types/vscode": "^1.150.0",
     "typescript": "^6.0.0"
   }
 }
