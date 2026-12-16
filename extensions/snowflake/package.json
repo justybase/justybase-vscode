@@ -50,7 +50,7 @@
     },
     "dependencies": {
         "@justybase/spreadsheet-tasks": "3.2.1",
-        "snowflake-sdk": "^2.3.5"
+        "snowflake-sdk": "^3.5.0"
     },
     "preview": true
 }
