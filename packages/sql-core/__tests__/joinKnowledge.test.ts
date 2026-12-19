@@ -253,13 +253,22 @@ describe("JOIN tier model", () => {
 });
 
 describe("object sortText grammar", () => {
-  it("preserves the legacy grammar with empty knowledge", () => {
-    expect(buildObjectSortText({
+  it("uses a fixed rank slot with empty knowledge so direct prefixes sort first", () => {
+    const direct = buildObjectSortText({
       scope: "0",
       kind: "00",
       matchRank: 0,
       name: "EMPLOYEES",
-    })).toBe("3_000_EMPLOYEES");
+    });
+    const fuzzy = buildObjectSortText({
+      scope: "0",
+      kind: "00",
+      matchRank: 2,
+      name: "EMPLOYEES_FUZZY",
+    });
+    expect(direct).toBe("3_000_0_EMPLOYEES");
+    expect(fuzzy).toBe("3_000_2_EMPLOYEES_FUZZY");
+    expect(direct < fuzzy).toBe(true);
     expect(buildObjectSortText({
       scope: "1",
       kind: "10",

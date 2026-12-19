@@ -412,14 +412,14 @@ describe("completionRenderer — documentation regression guard", () => {
           personalizeFromObjects: false,
         },
       });
-      expect(disabled.map((item) => item.sortText)).toEqual(["3_000_ORDERS"]);
+      expect(disabled.map((item) => item.sortText)).toEqual(["3_000_0_ORDERS"]);
 
       const nonSource = filterMetadataItems([
         { name: "ORDERS", database: "BAZA", schema: "ADMIN", objectType: "table" },
       ], "", undefined, "netezza", {
         ranking: { role: "source", effectiveSchema: "ADMIN" },
       });
-      expect(nonSource.map((item) => item.sortText)).toEqual(["3_000_ORDERS"]);
+      expect(nonSource.map((item) => item.sortText)).toEqual(["3_000_0_ORDERS"]);
 
       const store = new JoinKnowledgeStore();
       store.appendObjectPreference({
@@ -531,7 +531,7 @@ describe("completionRenderer — documentation regression guard", () => {
           personalizeFromObjects: true,
         },
       });
-      expect(items.map((item) => item.sortText)).toEqual(["3_000_ORDERS"]);
+      expect(items.map((item) => item.sortText)).toEqual(["3_000_0_ORDERS"]);
     });
 
     it("does not apply FROM object preferences to non-FROM target lists", () => {
@@ -555,7 +555,7 @@ describe("completionRenderer — documentation regression guard", () => {
       ], "", undefined, "netezza", {
         ranking: { role: "source", effectiveSchema: "ADMIN" },
       });
-      expect(items.map((item) => item.sortText)).toEqual(["3_000_ORDERS"]);
+      expect(items.map((item) => item.sortText)).toEqual(["3_000_0_ORDERS"]);
     });
 
     it("ranks Oracle schemas before relation sources and gives synonyms a distinct kind", () => {
@@ -575,9 +575,9 @@ describe("completionRenderer — documentation regression guard", () => {
         "0_300_APP",
       ]);
       expect(sources.map((item) => item.sortText)).toEqual([
-        "3_000_EMPLOYEES",
-        "3_010_EMPLOYEES_MV",
-        "3_020_EMPLOYEES_SYNONYM",
+        "3_000_0_EMPLOYEES",
+        "3_010_0_EMPLOYEES_MV",
+        "3_020_0_EMPLOYEES_SYNONYM",
       ]);
       expect(sources[2].kind).toBe(CompletionItemKind.Reference);
     });

@@ -54,7 +54,7 @@ class MockCompletionMetadataProvider implements CompletionMetadataProvider {
   public databaseKind: DatabaseKind = "netezza";
   public joinCompletionSettings: JoinCompletionSettings = DEFAULT_JOIN_COMPLETION_SETTINGS;
 
-  private readonly databases = ["BAZA", "JUST_DATA"];
+  private databases = ["BAZA", "JUST_DATA"];
   private readonly schemasByDb = new Map<string, string[]>();
   private readonly tablesByDbSchema = new Map<string, string[]>();
   private readonly viewsByDbSchema = new Map<string, string[]>();
@@ -210,6 +210,10 @@ class MockCompletionMetadataProvider implements CompletionMetadataProvider {
 
   public setDefaultSchema(database: string, schema: string): void {
     this.defaultSchemaByDatabase.set(this.normalize(database), schema);
+  }
+
+  public setDatabases(databases: string[]): void {
+    this.databases = [...databases];
   }
 
   public setSchemas(database: string, schemas: string[]): void {
@@ -958,6 +962,39 @@ DECLARE
         expect.any(String),
         "JUST_DATA",
       );
+    });
+
+    it("lists matching databases before matching active-database tables in FROM root", async () => {
+      metadataProvider.setDatabases(["JUST_DATA", "JUST_DATA_2", "SYSTEM"]);
+      metadataProvider.effectiveDatabase = "JUST_DATA";
+      metadataProvider.effectiveSchema = "PUBLIC";
+      metadataProvider.setSchemas("JUST_DATA", ["PUBLIC", "ADMIN"]);
+      metadataProvider.setTables("JUST_DATA", [
+        "DIMDATE",
+        "JB_CF_GROOM_T",
+        "JB_CF_ILIKE_T",
+        "JB_UI_GRID_1M",
+      ]);
+
+      const items = await complete(
+        "SELECT * FROM J|",
+        CompletionTriggerKind.TriggerCharacter,
+      );
+      const sorted = [...items].sort((left, right) =>
+        String(left.sortText ?? left.label).localeCompare(
+          String(right.sortText ?? right.label),
+        ),
+      );
+
+      expect(
+        sorted.map((item) => [item.label, item.kind, item.detail]),
+      ).toEqual([
+        ["JUST_DATA", CompletionItemKind.Module, "Database"],
+        ["JUST_DATA_2", CompletionItemKind.Module, "Database"],
+        ["JB_CF_GROOM_T", CompletionItemKind.Class, "Table"],
+        ["JB_CF_ILIKE_T", CompletionItemKind.Class, "Table"],
+        ["JB_UI_GRID_1M", CompletionItemKind.Class, "Table"],
+      ]);
     });
 
     it("returns schemas for known database dot completion in FROM context", async () => {

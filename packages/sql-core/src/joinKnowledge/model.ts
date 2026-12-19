@@ -736,8 +736,9 @@ export interface ObjectSortTextInput {
  * 2_<pinOrder><matchRank>_NAME             # manual pin only
  * ```
  *
- * With no active object knowledge the legacy `3_<scope><kind>[_<rank>]_NAME`
- * form is preserved verbatim.
+ * Without active object knowledge the rank is still a fixed single digit
+ * slot (`3_<scope><kind>_<rank>_NAME`): omitting rank 0 made the lexical
+ * sort place rank 1-4 fuzzy matches before a direct prefix match.
  */
 export function buildObjectSortText(input: ObjectSortTextInput): string {
   const rank = Math.max(0, Math.min(9, Math.trunc(input.matchRank)));
@@ -756,5 +757,5 @@ export function buildObjectSortText(input: ObjectSortTextInput): string {
     return `3_${input.scope}${input.kind}_${rank}${String(band).padStart(2, "0")}_${input.name}`;
   }
 
-  return `3_${input.scope}${input.kind}_${rank > 0 ? `${rank}_` : ""}${input.name}`;
+  return `3_${input.scope}${input.kind}_${rank}_${input.name}`;
 }
