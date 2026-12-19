@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-19T19:02:24.375Z",
+  "generatedAt": "2026-12-19T19:55:52.449Z",
   "corpus": {
     "path": "../JustyBase.SqlConformance",
-    "caseCount": 3644
+    "caseCount": 3655
   },
   "revision": "working-tree",
   "totals": {
@@ -14,10 +14,10 @@
       "needs-verification": 0
     },
     "P1": {
-      "pass": 2242,
+      "pass": 2254,
       "fail": 0,
       "not-applicable": 4,
-      "needs-verification": 1
+      "needs-verification": 0
     },
     "P2": {
       "pass": 314,
@@ -75,10 +75,10 @@
         "needs-verification": 0
       },
       "P1": {
-        "pass": 27,
+        "pass": 28,
         "fail": 0,
         "not-applicable": 0,
-        "needs-verification": 1
+        "needs-verification": 0
       },
       "P2": {
         "pass": 0,
@@ -135,7 +135,7 @@
         "needs-verification": 0
       },
       "P1": {
-        "pass": 1310,
+        "pass": 1321,
         "fail": 0,
         "not-applicable": 0,
         "needs-verification": 0
