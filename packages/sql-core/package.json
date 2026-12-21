@@ -114,6 +114,6 @@
   },
   "dependencies": {
     "@justybase/contracts": "*",
-    "chevrotain": "^13.2.0"
+    "chevrotain": "^13.4.0"
   }
 }
