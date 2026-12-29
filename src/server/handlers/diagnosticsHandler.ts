@@ -36,7 +36,6 @@ import { LspSchemaProvider } from "../lspSchemaProvider";
 import type { MetadataBridge } from "../metadataBridge";
 import {
   isDiagnosticsSuperseded,
-  nextDiagnosticsGeneration,
   toDiagnostic,
 } from "../diagnosticsUtils";
 
@@ -81,15 +80,19 @@ export function createDiagnosticsHandler(
   const lintTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const diagnosticsGeneration = new Map<string, number>();
 
+  // A reopened URI can have the same document version as an outstanding request.
+  let sequence = 0;
   const scheduleDiagnostics = (document: TextDocument): void => {
     clearScheduledDiagnostics(document.uri);
+    const currentGen = ++sequence;
+    diagnosticsGeneration.set(document.uri, currentGen);
     const debounceMs =
       document.lineCount > LSP_LARGE_DIAGNOSTICS_LINE_THRESHOLD
         ? LARGE_SCRIPT_LINT_DEBOUNCE_MS
         : LINT_DEBOUNCE_MS;
     const timer = setTimeout(() => {
       lintTimers.delete(document.uri);
-      void publishDiagnostics(document);
+      void publishDiagnostics(document, currentGen);
     }, debounceMs);
     lintTimers.set(document.uri, timer);
   };
@@ -110,7 +113,7 @@ export function createDiagnosticsHandler(
     diagnosticsGeneration.clear();
   };
 
-  async function publishDiagnostics(document: TextDocument): Promise<void> {
+  async function publishDiagnostics(document: TextDocument, currentGen: number): Promise<void> {
     const sql = document.getText();
     if (
       sql.length > maxTextLength ||
@@ -120,9 +123,8 @@ export function createDiagnosticsHandler(
       return;
     }
     const versionAtStart = document.version;
-    const currentGen = nextDiagnosticsGeneration(
-      diagnosticsGeneration,
-      document.uri,
+    const superseded = (): boolean => isDiagnosticsSuperseded(
+      diagnosticsGeneration, document.uri, currentGen, document.version, versionAtStart,
     );
     const timer = createPerformanceTimer("lsp.request.diagnostics", {
       payloadSize: sql.length,
@@ -136,6 +138,10 @@ export function createDiagnosticsHandler(
       // optional enrichment of a diagnostics result, never a reason to leak an
       // unhandled rejection out of the debounced timer.
       const initialContext = await metadataBridge.getContext(document.uri);
+      if (superseded()) {
+        logCancelledDiagnostics(connection.console, timer, document.uri);
+        return;
+      }
       const preparedForWarmup = prepareIncrementalValidation({
         databaseKind: initialContext.databaseKind,
         documentUri: document.uri,
@@ -161,21 +167,14 @@ export function createDiagnosticsHandler(
       const metadataEpoch = metadataBridge.getValidationMetadataEpoch(
         document.uri,
       );
-      documentValidationSession.syncMetadataEpoch(document.uri, metadataEpoch);
-
-      if (
-        isDiagnosticsSuperseded(
-          diagnosticsGeneration,
-          document.uri,
-          currentGen,
-          document.version,
-          versionAtStart,
-        )
-      ) {
+      if (superseded()) {
         logCancelledDiagnostics(connection.console, timer, document.uri);
         return;
       }
 
+      documentValidationSession.syncMetadataEpoch(document.uri, metadataEpoch);
+      const stale = (): boolean => superseded()
+        || metadataBridge.getValidationMetadataEpoch(document.uri) !== metadataEpoch;
       const schemaProvider = new LspSchemaProvider(
         metadataBridge,
         document.uri,
@@ -220,15 +219,7 @@ export function createDiagnosticsHandler(
         pipelineResult.dirtyIndices ??
         validationState.nextIndex.statements.map((statement) => statement.index);
 
-      if (
-        isDiagnosticsSuperseded(
-          diagnosticsGeneration,
-          document.uri,
-          currentGen,
-          document.version,
-          versionAtStart,
-        )
-      ) {
+      if (stale()) {
         logCancelledDiagnostics(connection.console, timer, document.uri);
         return;
       }
@@ -245,7 +236,22 @@ export function createDiagnosticsHandler(
         document.uri,
         validationState.nextIndex,
       );
-      connection.sendDiagnostics({ uri: document.uri, diagnostics });
+      // Delay only parser errors adjacent to a dangling qualifier. Retain the
+      // full statement cache and publish without re-parsing after a short pause.
+      const immediate = diagnostics.filter((diagnostic) => {
+        if (!String(diagnostic.code).startsWith("PAR")) return true;
+        const offset = document.offsetAt(diagnostic.range.start);
+        const nearby = sql.slice(Math.max(0, offset - 32), offset + 1);
+        return !/[\w"`\]]\.[ \t]*.?$/.test(nearby);
+      });
+      connection.sendDiagnostics({ uri: document.uri, diagnostics: immediate });
+      if (immediate.length !== diagnostics.length) {
+        const delayed = setTimeout(() => {
+          lintTimers.delete(document.uri);
+          if (!stale()) connection.sendDiagnostics({ uri: document.uri, diagnostics });
+        }, 800);
+        lintTimers.set(document.uri, delayed);
+      }
 
       const event = timer.finish({
         result: "ok",

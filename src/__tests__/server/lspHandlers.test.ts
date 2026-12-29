@@ -504,6 +504,34 @@ describe('diagnosticsHandler', () => {
         expect(connection.sendDiagnostics).toHaveBeenCalledTimes(2);
     });
 
+    it.each(['edit', 'reopen', 'oversize'])('invalidates pending diagnostics immediately on %s', async mode => {
+        let finish!: (value: typeof context) => void;
+        const warmValidationCache = jest.fn().mockImplementationOnce(() =>
+            new Promise(resolve => { finish = resolve; })).mockResolvedValue(context);
+        const { connection, handler } = setup({ warmValidationCache, limits: { maxTextLength: 20, maxLineCount: 10 } });
+        const uri = 'file:///pending.sql';
+        handler.scheduleDiagnostics(sqlDocument(uri, 'SELECT 1', 1));
+        await settle();
+        if (mode === 'reopen') handler.onDocumentClosed(uri);
+        handler.scheduleDiagnostics(sqlDocument(uri, mode === 'oversize' ? 'SELECT ' + '1'.repeat(30) : 'SELECT 2', 1));
+        if (mode !== 'edit') await settle();
+        finish(context);
+        await drain();
+        expect(connection.sendDiagnostics).toHaveBeenCalledTimes(mode === 'edit' ? 0 : 1);
+        handler.dispose();
+    });
+
+    it('publishes the full dangling qualifier error after typing stops', async () => {
+        const { connection, handler } = setup();
+        handler.scheduleDiagnostics(sqlDocument('file:///typing.sql', 'SELECT c. FROM CUSTOMERS c'));
+        await settle();
+        const calls = connection.sendDiagnostics.mock.calls;
+        expect(calls).toHaveLength(1);
+        await settle(900);
+        expect(calls).toHaveLength(2);
+        expect(calls[1][0].diagnostics.length).toBeGreaterThan(calls[0][0].diagnostics.length);
+    });
+
     it('supersedes an older publish that resolves after a newer document version', async () => {
         const deferreds: Array<{ resolve: (value: typeof context) => void }> = [];
         const warmValidationCache = jest.fn(() => new Promise(resolve => {
