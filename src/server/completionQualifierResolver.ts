@@ -148,6 +148,8 @@ export class CompletionQualifierResolver {
       return filteredColumns;
     }
 
+    if (columns.length > 0) return [];
+
     const contextualPathItems =
       await this.pathResolver.resolveDotPathFallbackCompletions(requestContext);
     if (contextualPathItems.length > 0) {

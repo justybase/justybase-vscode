@@ -205,7 +205,7 @@ export function toScopedColumnItems(
 
   for (const scoped of scopedColumns) {
     const columnUpper = scoped.column.toUpperCase();
-    const matchRank = getCompletionMatchRank(scoped.column, typedPrefix) ?? 9;
+    const matchRank = columnMatchRank(scoped.column, typedPrefix) ?? 9;
     // The usage band follows the match rank: learned usage reorders columns
     // only among equally good prefix matches.
     const sortPrefix = `${typedPrefix ? `${matchRank}_` : ""}${columnBandSegment(scoped.usageBand, bandsActive)}`;
@@ -330,24 +330,28 @@ export function toSpecialValueItems(
     });
 }
 
+function columnMatchRank(label: string, prefix: string): number | undefined {
+  if (label.toUpperCase() === prefix.toUpperCase()) return 0;
+  const rank = getCompletionMatchRank(label, prefix);
+  return rank === undefined ? undefined : rank + 1;
+}
+
 export function filterColumnCompletionItems(
   columns: CompletionItem[],
   columnPrefix: string,
   position: Position,
 ): CompletionItem[] {
-  return columns
-    .filter((item) => {
-      const label = typeof item.label === "string" ? item.label : "";
-      return !columnPrefix || matchesPrefix(label, columnPrefix);
-    })
-    .map((item) => {
-      if (!columnPrefix) {
-        return item;
-      }
-      const filteredItem: CompletionItem = { ...item };
-      applyPrefixRange(filteredItem, position, columnPrefix);
-      return filteredItem;
-    });
+  if (!columnPrefix) return columns;
+  const matches: CompletionItem[] = [];
+  for (const item of columns) {
+    const rank = columnMatchRank(item.label, columnPrefix);
+    if (rank === undefined) continue;
+    // Preserve usage and prior ordering within the same match quality.
+    const filteredItem = { ...item, sortText: `${rank}_${item.sortText ?? item.label}` };
+    applyPrefixRange(filteredItem, position, columnPrefix);
+    matches.push(filteredItem);
+  }
+  return matches;
 }
 
 export function applyPrefixRange(

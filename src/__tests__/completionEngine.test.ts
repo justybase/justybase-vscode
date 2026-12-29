@@ -6392,7 +6392,14 @@ SELECT M.| FROM MIXED M`);
       },
     ];
 
-    const setupDialect = (dialect: MatrixDialect): void => {
+    type TypingDialect = Omit<MatrixDialect, "lateralSql" | "lateralColumns" | "quotedAlias">;
+    const typingDialects: TypingDialect[] = [
+      ...DIALECTS,
+      { kind: "netezza", database: "BAZA", table: "ORDERS", columns: ["ID", "TOTAL", "STATUS"],
+        qualified: "ORDERS" },
+    ];
+
+    const setupDialect = (dialect: TypingDialect): void => {
       metadataProvider.databaseKind = dialect.kind;
       metadataProvider.effectiveDatabase = dialect.database;
       metadataProvider.setTables(dialect.database, [dialect.table], dialect.schema);
@@ -6403,6 +6410,40 @@ SELECT M.| FROM MIXED M`);
         dialect.schema,
       );
     };
+
+    describe.each(typingDialects)("typing in $kind", (dialect) => {
+      const source = dialect.qualified;
+      const contexts = [
+        "SELECT @ FROM " + source + " o",
+        "SELECT * FROM " + source + " o WHERE @",
+        "SELECT * FROM " + source + " o ORDER BY @",
+        "SELECT * FROM " + source + " o GROUP BY @",
+        "SELECT * FROM " + source + " o JOIN " + source + " b ON @",
+        "SELECT * FROM " + source + " o WHERE ( @ )",
+        "SELECT COUNT(@) FROM " + source + " o",
+        "SELECT * FROM " + source + " o WHERE 1 = 1 AND @",
+        "SELECT * FROM " + source + " o WHERE 1 = 1 OR @",
+        "SELECT * FROM " + source + " o WHERE 1 = @",
+      ];
+      it.each(contexts)("ranks edits in %s", async (sql) => {
+        setupDialect(dialect);
+        const [, total, status] = dialect.columns;
+        const names = [total, total + "_AMOUNT", "A_" + total, status];
+        metadataProvider.setColumns(dialect.database, dialect.table, names, dialect.schema);
+        for (const prefix of ["t", "to", "tot", "total", "zzzz"]) {
+          const items = await complete(sql.replace("@", "o." + prefix + "|"));
+          const sorted = items.slice().sort((a, b) => (a.sortText ?? a.label).localeCompare(b.sortText ?? b.label));
+          if (prefix === "zzzz") {
+            expect(sorted).toHaveLength(0);
+          } else {
+            expect(sorted[0]?.label).toBe(total);
+            expect(labels(sorted)).not.toContain(status);
+            expect(new Set(labels(sorted)).size).toBe(sorted.length);
+            expect(sorted[0]?.textEdit?.newText).toBe(total);
+          }
+        }
+      });
+    });
 
     it.each(DIALECTS)(
       "completes schema-qualified objects and partial names in FROM ($kind)",
