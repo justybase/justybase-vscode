@@ -1074,6 +1074,8 @@ export class MetadataBridge {
       name?: unknown;
       type?: unknown;
       description?: unknown;
+      isNotNull?: unknown;
+      joinReferences?: unknown;
       isPk?: unknown;
       isFk?: unknown;
     };
@@ -1088,10 +1090,23 @@ export class MetadataBridge {
         typeof item.description === "string"
           ? item.description.trim() || undefined
           : undefined,
+      isNotNull: typeof item.isNotNull === "boolean" ? item.isNotNull : undefined,
+      joinReferences: Array.isArray(item.joinReferences)
+        ? item.joinReferences.filter(isColumnReference) : undefined,
       isPk: typeof item.isPk === "boolean" ? item.isPk : undefined,
       isFk: typeof item.isFk === "boolean" ? item.isFk : undefined,
     }];
   }
+}
+
+function isColumnReference(value: unknown): value is NonNullable<MetadataColumnItem["joinReferences"]>[number] {
+  if (!value || typeof value !== "object") return false;
+  const ref = value as Record<string, unknown>;
+  return ["fromSchema", "fromTable", "fromColumn", "toSchema", "toTable", "toColumn"]
+    .every(key => typeof ref[key] === "string")
+    && ["fromDatabase", "toDatabase", "constraintName"]
+      .every(key => ref[key] === undefined || typeof ref[key] === "string")
+    && (ref.ordinalPosition === undefined || Number.isSafeInteger(ref.ordinalPosition));
 }
 
 function isFullyQualifiedReference(

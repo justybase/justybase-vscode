@@ -221,6 +221,7 @@ export interface MetadataObjectItem {
 }
 
 export interface MetadataColumnItem {
+  isNotNull?: boolean;
   name: string;
   type?: string;
   description?: string;

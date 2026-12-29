@@ -167,6 +167,11 @@ describe("MetadataBridge list cache", () => {
   });
 
   it("uses extension-host cached table info for cache-only completion", async () => {
+    const reference = {
+      fromSchema: schema, fromTable: "Tabela1", fromColumn: "ID",
+      toSchema: schema, toTable: "Parent", toColumn: "ID",
+      constraintName: "FK_PARENT", ordinalPosition: 1,
+    };
     sendRequest.mockImplementation(async (params) => {
       if (params.kind === "context") {
         return { connectionName: "CONN" };
@@ -177,7 +182,7 @@ describe("MetadataBridge list cache", () => {
           table: "Tabela1",
           database: db,
           schema,
-          columns: [{ name: "ID", type: "INTEGER" }],
+          columns: [{ name: "ID", type: "INTEGER", isNotNull: false, joinReferences: [null, {}, reference] }],
         };
       }
       return null;
@@ -189,7 +194,7 @@ describe("MetadataBridge list cache", () => {
         requestSource: "completion",
       }),
     ).resolves.toEqual([
-      { name: "ID", type: "INTEGER", description: undefined, isPk: undefined, isFk: undefined },
+      { name: "ID", type: "INTEGER", isNotNull: false, joinReferences: [reference] },
     ]);
     expect(sendRequest.mock.calls.map(([params]) => params.kind)).toEqual([
       "context",

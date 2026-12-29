@@ -6,6 +6,7 @@ import {
   MarkupKind,
   Position,
 } from "vscode-languageserver/node";
+import type { MetadataColumnItem } from "../lsp/protocol";
 import type { MetadataBridge } from "./metadataBridge";
 import type { AliasInfo } from "../providers/types";
 import type { SqlColumnIdentity } from "@justybase/sql-core/validation/columnIdentity";
@@ -28,6 +29,15 @@ function getUniqueAliasTableBindings(
     unique.push(binding);
   }
   return unique;
+}
+
+function appendColumnMetadata(lines: string[], column: MetadataColumnItem): void {
+  if (column.isNotNull !== undefined) lines.push(column.isNotNull ? "NOT NULL" : "Nullable");
+  const keys: string[] = [];
+  if (column.isPk) keys.push("Primary key");
+  if (column.isFk || column.joinReferences?.length) keys.push("Foreign key");
+  if (keys.length) lines.push(keys.join(" · "));
+  appendColumnDescriptionLine(lines, column.description);
 }
 
 function appendColumnDescriptionLine(
@@ -479,7 +489,7 @@ export async function provideHoverWithTarget(
       }
       const pathStr = deps.formatObjectPath(database, aliasRef.schema, aliasRef.table);
       markdownLines.push(`${qualifier} → \`${pathStr}\``);
-      appendColumnDescriptionLine(markdownLines, matchedColumn.description);
+      appendColumnMetadata(markdownLines, matchedColumn);
     } else {
       const pathStr = deps.formatObjectPath(database, aliasRef.schema, aliasRef.table);
       markdownLines.push(`${qualifier} → \`${pathStr}\``);
@@ -517,11 +527,7 @@ export async function provideHoverWithTarget(
   if (uniqueBindings.length > 0) {
     const columnMatches: Array<{
       binding: AliasInfo;
-      column: {
-        name: string;
-        type?: string;
-        description?: string;
-      };
+      column: MetadataColumnItem;
     }> = [];
 
     for (const binding of uniqueBindings) {
@@ -565,7 +571,7 @@ export async function provideHoverWithTarget(
         binding.table,
       );
       markdownLines.push(`→ \`${pathStr}\``);
-      appendColumnDescriptionLine(markdownLines, matchedColumn.description);
+      appendColumnMetadata(markdownLines, matchedColumn);
 
       return {
       targetKind: "column",

@@ -1490,6 +1490,7 @@ function mapColumns(items: ColumnMetadata[]): MetadataColumnItem[] {
       name,
       type: normalizeName(item.FORMAT_TYPE || item.detail),
       description: normalizeName(rawDescription),
+      isNotNull: item.isNotNull,
       isPk: item.isPk,
       isFk: item.isFk,
       joinReferences: item.joinReferences,

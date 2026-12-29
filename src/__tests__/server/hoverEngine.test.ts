@@ -24,7 +24,7 @@ const SQL_DOUBLEDOT = "SELECT * FROM JUST_DATA_2..FACT_SALES_2 T1";
 const SQL_WITH_WHERE = "SELECT * FROM JUST_DATA_2.ADMIN.FACT_SALES_2 T1 WHERE T1.PRODUCT_ID IS NOT NULL";
 
 const COLUMNS_FACT_SALES = [
-  { name: "PRODUCT_ID", type: "INTEGER", description: "Foreign key to DIMPRODUCT" },
+  { name: "PRODUCT_ID", type: "INTEGER", isNotNull: true, isFk: true, isPk: true, description: "Foreign key to DIMPRODUCT" },
   { name: "SALES_AMOUNT", type: "DECIMAL(18,2)", description: "Net sales amount" },
 ];
 
@@ -414,6 +414,8 @@ END;`;
       const md = getMarkdown(hover);
       expect(md).toContain("**column** `PRODUCT_ID`");
       expect(md).toContain(": `INTEGER`");
+      expect(md).toContain("NOT NULL");
+      expect(md).toContain("Primary key · Foreign key");
       expect(md).toContain("Description: Foreign key to DIMPRODUCT");
     });
 
