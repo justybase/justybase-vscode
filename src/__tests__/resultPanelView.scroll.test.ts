@@ -1112,6 +1112,11 @@ describe('ResultPanelView Scroll Preservation', () => {
         });
     });
 
+    it('sends an explicit focus request without changing the selected result', () => {
+        provider.focusResultGrid();
+        expect(postedMessages).toEqual([{ command: 'focusGrid' }]);
+    });
+
     describe('triggerCopySelection', () => {
         it('should send copySelection command to webview', () => {
             postedMessages = [];

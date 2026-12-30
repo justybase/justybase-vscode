@@ -4,11 +4,17 @@ import type { CoreCommandsContext } from "../commands/coreCommands";
 import { EditDataProvider } from "../views/editDataProvider";
 
 jest.mock("vscode", () => ({
+  Selection: class {
+    constructor(readonly start: unknown, readonly end: unknown) {}
+  },
+  TextEditorRevealType: { InCenterIfOutsideViewport: 1 },
   commands: {
     registerCommand: jest.fn(),
+    executeCommand: jest.fn(),
   },
   window: {
     activeTextEditor: undefined,
+    visibleTextEditors: [],
     showWarningMessage: jest.fn(),
     showInformationMessage: jest.fn(),
     showQuickPick: jest.fn(),
@@ -17,6 +23,7 @@ jest.mock("vscode", () => ({
     createTextEditorDecorationType: jest.fn(() => ({})),
   },
   workspace: {
+    textDocuments: [],
     openTextDocument: jest.fn(),
   },
   DecorationRangeBehavior: {
@@ -148,6 +155,8 @@ describe("registerCoreCommands", () => {
       } as unknown as CoreCommandsContext["schemaProvider"],
       resultPanelProvider: {
         triggerCopySelection: jest.fn(),
+        focusResultGrid: jest.fn(),
+        getResultOrigin: jest.fn(),
         getPerformanceStatsReport: jest.fn(),
         clearPerformanceStats: jest.fn(),
       } as unknown as CoreCommandsContext["resultPanelProvider"],
@@ -166,6 +175,40 @@ describe("registerCoreCommands", () => {
     expect(command).toBeDefined();
     return command as (...args: unknown[]) => Promise<void>;
   };
+
+  it("focuses the grid after opening the results view", async () => {
+    await getCommand("justybase.results.focusGrid")();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith("netezza.results.focus");
+    expect(ctx.resultPanelProvider.focusResultGrid).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns without moving the caret and reveals a unique positioned error only on request", async () => {
+    const uri = "file:///c:/work.sql";
+    const sql = "SELECT wrong";
+    const document = { uri: { toString: () => uri }, getText: () => "SELECT 1; " + sql, positionAt: (offset: number) => offset };
+    const documents = vscode.workspace.textDocuments as unknown as (typeof document)[];
+    documents.push(document);
+    const editor = { selection: undefined, revealRange: jest.fn() };
+    mockedShowTextDocument.mockResolvedValue(editor);
+    (ctx.resultPanelProvider.getResultOrigin as jest.Mock).mockReturnValue({ uri: "file:///C:/work.sql", sql, position: 8 });
+    try {
+      await getCommand("justybase.results.focusEditor")();
+      expect(editor.selection).toBeUndefined();
+      await getCommand("justybase.results.revealQuery")();
+      expect(editor.selection).toEqual({ start: 17, end: 18 });
+      document.getText = () => sql + "; " + sql;
+      await getCommand("justybase.results.revealQuery")();
+      expect(editor.revealRange).toHaveBeenCalledTimes(1);
+    } finally {
+      documents.pop();
+    }
+  });
+
+  it("does not open a file from an unknown result source", async () => {
+    await getCommand("justybase.results.revealQuery")();
+    expect(mockedOpenTextDocument).not.toHaveBeenCalled();
+    expect(mockedShowTextDocument).not.toHaveBeenCalled();
+  });
 
   it("warns when metadata stats are requested without an active connection", async () => {
     (ctx.connectionManager.getConnectionForExecution as jest.Mock).mockReturnValue(undefined);

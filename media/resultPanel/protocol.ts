@@ -238,6 +238,7 @@ function validateWebviewMessage(message: MessageRecord): boolean {
 
 function validateHostMessage(message: MessageRecord): boolean {
     switch (message.command) {
+        case 'focusGrid':
         case 'saveScrollState':
         case 'refreshView':
         case 'selectAll':

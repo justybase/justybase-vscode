@@ -186,6 +186,7 @@ const hostRules: Record<string, FieldRule> = {
     testBridge: all(stringField('requestId'), stringField('action')),
     setActiveSource: all(stringSource, indexField('activeResultSetIndex'), stringField('executingSourcesJson'), stringField('sourcesJson'), stringField('pinnedSourcesJson')),
     uxPerfSession: booleanField('active'),
+    focusGrid: noPayload,
     saveScrollState: noPayload,
     refreshView: noPayload,
     copySelection: optional('copyFormat', oneOfField('copyFormat', ['tabbed', 'markdown', 'csv', 'csv-semicolon'])),

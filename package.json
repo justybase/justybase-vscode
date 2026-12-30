@@ -1061,6 +1061,18 @@
         "icon": "$(search)"
       },
       {
+        "command": "justybase.results.focusGrid",
+        "title": "JustyBase: Focus Result Grid"
+      },
+      {
+        "command": "justybase.results.focusEditor",
+        "title": "JustyBase: Return to SQL Editor"
+      },
+      {
+        "command": "justybase.results.revealQuery",
+        "title": "JustyBase: Reveal Result Query"
+      },
+      {
         "command": "netezza.resultsSelectAll",
         "title": "Select All Results"
       },
@@ -4951,6 +4963,18 @@
         "key": "ctrl+c",
         "mac": "cmd+c",
         "when": "netezza.resultsHasSelection && netezza.resultsCopyPrimed"
+      },
+      {
+        "command": "justybase.results.focusGrid",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "editorTextFocus && !notebookEditorFocused && (resourceLangId == sql || resourceLangId == mssql || resourceLangId == netezza-sql)"
+      },
+      {
+        "command": "justybase.results.focusEditor",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "focusedView == netezza.results && !netezza.resultsInputFocused"
       },
       {
         "command": "netezza.resultsSelectAll",

@@ -255,6 +255,7 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
     private _messageHandler: ResultPanelMessageHandler;
     private _htmlGenerator?: ResultsHtmlGenerator;
     private _isViewReady: boolean = false;
+    private _pendingGridFocus = false;
     private _resultSyncVersion = 0;
     /** Recovery requests received while another source was active. */
     private _pendingResultSyncSources = new Set<string>();
@@ -682,6 +683,7 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
                     sourceUri: this._stateManager.activeSourceUri,
                 });
                 this._forceHydrate();
+                if (this._pendingGridFocus) this.focusResultGrid();
             } else if (inboundMessage.command === 'webviewFocused') {
                 this._setResultsFocusContext(true);
             } else if (inboundMessage.command === 'webviewBlurred') {
@@ -777,6 +779,25 @@ export class ResultPanelView implements vscode.WebviewViewProvider {
   public triggerCopySelection() {
     const copyFormat = vscode.workspace.getConfiguration('justybase.results').get<string>('copyFormat', 'markdown') as 'tabbed' | 'markdown' | 'csv' | 'csv-semicolon';
     this._postMessageToWebview({ command: 'copySelection', copyFormat });
+  }
+
+  /** Focus the grid only on explicit request, including first webview startup. */
+  public focusResultGrid(): void {
+    this._pendingGridFocus = !this._isViewReady;
+    if (this._isViewReady) this._postMessageToWebview({ command: 'focusGrid' });
+  }
+
+  /** Resolve the selected execution to the editor that submitted it. */
+  public getResultOrigin(): { uri: string; sql: string; position?: number } | undefined {
+    const source = this._stateManager.activeSourceUri;
+    if (!source) return undefined;
+    const index = this._stateManager.getActiveResultSetIndex(source) ?? 0;
+    const result = this._stateManager.getWorkspaceResults(source)[index];
+    return {
+        uri: this._stateManager.getDocumentUri(source),
+        sql: result?.sql || result?.refreshSql || '',
+        position: result?.isError && result.sql ? result.errorDetails?.position : undefined,
+    };
   }
 
   public triggerSelectAll() {

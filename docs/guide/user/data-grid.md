@@ -12,6 +12,12 @@ product_version: 3.24.2
 
 The Result Panel is a data exploration workspace, not only a table widget. It virtualizes visible rows, preserves multiple result sets, and makes the scope of a filter or aggregate visible before it runs.
 
+## Move between SQL and results
+
+Press **Ctrl+Alt+J** (**Cmd+Alt+J** on macOS) in the SQL editor to focus the result grid. Use the arrow keys to navigate and **Ctrl+C** (**Cmd+C** on macOS) to copy a selection. Press the same navigation shortcut in the grid to return to the open source editor without changing its selection.
+
+Use **JustyBase: Reveal Result Query** in the Command Palette to select the SQL behind the active result. If the driver supplied a character position for an error, the command selects that location. The command leaves the selection alone when the text has changed or occurs more than once. It only searches the open source document.
+
 ## Core workflow
 
 1. Run a query or batch and select a result-set tab.

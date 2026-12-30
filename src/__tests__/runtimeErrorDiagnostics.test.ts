@@ -26,7 +26,7 @@ function lastCollection(): vscode.DiagnosticCollection {
     return results[results.length - 1]?.value as vscode.DiagnosticCollection;
 }
 
-describe('runtime PostgreSQL error diagnostics', () => {
+describe('runtime SQL error diagnostics', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetRuntimeErrorDiagnostics();
@@ -61,13 +61,22 @@ describe('runtime PostgreSQL error diagnostics', () => {
         expect(diagnostics?.[0]?.range.start.character).toBe(5);
     });
 
-    it('skips errors without a position or from another dialect', () => {
+    it.each(['postgresql', 'netezza', 'db2', 'oracle', 'mysql', 'mssql'])('maps Unicode positions in %s', kind => {
+        const sql = "SELECT '😀', broken";
+        const document = createDocument(sql);
+        setOpenDocuments([document]);
+        const position = Array.from(sql.slice(0, sql.indexOf('broken'))).length + 1;
+        publishRuntimeErrorDiagnostic(document.uri.toString(), sql, 'invalid column', { position }, kind);
+        expect(lastCollection().get(document.uri)?.[0].range.start.character).toBe(sql.indexOf('broken'));
+    });
+
+    it('skips errors without a valid position or from an unknown dialect', () => {
         const sql = 'SELECT * FROM items';
         const document = createDocument(sql);
         setOpenDocuments([document]);
 
         publishRuntimeErrorDiagnostic(document.uri.toString(), sql, 'boom', { code: 'P0001' }, 'postgresql');
-        publishRuntimeErrorDiagnostic(document.uri.toString(), sql, 'boom', { code: '42601', position: 1 }, 'netezza');
+        publishRuntimeErrorDiagnostic(document.uri.toString(), sql, 'boom', { code: '42601', position: 1 }, 'unknown');
         publishRuntimeErrorDiagnostic(document.uri.toString(), sql, 'boom', { code: '42601', position: 500 }, 'postgresql');
 
         expect(vscode.languages.createDiagnosticCollection).not.toHaveBeenCalled();

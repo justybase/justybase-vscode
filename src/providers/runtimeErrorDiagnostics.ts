@@ -3,7 +3,7 @@ import type { DatabaseErrorDetails } from '@justybase/contracts';
 import { SqlParser } from '../sql/sqlParser';
 
 /**
- * Runtime-error diagnostics for a failed PostgreSQL statement.
+ * Runtime-error diagnostics for a failed SQL statement.
  *
  * Static validation owns the `netezza-sql-linter` collection. Runtime errors
  * use a separate collection so the next automatic lint pass cannot delete the
@@ -11,7 +11,23 @@ import { SqlParser } from '../sql/sqlParser';
  * entry because the submitted SQL no longer matches the buffer.
  */
 
-const DIAGNOSTIC_SOURCE = 'PostgreSQL';
+const SOURCES = new Map([
+    ['postgresql', 'PostgreSQL'], ['netezza', 'Netezza'], ['oracle', 'Oracle'],
+    ['db2', 'Db2'], ['mysql', 'MySQL'], ['mssql', 'SQL Server'],
+]);
+
+/** Convert one-based backend character positions to UTF-16 offsets for VS Code. */
+export function runtimeErrorSpan(sql: string, position?: number): [number, number] | undefined {
+    if (position === undefined || !Number.isSafeInteger(position) || position < 1 || position > sql.length + 1) return undefined;
+    let offset = 0;
+    let current = 1;
+    for (const character of sql) {
+        if (current === position) return [offset, offset + character.length];
+        offset += character.length;
+        current++;
+    }
+    return current === position ? [offset, offset] : undefined;
+}
 
 let collection: vscode.DiagnosticCollection | undefined;
 
@@ -64,7 +80,7 @@ function formatDiagnosticMessage(message: string, details: DatabaseErrorDetails 
 }
 
 /**
- * Publishes one diagnostic for a PostgreSQL server error that carried a
+ * Publishes one diagnostic for a supported database error that carried a
  * one-based character position. Errors without a position (transport errors,
  * PL/pgSQL runtime errors whose only locator is `CONTEXT`) are left to the
  * result panel.
@@ -77,10 +93,9 @@ export function publishRuntimeErrorDiagnostic(
     databaseKind: string,
     statementIndex?: number,
 ): void {
-    if (databaseKind !== 'postgresql') return;
-    const position = details?.position;
-    if (position === undefined || !Number.isFinite(position) || position < 1) return;
-    if (position > sql.length + 1) return;
+    const source = SOURCES.get(databaseKind);
+    const span = runtimeErrorSpan(sql, details?.position);
+    if (!source || !span) return;
 
     const document = vscode.workspace.textDocuments.find(
         candidate => candidate.uri.toString() === documentUri,
@@ -89,14 +104,14 @@ export function publishRuntimeErrorDiagnostic(
     const statementOffset = locateSqlOffset(document, sql, databaseKind, statementIndex);
     if (statementOffset === undefined) return;
 
-    const startOffset = statementOffset + position - 1;
-    const endOffset = Math.min(startOffset + 1, statementOffset + sql.length);
+    const startOffset = statementOffset + span[0];
+    const endOffset = statementOffset + span[1];
     const diagnostic = new vscode.Diagnostic(
         new vscode.Range(document.positionAt(startOffset), document.positionAt(endOffset)),
         formatDiagnosticMessage(message, details),
         vscode.DiagnosticSeverity.Error,
     );
-    diagnostic.source = DIAGNOSTIC_SOURCE;
+    diagnostic.source = source;
     if (details?.code) {
         diagnostic.code = details.code;
     }
@@ -106,7 +121,7 @@ export function publishRuntimeErrorDiagnostic(
 /** Clears the runtime error for a document, for example after a successful run. */
 export function clearRuntimeErrorDiagnostic(documentUri: string): void {
     // Do not create the collection just to clear it: most executions never
-    // publish a PostgreSQL error, and minimal test harnesses mock only the
+    // publish a positioned error, and minimal test harnesses mock only the
     // commands they exercise.
     collection?.delete(vscode.Uri.parse(documentUri));
 }

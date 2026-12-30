@@ -405,6 +405,7 @@ export type ResultPanelHostToWebviewMessage =
       uxTraceId?: string;
     }
   | { command: 'uxPerfSession'; active: boolean }
+  | { command: 'focusGrid' }
   | { command: 'saveScrollState' }
   | { command: 'refreshView' }
   | { command: 'copySelection'; copyFormat?: 'tabbed' | 'markdown' | 'csv' | 'csv-semicolon' }
@@ -684,6 +685,7 @@ export const RESULT_PANEL_HOST_TO_WEBVIEW_COMMANDS = ['exploreOperationResult','
   'testBridge',
   'setActiveSource',
   'uxPerfSession',
+  'focusGrid',
   'saveScrollState',
   'refreshView',
   'copySelection',

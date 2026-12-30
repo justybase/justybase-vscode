@@ -8,6 +8,24 @@ async function settleLayout(page: Page): Promise<void> {
   });
 }
 
+test('focus grid command supports keyboard navigation without stealing modal focus', async ({ page }) => {
+  await page.goto('/test-harness/shared-data-grid.html?profile=panel', { waitUntil: 'networkidle' });
+  const grid = page.locator('.ui-result-grid .ui-data-grid-scroll');
+  await expect(grid).toHaveAccessibleName(/Data grid with .* rows/);
+  const focusGrid = () => page.evaluate(() => {
+    window.dispatchEvent(new MessageEvent('message', { data: { command: 'focusGrid' } }));
+    return new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  });
+  await focusGrid();
+  await expect(grid).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(grid).toBeFocused();
+  await page.getByRole('button', { name: 'Open filter for AMOUNT' }).click();
+  await expect(page.getByRole('dialog', { name: 'Filter AMOUNT' })).toBeVisible();
+  await focusGrid();
+  await expect(grid).not.toBeFocused();
+});
+
 test('column filter dialog stays inside a short result panel', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
   await page.goto('/test-harness/shared-data-grid.html?profile=panel', { waitUntil: 'networkidle' });

@@ -1713,6 +1713,13 @@ export class SharedResultPanelController {
             case 'databaseGroupingPreviewResult':
             case 'saveEdits':
                 break;
+            case 'focusGrid':
+                requestAnimationFrame(() => {
+                    if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+                    const grid = document.querySelector<HTMLElement>('.ui-result-grid .ui-data-grid-scroll');
+                    grid?.focus({ preventScroll: true });
+                });
+                break;
             case 'selectAll':
                 // The shared grid owns select-all via its keyboard handling.
                 break;

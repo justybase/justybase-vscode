@@ -8,6 +8,8 @@ import { ConnectionManager } from '../core/connectionManager';
 import { MetadataCache } from '../metadataCache';
 import { computeRefreshDurationP95 } from '../metadata/cacheStats';
 import { SchemaProvider } from '../providers/schemaProvider';
+import { runtimeErrorSpan } from '../providers/runtimeErrorDiagnostics';
+import { normalizeUriKey } from '../core/uriUtils';
 import { ResultPanelView } from '../views/resultPanelView';
 import { LoginPanel } from '../views/loginPanel';
 import { SettingsView } from '../views/settingsView';
@@ -121,6 +123,29 @@ export function registerStartupCommands(ctx: StartupCommandsContext): vscode.Dis
             vscode.window.showInformationMessage(`JustyBase CodeLens: ${newValue ? 'ON' : 'OFF'}`);
         }),
     ];
+}
+
+async function focusQueryEditor(panel: ResultPanelView, revealQuery: boolean): Promise<void> {
+    const origin = panel.getResultOrigin();
+    const document = origin && vscode.workspace.textDocuments.find(candidate =>
+        normalizeUriKey(candidate.uri.toString()) === normalizeUriKey(origin.uri));
+    if (!document) {
+        void vscode.window.showWarningMessage('The SQL editor for this result is no longer open.');
+        return;
+    }
+    const visible = vscode.window.visibleTextEditors.find(editor => editor.document === document);
+    const editor = await vscode.window.showTextDocument(document, { viewColumn: visible?.viewColumn, preserveFocus: false });
+    if (!revealQuery) return;
+    const text = document.getText();
+    const sql = origin.sql;
+    const start = sql ? text.indexOf(sql) : -1;
+    if (start < 0 || text.lastIndexOf(sql) !== start) {
+        void vscode.window.showInformationMessage('Cannot uniquely locate this query in the current SQL document.');
+        return;
+    }
+    const [from, to] = runtimeErrorSpan(sql, origin.position) ?? [0, sql.length];
+    editor.selection = new vscode.Selection(document.positionAt(start + from), document.positionAt(start + to));
+    editor.revealRange(editor.selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 }
 
 export function registerCoreCommands(ctx: CoreCommandsContext): vscode.Disposable[] {
@@ -860,6 +885,13 @@ export function registerCoreCommands(ctx: CoreCommandsContext): vscode.Disposabl
         vscode.commands.registerCommand('netezza.uxPerf.openLog', async () => {
             await getUxPerfSession().openLog();
         }),
+
+        vscode.commands.registerCommand('justybase.results.focusGrid', async () => {
+            await vscode.commands.executeCommand('netezza.results.focus');
+            resultPanelProvider.focusResultGrid();
+        }),
+        vscode.commands.registerCommand('justybase.results.focusEditor', () => focusQueryEditor(resultPanelProvider, false)),
+        vscode.commands.registerCommand('justybase.results.revealQuery', () => focusQueryEditor(resultPanelProvider, true)),
 
   // Copy selection from results
   vscode.commands.registerCommand('netezza.copySelection', () => {

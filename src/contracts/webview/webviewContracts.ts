@@ -136,6 +136,7 @@ export type ResultPanelOutboundMessage =
         uxTraceId?: string;
     }
     | { command: 'uxPerfSession'; active: boolean }
+    | { command: 'focusGrid' }
     | { command: 'saveScrollState' }
     | { command: 'refreshView' }
     | { command: 'copySelection'; copyFormat?: 'tabbed' | 'markdown' | 'csv' | 'csv-semicolon' }
@@ -389,6 +390,7 @@ export const RESULT_PANEL_OUTBOUND_COMMANDS = [
     'hydrate',
     'setActiveSource',
     'uxPerfSession',
+    'focusGrid',
     'saveScrollState',
     'refreshView',
     'copySelection',

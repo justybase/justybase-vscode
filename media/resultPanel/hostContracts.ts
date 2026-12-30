@@ -350,6 +350,7 @@ interface ResultPanelHostToWebviewMessageMap {
         uxTraceId?: string;
     };
     uxPerfSession: { active: boolean };
+    focusGrid: EmptyPayload;
     saveScrollState: EmptyPayload;
     refreshView: EmptyPayload;
     copySelection: { copyFormat?: 'tabbed' | 'markdown' | 'csv' | 'csv-semicolon' };
@@ -514,7 +515,7 @@ export const RESULT_PANEL_WEBVIEW_TO_HOST_COMMANDS = ['sqlQueueAction', 'openRel
 ] as const satisfies readonly ResultPanelWebviewToHostMessage['command'][];
 
 export const RESULT_PANEL_HOST_TO_WEBVIEW_COMMANDS = ['sqlQueueState',
-    'hydrate', 'testBridge', 'setActiveSource', 'uxPerfSession', 'saveScrollState', 'refreshView',
+    'hydrate', 'testBridge', 'setActiveSource', 'uxPerfSession', 'focusGrid', 'saveScrollState', 'refreshView',
     'copySelection', 'updateCopyFormat', 'updateDefaultExcelFormat', 'selectAll', 'cancelExecution', 'appendRows', 'streamingComplete',
     'switchToResultSet', 'resultFormattingState', 'saveEdits', 'diskBackedActivate', 'rowCountUpdate',
     'rowWindow', 'diskQueryResult', 'databaseAggregationResult', 'databaseFilterValuesResult',
