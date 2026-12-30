@@ -40,6 +40,20 @@ describe("tableQualificationResolver", () => {
     },
   );
 
+  it("does not offer cross-schema SQL006 suggestions when the active schema is unknown", () => {
+    const cache = createCache();
+    cache.setTables("conn1", "DB1.PUBLIC", [
+      { OBJNAME: "ORDERS", SCHEMA: "PUBLIC", label: "ORDERS", objType: "TABLE" },
+    ], new Map([["DB1.PUBLIC.ORDERS", 1]]));
+    const deps = { metadataCache: cache, connectionManager: createConnectionManager() };
+    expect(suggestCachedTableNames(deps, { name: "ORDRES", databaseKind: "postgresql" })).toEqual([]);
+
+    cache.setTables("conn1", "DB1.DB1", [
+      { OBJNAME: "orders", SCHEMA: "DB1", label: "orders", objType: "TABLE" },
+    ], new Map([["DB1.DB1.orders", 1]]));
+    expect(suggestCachedTableNames(deps, { name: "ordres", databaseKind: "mysql" })).toEqual(["`orders`"]);
+  });
+
   it("qualifies unqualified table names with the cached schema", () => {
     const cache = createCache();
     cache.setDatabases("conn1", [{ DATABASE: "DB1" }]);

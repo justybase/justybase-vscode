@@ -35,6 +35,10 @@ describe("NetezzaSqlSemanticValidator", () => {
     expect(suggestion("")?.toUpperCase()).toBe("O");
     expect(suggestion(' JOIN DB."PUBLIC".ORDERS b ON b.ORDER_ID = o.ORDER_ID')).toBeUndefined();
     expect(suggestion(' JOIN DB."PUBLIC".OTHER b ON b.ID = o.ORDER_ID')).toBeUndefined();
+    expect(
+      validator.validate('SELECT x.ORDER_ID FROM DB."PUBLIC".ORDERS')
+        .errors.find(error => error.code === "SQL003")?.suggestedFix,
+    ).toBe("ORDERS");
     const partial = validator.validate('SELECT OTHER_COL' + from + ' JOIN DB."PUBLIC".OTHER b ON b.ID = o.ORDER_ID');
     expect(partial.errors.some(error => error.code === "SQL004" && error.message.includes("OTHER_COL"))).toBe(false);
   });

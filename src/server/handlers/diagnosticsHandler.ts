@@ -173,10 +173,6 @@ export function createDiagnosticsHandler(
       }
 
       documentValidationSession.syncMetadataEpoch(document.uri, metadataEpoch);
-      const stale = (): boolean => {
-        if (superseded()) return true;
-        return metadataBridge.getValidationMetadataEpoch(document.uri) !== metadataEpoch;
-      };
       const schemaProvider = new LspSchemaProvider(
         metadataBridge,
         document.uri,
@@ -227,7 +223,14 @@ export function createDiagnosticsHandler(
         pipelineResult.dirtyIndices ??
         validationState.nextIndex.statements.map((statement) => statement.index);
 
-      if (stale()) {
+      if (superseded()) {
+        logCancelledDiagnostics(connection.console, timer, document.uri);
+        return;
+      }
+      if (metadataBridge.getValidationMetadataEpoch(document.uri) !== metadataEpoch) {
+        // Metadata advanced while this pass was running. Re-run instead of
+        // silently dropping diagnostics or committing them under a stale epoch.
+        scheduleDiagnostics(document);
         logCancelledDiagnostics(connection.console, timer, document.uri);
         return;
       }
@@ -256,7 +259,10 @@ export function createDiagnosticsHandler(
       if (immediate.length !== diagnostics.length) {
         const delayed = setTimeout(() => {
           lintTimers.delete(document.uri);
-          if (!stale()) connection.sendDiagnostics({ uri: document.uri, diagnostics });
+          // Parser diagnostics are independent of metadata epoch; never drop
+          // the delayed completion of the already-published set after a
+          // metadata refresh. Only a newer edit/close may cancel it.
+          if (!superseded()) connection.sendDiagnostics({ uri: document.uri, diagnostics });
         }, 800);
         lintTimers.set(document.uri, delayed);
       }

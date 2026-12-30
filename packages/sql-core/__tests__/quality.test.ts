@@ -52,6 +52,23 @@ describe("Netezza sql-core quality", () => {
     expect(update.issues.filter(issue => issue.ruleId === "NZL006").map(issue => issue.suggestedFix))
       .toEqual([" IS NOT NULL"]);
 
+    const setExpression = engine.analyzeQualityRulesOnly(
+      "UPDATE t SET x = CASE WHEN y = NULL THEN 1 ELSE 0 END, z = NULL",
+    );
+    expect(setExpression.issues.filter(issue => issue.ruleId === "NZL006").map(issue => issue.suggestedFix))
+      .toEqual(["IS NULL"]);
+
+    const nestedUpdate = engine.analyzeQualityRulesOnly(
+      "UPDATE t SET x = (SELECT max(id) FROM u WHERE a = NULL), y = NULL",
+    );
+    expect(nestedUpdate.issues.filter(issue => issue.ruleId === "NZL006").map(issue => issue.suggestedFix))
+      .toEqual(["IS NULL"]);
+
+    const assignmentOnly = engine.analyzeQualityRulesOnly(
+      "UPDATE t SET x = (SELECT max(id) FROM u WHERE a = 1), y = NULL",
+    );
+    expect(assignmentOnly.issues.some(issue => issue.ruleId === "NZL006")).toBe(false);
+
     const emptyIn = engine.analyzeQualityRulesOnly(
       "SELECT ID FROM T WHERE ID IN ()",
     ).issues.find((issue) => issue.ruleId === "NZL008");

@@ -250,6 +250,75 @@ describe("signatureAndCodeActionHandlers code actions", () => {
     ]);
   });
 
+  it("uses the document dialect for SQL004 column quick fixes", async () => {
+    let handler:
+      | ((params: CodeActionParams, token?: { isCancellationRequested: boolean }) => Promise<unknown>)
+      | undefined;
+    const connection = {
+      onCodeAction: jest.fn((callback) => {
+        handler = callback;
+      }),
+      console: {
+        log: jest.fn(),
+        error: jest.fn(),
+      },
+    } as unknown as Connection;
+    const sql = "SELECT orderid FROM orders";
+    const document = TextDocument.create("file:///mysql.sql", "sql", 1, sql);
+    const documents = { get: jest.fn(() => document) };
+    const metadataBridge = {
+      getContext: jest.fn(async () => ({ databaseKind: "mysql" })),
+    };
+    registerCodeActionHandler({
+      connection,
+      documents: documents as never,
+      metadataBridge: metadataBridge as never,
+    });
+
+    const start = sql.indexOf("orderid");
+    const actions = await handler?.(
+      {
+        textDocument: { uri: document.uri },
+        range: {
+          start: { line: 0, character: start },
+          end: { line: 0, character: start + "orderid".length },
+        },
+        context: {
+          diagnostics: [
+            {
+              range: {
+                start: { line: 0, character: start },
+                end: { line: 0, character: start + "orderid".length },
+              },
+              message: "SQL004",
+              code: "SQL004",
+              data: { suggestedFix: "order id" },
+            },
+          ],
+        },
+      },
+      { isCancellationRequested: false },
+    );
+
+    expect(metadataBridge.getContext).toHaveBeenCalledWith(document.uri);
+    expect(actions).toEqual([
+      expect.objectContaining({
+        title: "Did you mean '`order id`'?",
+        edit: {
+          changes: {
+            [document.uri]: [{
+              range: {
+                start: { line: 0, character: start },
+                end: { line: 0, character: start + "orderid".length },
+              },
+              newText: "`order id`",
+            }],
+          },
+        },
+      }),
+    ]);
+  });
+
   it.each(["mssql", "mysql"] as const)(
     "uses the %s lexer for SQL052 sources",
     async (databaseKind) => {

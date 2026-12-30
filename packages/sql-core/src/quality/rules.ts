@@ -448,19 +448,108 @@ const ruleNZL006: DatabaseSqlQualityRule = {
   defaultSeverity: 1,
   check(sql) {
     const results: DatabaseSqlLintIssue[] = [];
-    let assigning = false;
-    const tokens = /\b(?:SET|WHERE|HAVING|ON|RETURNING)\b|;|(?<![!:<>=])(?:<>|!=|=)[\t ]*NULL\b/gi;
-    for (const match of maskSql(sql).matchAll(tokens)) {
+    const masked = maskSql(sql);
+    const tokens = [...masked.matchAll(
+      /<>|<=|>=|!=|:=|=>|==|=|[A-Za-z_][A-Za-z0-9_$]*|[(),;]/g,
+    )];
+    const setClauseByDepth = new Map<number, { expectTarget: boolean }>();
+    const assignmentDepths = new Set<number>();
+    let statementVerb: string | undefined;
+    let depth = 0;
+    let caseDepth = 0;
+
+    for (let index = 0; index < tokens.length; index += 1) {
+      const match = tokens[index];
+      if (!match || match.index === undefined) continue;
       const token = match[0];
-      if (!/^[<!=]/.test(token)) {
-        assigning = token.toUpperCase() === "SET";
+      const start = match.index;
+      const upper = token.toUpperCase();
+
+      if (upper === "(") {
+        depth += 1;
         continue;
       }
-      const start = match.index;
-      const end = start + token.length;
+      if (upper === ")") {
+        setClauseByDepth.delete(depth);
+        assignmentDepths.delete(depth);
+        if (depth > 0) depth -= 1;
+        continue;
+      }
+      if (token === ";") {
+        setClauseByDepth.clear();
+        assignmentDepths.clear();
+        statementVerb = undefined;
+        depth = 0;
+        caseDepth = 0;
+        continue;
+      }
+      if (upper === "CASE") {
+        caseDepth += 1;
+        continue;
+      }
+      if (upper === "END") {
+        if (caseDepth > 0) caseDepth -= 1;
+        continue;
+      }
+
+      if (depth === 0 && /^[A-Za-z_][A-Za-z0-9_$]*$/.test(token)) {
+        if (
+          statementVerb === undefined
+          || ((statementVerb === "WITH" || statementVerb === "EXPLAIN")
+            && ["SELECT", "UPDATE", "INSERT", "MERGE", "DELETE"].includes(upper))
+        ) {
+          statementVerb = upper;
+          if (upper === "UPDATE" || upper === "INSERT" || upper === "MERGE" || upper === "SET") {
+            assignmentDepths.add(depth);
+          }
+        }
+      }
+
+      const clauseState = setClauseByDepth.get(depth);
+      if (
+        clauseState
+        && !clauseState.expectTarget
+        && (upper === "WHERE" || upper === "FROM" || upper === "HAVING"
+          || upper === "RETURNING" || (upper === "WHEN" && caseDepth === 0))
+      ) {
+        setClauseByDepth.delete(depth);
+        continue;
+      }
+      if (upper === "SET" && assignmentDepths.has(depth) && !clauseState) {
+        setClauseByDepth.set(depth, { expectTarget: true });
+        continue;
+      }
+      if (token === ",") {
+        if (clauseState && !clauseState.expectTarget) clauseState.expectTarget = true;
+        continue;
+      }
+
+      if (
+        token !== "=" && token !== "<>" && token !== "!=" && token !== ":="
+      ) {
+        continue;
+      }
+      const next = tokens[index + 1];
+      if (next?.index === undefined) {
+        if (token === "=" || token === ":=") {
+          if (clauseState?.expectTarget) clauseState.expectTarget = false;
+        }
+        continue;
+      }
+      if (token === "=" || token === ":=") {
+        if (clauseState?.expectTarget) {
+          clauseState.expectTarget = false;
+          continue;
+        }
+        if (token === ":=") continue;
+      }
+      if (next[0].toUpperCase() !== "NULL") continue;
+      const gap = masked.slice(start + token.length, next.index);
+      if (!/^[ \t]*$/.test(gap)) continue;
+      const end = next.index + next[0].length;
       // Do not turn SET col = NULL into a predicate or replace a masked comment.
-      if ((assigning && token.startsWith("=")) || sql.slice(start, end) !== token) continue;
-      const fix = token.startsWith("=") ? "IS NULL" : "IS NOT NULL";
+      if (sql.slice(start, end) !== masked.slice(start, end)) continue;
+      const fix = token === "=" ? "IS NULL" : "IS NOT NULL";
       results.push(issue("NZL006", ruleNZL006.description, 1, start, end,
         start > 0 && /\S/.test(sql[start - 1]) ? " " + fix : fix));
     }

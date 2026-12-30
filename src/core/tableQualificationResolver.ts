@@ -145,11 +145,16 @@ export function suggestCachedTableNames(
   const kind = resolveDatabaseKind(deps, connection, request.databaseKind);
   const database = request.database || resolveEffectiveDatabase(deps, connection, request.documentUri);
   if (!database) return [];
-  const schema = request.schema || resolvePreferredSchema(deps, connection, database);
+  const preferredSchema = request.schema || resolvePreferredSchema(deps, connection, database);
+  // Without a known active schema, a bare replacement name could point at an
+  // object from a different schema and still fail SQL006. MySQL uses the
+  // database as its schema, so its resolved database is the safe fallback.
+  const schema = preferredSchema || (kind === "mysql" ? request.database || database : undefined);
+  if (!schema) return [];
   const target = request.name.toUpperCase();
   const matches = new Set<string>();
   for (const object of deps.metadataCache.getObjectsWithSchema(connection, database)) {
-    if (schema && !equalName(schema, object.schema)) continue;
+    if (!equalName(schema, object.schema)) continue;
     const type = object.item.objType ?? object.item.TYPE;
     if (type && !/^(?:TABLE|VIEW|MATERIALIZED VIEW)$/i.test(type)) continue;
     const name = getObjectName(object);

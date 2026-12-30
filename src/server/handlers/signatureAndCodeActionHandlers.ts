@@ -143,17 +143,17 @@ export function registerCodeActionHandler(deps: CodeActionHandlerDeps): void {
             return null;
           }
 
-          const needsDialectAwareJoinFix = params.context.diagnostics.some(
+          const needsDialectAwareFix = params.context.diagnostics.some(
             (diagnostic) => {
               const code =
                 typeof diagnostic.code === "string"
                   ? diagnostic.code
                   : String(diagnostic.code ?? "");
-              return code === "SQL051" || code === "SQL052";
+              return code === "SQL004" || code === "SQL051" || code === "SQL052";
             },
           );
           let databaseKind: DatabaseKind = "netezza";
-          if (needsDialectAwareJoinFix && metadataBridge) {
+          if (needsDialectAwareFix && metadataBridge) {
             const context = await metadataBridge.getContext(document.uri);
             if (isCancellationRequested()) {
               return null;

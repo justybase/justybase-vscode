@@ -532,13 +532,35 @@ describe('diagnosticsHandler', () => {
         expect(calls[1][0].diagnostics.length).toBeGreaterThan(calls[0][0].diagnostics.length);
     });
 
-    it('drops deferred parser errors after a metadata context change', async () => {
+    it('publishes deferred parser errors after a metadata context change', async () => {
         const { connection, handler, metadataBridge } = setup();
         handler.scheduleDiagnostics(sqlDocument('file:///typing.sql', 'SELECT c. FROM CUSTOMERS c'));
         await settle();
         metadataBridge.getValidationMetadataEpoch.mockReturnValue(8);
         await settle(900);
+        expect(connection.sendDiagnostics).toHaveBeenCalledTimes(2);
+        expect(connection.sendDiagnostics.mock.calls[1][0].diagnostics.length)
+            .toBeGreaterThan(connection.sendDiagnostics.mock.calls[0][0].diagnostics.length);
+    });
+
+    it('revalidates instead of dropping diagnostics when metadata advances during a pass', async () => {
+        const { connection, handler, metadataBridge } = setup();
+        const document = sqlDocument('file:///metadata-race.sql', 'SELECT 1');
+        let epoch = 7;
+        metadataBridge.getValidationMetadataEpoch.mockImplementation(() => epoch);
+        connection.workspace.getConfiguration.mockImplementationOnce(async () => {
+            epoch = 8;
+            return null;
+        });
+        handler.scheduleDiagnostics(document);
+        await settle();
+        expect(connection.sendDiagnostics).not.toHaveBeenCalled();
+        await settle();
         expect(connection.sendDiagnostics).toHaveBeenCalledTimes(1);
+        expect(connection.sendDiagnostics).toHaveBeenCalledWith({
+            uri: document.uri,
+            diagnostics: expect.any(Array),
+        });
     });
 
     it('does not warm metadata for an editor closed during context lookup', async () => {

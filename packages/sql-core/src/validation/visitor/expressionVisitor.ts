@@ -474,7 +474,9 @@ export function columnReference(
             matchesColumnIdentifier(host, column.name, columnName, tokens[1]) ||
             matchesColumnIdentifier(host, column.alias, columnName, tokens[1])))
         : [];
-      const alias = matches.length === 1 ? matches[0].alias : undefined;
+      const alias = matches.length === 1
+        ? matches[0].alias ?? matches[0].name
+        : undefined;
       host.addError(
         `Table or alias '${tableName}' not found in scope`,
         tokens[0],
