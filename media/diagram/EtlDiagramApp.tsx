@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import {
-    applyEdgeChanges,
-    applyNodeChanges,
+    EdgeChangeset,
     ReactFlowProvider,
     useReactFlow,
     type Connection,
     type Edge,
-    type EdgeChange,
     type Node,
-    type NodeChange,
+    type OnEdgesChange,
     type OnNodeDrag,
+    type OnNodesChange,
 } from '@xyflow/react';
 import {
     type ConnectionType,
@@ -227,11 +226,12 @@ function EtlCanvas({
     const zoomOut = useCallback(() => { void reactFlow.zoomOut({ duration: 120 }); }, [reactFlow]);
     const resetView = useCallback(() => { void reactFlow.setViewport({ x: 24, y: 24, zoom: 1 }, { duration: 180 }); }, [reactFlow]);
 
-    const handleNodesChange = useCallback((changes: NodeChange[]): void => {
-        setNodes(current => applyNodeChanges(changes, current) as EtlFlowNode[]);
+    const handleNodesChange = useCallback<OnNodesChange>((changes): void => {
+        setNodes(current => changes.applyTo(current) as EtlFlowNode[]);
     }, []);
-    const handleEdgesChange = useCallback((changes: EdgeChange[]): void => {
-        setEdges(current => applyEdgeChanges(changes.filter(change => change.type !== 'remove'), current) as EtlFlowEdge[]);
+    const handleEdgesChange = useCallback<OnEdgesChange>((changes): void => {
+        const kept = new EdgeChangeset(changes.toArray().filter(change => change.type !== 'remove'));
+        setEdges(current => kept.applyTo(current) as EtlFlowEdge[]);
     }, []);
 
     const handleNodeDragStop = useCallback<OnNodeDrag>((event, node, draggedNodes) => {

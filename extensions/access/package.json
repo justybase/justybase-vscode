@@ -79,8 +79,8 @@
         "package": "node ../../scripts/package-optional-vsix.js package"
     },
     "dependencies": {
-        "@duckdb/node-api": "^1.5.0-r.1",
-        "mdb-reader": "^3.2.0"
+        "@duckdb/node-api": "^2.0.1-r.2",
+        "mdb-reader": "^4.0.0"
     },
     "preview": true
 }

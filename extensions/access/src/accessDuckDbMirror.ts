@@ -49,6 +49,7 @@ interface DuckDbResultLike {
     columnName(columnIndex: number): string;
     columnType(columnIndex: number): { toString(): string };
     yieldRowsJs(): AsyncIterableIterator<readonly (readonly unknown[])[]>;
+    closeSync(): void;
 }
 
 interface DuckDbConnectionLike {
@@ -949,7 +950,7 @@ export class AccessDuckDbMirror {
             const result = await connection.stream(translated);
             return {
                 columns: readColumns(result),
-                rowChunks: result.yieldRowsJs(),
+                rowChunks: closeableRows(result),
                 recordsAffected: -1,
             };
         }
@@ -1001,7 +1002,11 @@ export class AccessDuckDbMirror {
         const result = await this.requireRuntimeConnection().stream(
             `SELECT * FROM ${quoteIdentifier(name)} LIMIT 0`,
         );
-        return readColumns(result);
+        try {
+            return readColumns(result);
+        } finally {
+            result.closeSync();
+        }
     }
 
     private async loadTables(session: AccessFileSession, duckdb: DuckDbModule): Promise<void> {
@@ -1187,15 +1192,19 @@ export class AccessDuckDbMirror {
 
     private async readInternalAndReadAll(sql: string): Promise<AccessMirrorResult> {
         const result = await this.requireRuntimeConnection().stream(sql);
-        const rows: unknown[][] = [];
-        for await (const chunk of result.yieldRowsJs()) {
-            rows.push(...chunk.map(row => [...row]));
+        try {
+            const rows: unknown[][] = [];
+            for await (const chunk of result.yieldRowsJs()) {
+                rows.push(...chunk.map(row => [...row]));
+            }
+            return {
+                columns: readColumns(result),
+                rows,
+                recordsAffected: -1,
+            };
+        } finally {
+            result.closeSync();
         }
-        return {
-            columns: readColumns(result),
-            rows,
-            recordsAffected: -1,
-        };
     }
 
     private requireConnection(): DuckDbRuntimeConnection {
@@ -1228,6 +1237,16 @@ function readColumns(result: DuckDbResultLike): AccessMirrorColumn[] {
         name: result.columnName(index),
         type: result.columnType(index).toString(),
     }));
+}
+
+async function* closeableRows(
+    result: DuckDbResultLike,
+): AsyncIterableIterator<readonly (readonly unknown[])[]> {
+    try {
+        yield* result.yieldRowsJs();
+    } finally {
+        result.closeSync();
+    }
 }
 
 function connectionCleanup(instance: DuckDBInstance): void {

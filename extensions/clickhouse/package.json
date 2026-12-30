@@ -66,7 +66,7 @@
         "package": "node ../../scripts/package-optional-vsix.js package"
     },
     "dependencies": {
-        "@clickhouse/client": "^1.23.1"
+        "@clickhouse/client": "^1.26.0"
     },
     "preview": true
 }

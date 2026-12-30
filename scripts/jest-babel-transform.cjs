@@ -22,26 +22,23 @@ const commonJsPreset = [
     {
         targets: { node: 'current' },
         modules: 'commonjs',
-        // Loose CommonJS emits `exports.foo = ...` assignments instead of
-        // non-configurable getters, which keeps `jest.spyOn` working on module
-        // namespaces (matching the previous `ts-jest` output).
-        loose: true,
     },
 ];
 
 const typeScriptPreset = [
     '@babel/preset-typescript',
     {
-        allowDeclareFields: true,
+        // Babel 8 defaults to removing only explicit `import type` declarations;
+        // the codebase also relies on eliding value imports used only in type
+        // positions (matching TypeScript's importsNotUsedAsValues removal).
+        onlyRemoveTypeImports: false,
     },
 ];
 
 const tsxPreset = [
     '@babel/preset-typescript',
     {
-        allExtensions: true,
-        isTSX: true,
-        allowDeclareFields: true,
+        onlyRemoveTypeImports: false,
     },
 ];
 
@@ -56,6 +53,11 @@ const assumptions = {
     // Match TypeScript's `useDefineForClassFields: false` emit for the project's
     // ES2020 target: fields are assigned, not defined.
     setPublicClassFields: true,
+    // Emit mutable `exports.foo = ...` assignments instead of non-configurable
+    // getters, which keeps `jest.spyOn` working on module namespaces (matching
+    // the previous `ts-jest` output and Babel's removed `loose` module mode).
+    constantReexports: true,
+    enumerableModuleMeta: true,
 };
 
 module.exports = {

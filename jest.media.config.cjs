@@ -15,7 +15,7 @@ module.exports = {
     '^.+\\.tsx$': ['babel-jest', babelTransform.tsx],
     '^.+\\.ts$': ['babel-jest', babelTransform.ts],
   },
-  transformIgnorePatterns: ['/node_modules/(?!@tanstack/(?:table-core|store)/)'],
+  transformIgnorePatterns: ['/node_modules/(?!@tanstack/(?:table-core|store)/|@xyflow/(?:react|system)/|d3-[a-z-]+/)'],
   moduleNameMapper: {
     '^(.*/media/.+)\\.js$': '$1',
     '^@justybase/contracts$': '<rootDir>/packages/contracts/src/index.ts',

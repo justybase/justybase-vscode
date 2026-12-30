@@ -9,15 +9,13 @@ import {
     type ReactElement,
 } from 'react';
 import {
-    applyEdgeChanges,
-    applyNodeChanges,
     MarkerType,
     ReactFlowProvider,
     useReactFlow,
     type Connection,
     type Edge,
-    type EdgeChange,
-    type NodeChange,
+    type OnEdgesChange,
+    type OnNodesChange,
 } from '@xyflow/react';
 import { DiagramCanvas } from '../diagram/DiagramCanvas.js';
 import { DiagramInspector } from '../diagram/DiagramInspector.js';
@@ -518,11 +516,11 @@ function QueryBuilderInner({ initialState }: { initialState: VisualQueryBuilderB
         return () => window.clearTimeout(handle);
     }, [clauses, filterColumns, joins, placedTables, searchTerm]);
 
-    const handleNodesChange = useCallback((changes: NodeChange[]): void => {
-        setNodes(current => applyNodeChanges(changes, current) as VisualQueryBuilderFlowNode[]);
+    const handleNodesChange = useCallback<OnNodesChange>((changes): void => {
+        setNodes(current => changes.applyTo(current) as VisualQueryBuilderFlowNode[]);
     }, []);
-    const handleEdgesChange = useCallback((changes: EdgeChange[]): void => {
-        setEdges(current => applyEdgeChanges(changes, current) as VisualQueryBuilderFlowEdge[]);
+    const handleEdgesChange = useCallback<OnEdgesChange>((changes): void => {
+        setEdges(current => changes.applyTo(current) as VisualQueryBuilderFlowEdge[]);
     }, []);
     const handleConnect = useCallback((connection: Connection): void => {
         const sourceColumn = getVisualQueryBuilderColumnFromHandle(connection.sourceHandle);

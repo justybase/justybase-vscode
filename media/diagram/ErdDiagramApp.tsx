@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
-    applyNodeChanges,
-    applyEdgeChanges,
     ReactFlowProvider,
     useReactFlow,
     type Edge,
     type Node,
-    type NodeChange,
-    type EdgeChange,
+    type OnEdgesChange,
+    type OnNodesChange,
     type Viewport,
 } from '@xyflow/react';
 import type { ERDData, RelationshipEdge, TableNode } from '../../src/schema/erdProvider';
@@ -50,8 +48,8 @@ function ErdCanvas({
     data: ERDData;
     nodes: ErdFlowNode[];
     edges: ErdFlowEdge[];
-    onNodesChange: (changes: NodeChange[]) => void;
-    onEdgesChange: (changes: EdgeChange[]) => void;
+    onNodesChange: OnNodesChange;
+    onEdgesChange: OnEdgesChange;
     onNodeClick: (node: Node) => void;
     onEdgeClick: (edge: Edge) => void;
     onNodeDragStop: (node: Node) => void;
@@ -200,12 +198,12 @@ function ErdDiagramInner({ data }: { data: ERDData }): ReactElement {
         saveErdLayout(data, nextPositions, nextViewport);
     }, [data, positions, viewport]);
 
-    const handleNodesChange = useCallback((changes: NodeChange[]): void => {
-        setNodes(current => applyNodeChanges(changes, current) as ErdFlowNode[]);
+    const handleNodesChange = useCallback<OnNodesChange>((changes): void => {
+        setNodes(current => changes.applyTo(current) as ErdFlowNode[]);
     }, []);
 
-    const handleEdgesChange = useCallback((changes: EdgeChange[]): void => {
-        setEdges(current => applyEdgeChanges(changes, current) as ErdFlowEdge[]);
+    const handleEdgesChange = useCallback<OnEdgesChange>((changes): void => {
+        setEdges(current => changes.applyTo(current) as ErdFlowEdge[]);
     }, []);
 
     const handleNodeDragStop = useCallback((node: Node): void => {

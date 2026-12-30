@@ -49,8 +49,8 @@
         "package": "node ../../scripts/package-optional-vsix.js package"
     },
     "dependencies": {
-        "@justybase/spreadsheet-tasks": "3.2.1",
-        "snowflake-sdk": "^2.3.5"
+        "@justybase/spreadsheet-tasks": "3.3.0",
+        "snowflake-sdk": "^3.5.0"
     },
     "preview": true
 }

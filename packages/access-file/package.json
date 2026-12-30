@@ -42,10 +42,10 @@
     "check-types": "node ../../node_modules/@typescript/native/bin/tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "mdb-reader": "^3.2.0"
+    "mdb-reader": "^4.0.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "typescript": "^6.0.0"
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3"
   }
 }
