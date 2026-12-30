@@ -57,6 +57,24 @@ afterEach(() => {
 });
 
 describe('shared VS Code Result Panel adapter', () => {
+    it('focuses the result grid on demand and respects an open dialog', async () => {
+        const controller = new SharedResultPanelController();
+        controller.handleHostMessage(hydrateMessage([{ columns: [{ name: 'id' }], data: [[1]] }]));
+        render(<SharedResultPanelApp controller={controller} />);
+        const grid = screen.getByLabelText(/Data grid with 1 rows/);
+        controller.handleHostMessage({ command: 'focusGrid' });
+        await waitFor(() => expect(grid).toHaveFocus());
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        dialog.tabIndex = 0;
+        document.body.append(dialog);
+        dialog.focus();
+        controller.handleHostMessage({ command: 'focusGrid' });
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        expect(dialog).toHaveFocus();
+        controller.dispose();
+    });
+
     it('renders the empty panel with a stable toolbar identity', () => {
         const controller = new SharedResultPanelController();
         controller.handleHostMessage(hydrateMessage([]));

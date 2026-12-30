@@ -1112,6 +1112,34 @@ describe('ResultPanelView Scroll Preservation', () => {
         });
     });
 
+    it('delivers a queued focus request once after webview startup', () => {
+        const fresh = new ResultPanelView(mockExtensionUri);
+        providers.push(fresh);
+        fresh.focusResultGrid();
+        fresh.resolveWebviewView(mockWebview as unknown as vscode.WebviewView,
+            {} as vscode.WebviewViewResolveContext, {} as vscode.CancellationToken);
+        const receive = mockWebview.webview.onDidReceiveMessage.mock.calls[1][0];
+        receive({ command: 'ready' });
+        receive({ command: 'ready' });
+        expect(postedMessages.filter(message => message.command === 'focusGrid')).toHaveLength(1);
+    });
+
+    it('resolves the selected result query and preserves the driver position', () => {
+        expect(provider.getResultOrigin()).toBeUndefined();
+        const source = 'file:///origin.sql';
+        provider.setActiveSource(source);
+        expect(provider.getResultOrigin()).toEqual({ uri: source, sql: '' });
+        provider.updateResults([
+            { columns: [], data: [], isError: true, sql: 'SELECT bad', errorDetails: { position: 8 } },
+            { columns: [], data: [], refreshSql: 'SELECT 2' },
+        ], source);
+        const receive = mockWebview.webview.onDidReceiveMessage.mock.calls[0][0];
+        receive({ command: 'switchResultSet', sourceUri: source, resultSetIndex: 1 });
+        expect(provider.getResultOrigin()).toEqual({ uri: source, sql: 'SELECT bad', position: 8 });
+        receive({ command: 'switchResultSet', sourceUri: source, resultSetIndex: 2 });
+        expect(provider.getResultOrigin()).toEqual({ uri: source, sql: 'SELECT 2' });
+    });
+
     it('sends an explicit focus request without changing the selected result', () => {
         provider.focusResultGrid();
         expect(postedMessages).toEqual([{ command: 'focusGrid' }]);
