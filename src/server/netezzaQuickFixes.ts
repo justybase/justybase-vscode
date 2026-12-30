@@ -49,6 +49,20 @@ export function buildNetezzaQuickFix(
   const policy = code === "SQL046"
     ? UPDATE_ALIAS_AS_QUICK_FIX
     : EQUALS_NULL_QUICK_FIX;
+  if (code === "NZL006" && documentText !== undefined) {
+    const line = documentText.split(/\r\n|\r|\n/)[range.start.line] ?? "";
+    const fragment = line.slice(range.start.character, range.end.character);
+    const operator = /^(<>|!=|=)[ \t]*NULL$/i.exec(fragment)?.[1];
+    if (operator) {
+      const replacement = operator === "=" ? "IS NULL" : "IS NOT NULL";
+      const before = line.slice(0, range.start.character);
+      const space = /\S$/.test(before) ? " " : "";
+      return {
+        code, title: `Replace ${operator} NULL with ${replacement}`, safety: "safe",
+        fixAllEligible: false, edit: { range, newText: space + replacement },
+      };
+    }
+  }
   let editRange = range;
   if (code === "SQL046" && documentText !== undefined) {
     const lines = documentText.split(/\r\n|\r|\n/);

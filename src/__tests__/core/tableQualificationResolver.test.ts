@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { MetadataCache } from "../../metadataCache";
-import { proposeTableQualification } from "../../core/tableQualificationResolver";
+import { proposeTableQualification, suggestCachedTableNames } from "../../core/tableQualificationResolver";
 import type { ConnectionManager } from "../../core/connectionManager";
 
 jest.mock("vscode");
@@ -25,6 +25,21 @@ function createCache(): MetadataCache {
 }
 
 describe("tableQualificationResolver", () => {
+  it.each(["netezza", "postgresql", "oracle", "db2", "mysql", "mssql"] as const)(
+    "offers cached table typos with dialect quoting and schema isolation for %s", databaseKind => {
+      const cache = createCache();
+      cache.setTables("conn1", "DB1.PUBLIC", [
+        { OBJNAME: "ORDERS", SCHEMA: "PUBLIC", label: "ORDERS", objType: "TABLE" },
+        { OBJNAME: "ORDRES", SCHEMA: "PUBLIC", label: "ORDRES", objType: "PROCEDURE" },
+      ], new Map([["DB1.PUBLIC.ORDERS", 1]]));
+      const deps = { metadataCache: cache, connectionManager: createConnectionManager() };
+      const request = { name: "ORDRES", schema: "PUBLIC", databaseKind };
+      expect(suggestCachedTableNames(deps, request)).toEqual([databaseKind === "mysql" ? "`ORDERS`" : '"ORDERS"']);
+      expect(suggestCachedTableNames(deps, { ...request, schema: "OTHER" })).toEqual([]);
+      expect(suggestCachedTableNames(deps, { ...request, name: "UNRELATED" })).toEqual([]);
+    },
+  );
+
   it("qualifies unqualified table names with the cached schema", () => {
     const cache = createCache();
     cache.setDatabases("conn1", [{ DATABASE: "DB1" }]);

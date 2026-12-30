@@ -441,18 +441,32 @@ const ruleNZ021 = regexRule(
   (match) => ({ start: match.index + 1, end: match.index + 2 }),
 );
 
-const ruleNZL006 = regexRule(
-  "NZL006",
-  "Equals Null",
-  "Comparison with '= NULL' never matches; use IS NULL (or IS NOT NULL).",
-  1,
-  /(?<![!<>])=[\t ]*NULL\b/gi,
-  (match) => ({
-    start: match.index,
-    end: match.index + match[0].length,
-    fix: "IS NULL",
-  }),
-);
+const ruleNZL006: DatabaseSqlQualityRule = {
+  id: "NZL006",
+  name: "NULL comparison",
+  description: "Comparison with NULL never matches; use IS NULL or IS NOT NULL.",
+  defaultSeverity: 1,
+  check(sql) {
+    const results: DatabaseSqlLintIssue[] = [];
+    let assigning = false;
+    const tokens = /\b(?:SET|WHERE|HAVING|ON|RETURNING)\b|;|(?<![!:<>=])(?:<>|!=|=)[\t ]*NULL\b/gi;
+    for (const match of maskSql(sql).matchAll(tokens)) {
+      const token = match[0];
+      if (!/^[<!=]/.test(token)) {
+        assigning = token.toUpperCase() === "SET";
+        continue;
+      }
+      const start = match.index;
+      const end = start + token.length;
+      // Do not turn SET col = NULL into a predicate or replace a masked comment.
+      if ((assigning && token.startsWith("=")) || sql.slice(start, end) !== token) continue;
+      const fix = token.startsWith("=") ? "IS NULL" : "IS NOT NULL";
+      results.push(issue("NZL006", ruleNZL006.description, 1, start, end,
+        start > 0 && /\S/.test(sql[start - 1]) ? " " + fix : fix));
+    }
+    return results;
+  },
+};
 
 /**
  * NZL008 scans the masked SQL, where string literals become spaces; a list

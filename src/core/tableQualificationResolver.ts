@@ -4,6 +4,7 @@ import type { ObjectWithSchema } from "../metadata/types";
 import { extractLabel } from "../metadata/helpers";
 import {
   formatQualifiedObjectName,
+  quoteIdentifierForKind,
   stripIdentifierQuoting,
 } from "../utils/identifierUtils";
 import type { DatabaseKind } from "../contracts/database";
@@ -120,6 +121,45 @@ export function proposeTableQualification(
     effectiveDb,
     databaseKind,
   );
+}
+
+/** One edit, including adjacent transposition, without a catalog-wide distance matrix. */
+function isNearName(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) {
+    return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  }
+  return a.slice(i + 1) === b.slice(i + 1)
+    || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
+
+/** Explicit-only SQL006 suggestions from the document's cached catalog. */
+export function suggestCachedTableNames(
+  deps: TableQualificationResolverDeps,
+  request: TableQualificationRequest,
+): string[] {
+  const connection = resolveConnectionName(deps, request.documentUri);
+  if (!connection || request.name.length < 3) return [];
+  const kind = resolveDatabaseKind(deps, connection, request.databaseKind);
+  const database = request.database || resolveEffectiveDatabase(deps, connection, request.documentUri);
+  if (!database) return [];
+  const schema = request.schema || resolvePreferredSchema(deps, connection, database);
+  const target = request.name.toUpperCase();
+  const matches = new Set<string>();
+  for (const object of deps.metadataCache.getObjectsWithSchema(connection, database)) {
+    if (schema && !equalName(schema, object.schema)) continue;
+    const type = object.item.objType ?? object.item.TYPE;
+    if (type && !/^(?:TABLE|VIEW|MATERIALIZED VIEW)$/i.test(type)) continue;
+    const name = getObjectName(object);
+    if (!name || !isNearName(target, name.toUpperCase())) continue;
+    const quoted = quoteIdentifierForKind(name, kind);
+    if (target === name.toUpperCase()) return [quoted];
+    matches.add(quoted);
+    if (matches.size > MAX_PROPOSALS) return [];
+  }
+  return [...matches].sort();
 }
 
 function buildSchemaProposals(

@@ -19,7 +19,7 @@ import {
   parseSqlStatements,
   resolveSqlParsingRuntime,
 } from "../../sqlParser";
-import { stripIdentifierQuoting } from "../../utils/identifierUtils";
+import { formatIdentifierForSql, stripIdentifierQuoting } from "../../utils/identifierUtils";
 import {
   buildTableQualificationCodeActions,
   getDiagnosticSuggestedFix,
@@ -200,18 +200,21 @@ export async function buildLspQuickFixActions(
         ? diagnostic.code
         : String(diagnostic.code ?? "");
     const range = diagnostic.range;
+    const diagnosticVersion = (diagnostic.data as { documentVersion?: number } | undefined)?.documentVersion;
+    if (diagnosticVersion !== undefined && diagnosticVersion !== document.version) continue;
 
-    if (code === "SQL004") {
+    if (code === "SQL003" || code === "SQL004") {
       const suggestedFix = getDiagnosticSuggestedFix(diagnostic);
       if (suggestedFix) {
+        const replacement = code === "SQL004" ? formatIdentifierForSql(suggestedFix, databaseKind) : suggestedFix;
         actions.push({
-          title: `Did you mean '${suggestedFix}'?`,
+          title: `Did you mean '${replacement}'?`,
           kind: CodeActionKind.QuickFix,
           diagnostics: [diagnostic],
-          isPreferred: true,
+          isPreferred: code === "SQL004",
           edit: {
             changes: {
-              [document.uri]: [{ range, newText: suggestedFix }],
+              [document.uri]: [{ range, newText: replacement }],
             },
           },
         } satisfies CodeAction);

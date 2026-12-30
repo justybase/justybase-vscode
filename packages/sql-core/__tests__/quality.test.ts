@@ -43,6 +43,15 @@ describe("Netezza sql-core quality", () => {
     expect(nullComparison?.severity).toBe(1);
     expect(nullComparison?.suggestedFix).toBe("IS NULL");
 
+    for (const op of ["<>", "!="]) {
+      const result = engine.analyzeQualityRulesOnly("SELECT ID FROM T WHERE EMAIL " + op + " NULL");
+      expect(result.issues.find(issue => issue.ruleId === "NZL006")?.suggestedFix).toBe("IS NOT NULL");
+    }
+
+    const update = engine.analyzeQualityRulesOnly("UPDATE t SET x = NULL WHERE y<>NULL AND z = /* keep */ NULL");
+    expect(update.issues.filter(issue => issue.ruleId === "NZL006").map(issue => issue.suggestedFix))
+      .toEqual([" IS NOT NULL"]);
+
     const emptyIn = engine.analyzeQualityRulesOnly(
       "SELECT ID FROM T WHERE ID IN ()",
     ).issues.find((issue) => issue.ruleId === "NZL008");

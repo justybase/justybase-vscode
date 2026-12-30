@@ -25,6 +25,35 @@ async function actionsFor(sql: string, code: string, text: string): Promise<Code
 }
 
 describe("buildLspQuickFixActions", () => {
+  it("requires review for a visible alias suggestion", async () => {
+    const document = TextDocument.create("file:///fix.sql", "sql", 1, "SELECT x.id FROM orders o");
+    const diagnostic = diagnosticFor(document, "SQL003", "x");
+    diagnostic.data = { suggestedFix: "o" };
+    const actions = await buildLspQuickFixActions({ document, diagnostics: [diagnostic], databaseKind: "netezza" });
+    const action = actions?.[0] as CodeAction;
+    expect(action?.edit?.changes?.[document.uri]).toEqual([{ range: diagnostic.range, newText: "o" }]);
+    expect(action?.isPreferred).toBe(false);
+    expect(action?.data).toEqual({ safety: "review-required", fixAllEligible: false });
+  });
+
+  it.each(["mysql", "postgresql", "oracle", "netezza", "db2", "mssql"] as const)(
+    "quotes column corrections in %s", async databaseKind => {
+      const document = TextDocument.create("file:///fix.sql", "sql", 1, "SELECT orderid FROM orders");
+      const diagnostic = diagnosticFor(document, "SQL004", "orderid");
+      diagnostic.data = { suggestedFix: "order id" };
+      const actions = await buildLspQuickFixActions({ document, diagnostics: [diagnostic], databaseKind });
+      const action = actions?.[0] as CodeAction;
+      expect(action?.edit?.changes?.[document.uri][0].newText).toBe(databaseKind === "mysql" ? "`order id`" : '"order id"');
+    },
+  );
+
+  it("rejects suggestions produced for a previous edit", async () => {
+    const document = TextDocument.create("file:///fix.sql", "sql", 2, "SELECT y.id FROM orders o");
+    const diagnostic = diagnosticFor(document, "SQL003", "y");
+    diagnostic.data = { suggestedFix: "o", documentVersion: 1 };
+    expect(await buildLspQuickFixActions({ document, diagnostics: [diagnostic], databaseKind: "netezza" })).toBeNull();
+  });
+
   it("attaches safe, Fix All eligible policy to SQL012", async () => {
     const [action] = await actionsFor("CREATE TABLE t (name VARCHAR)", "SQL012", "VARCHAR");
     expect(action?.data).toEqual({ safety: "safe", fixAllEligible: true });

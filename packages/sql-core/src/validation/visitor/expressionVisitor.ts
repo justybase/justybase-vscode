@@ -446,7 +446,7 @@ export function columnReference(
       return;
     }
 
-    if (tablesWithKnownColumns.length === 1) {
+    if (tablesWithKnownColumns.length === 1 && visibleTables.length === 1) {
       validateColumnExists(host, tablesWithKnownColumns[0], columnName, tokens[0]);
       return;
     }
@@ -466,11 +466,21 @@ export function columnReference(
 
     const table = host.getScopeBuilder().findTable(tableName);
     if (!table) {
+      // A qualifier change can alter query meaning. Only propose a simple alias
+      // when the entire visible scope is known and exactly one source matches.
+      const sources = host.getScopeBuilder().getAllVisibleTables();
+      const matches = sources.every(source => !source.isDynamicMacro && source.columns.length)
+        ? sources.filter(source => source.columns.some(column =>
+            matchesColumnIdentifier(host, column.name, columnName, tokens[1]) ||
+            matchesColumnIdentifier(host, column.alias, columnName, tokens[1])))
+        : [];
+      const alias = matches.length === 1 ? matches[0].alias : undefined;
       host.addError(
         `Table or alias '${tableName}' not found in scope`,
         tokens[0],
         "error",
         "SQL003",
+        alias && /^[A-Za-z_][A-Za-z0-9_]*$/.test(alias) ? alias : undefined,
       );
     } else {
       validateColumnExists(host, table, columnName, tokens[1]);

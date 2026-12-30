@@ -222,6 +222,27 @@ describe('providers/linterCodeActions', () => {
         );
     });
 
+    it('offers SQL006 table spelling fixes only from the active cached schema', () => {
+        const sql = 'SELECT * FROM public.ordres';
+        const document = makeDocument(sql);
+        const diagnostic = makeDiagnostic('SQL006', 'Relation does not exist', sql.indexOf('public'), sql.length);
+        const deps = {
+            connectionManager: { resolveConnectionName: () => 'conn', getDocumentDatabase: () => 'db' },
+            metadataCache: { getObjectsWithSchema: () => [
+                { schema: 'public', item: { OBJNAME: 'orders', objType: 'TABLE' } },
+                { schema: 'other', item: { OBJNAME: 'ordres', objType: 'TABLE' } },
+            ] },
+        } as unknown as ConstructorParameters<typeof NetezzaLinterCodeActionProvider>[1];
+        const actions = new NetezzaLinterCodeActionProvider(resolveDatabaseKind, deps).provideCodeActions(
+            document, {} as vscode.Range, { diagnostics: [diagnostic] } as unknown as vscode.CodeActionContext,
+            {} as vscode.CancellationToken
+        );
+        const action = actions.find(item => item.title === 'Use table public."orders"');
+        expect(action?.isPreferred).toBe(false);
+        expect(applyMockWorkspaceEdit(document, action?.edit as unknown as MockWorkspaceEdit))
+            .toBe('SELECT * FROM public."orders"');
+    });
+
     it('adds SQL048 table qualification quick fix from diagnostic data', () => {
         const document = makeDocument('SELECT * FROM EMPLOYEES;');
         const diagnostic = makeDiagnostic(
@@ -688,6 +709,20 @@ describe('providers/linterCodeActions', () => {
         expect(applyMockWorkspaceEdit(document, edit)).toBe(
             "UPDATE DB..CUSTOMERS C SET NAME = 'X'",
         );
+    });
+
+    it.each(['<>', '!='])('rewrites %s NULL only while the diagnostic is current', operator => {
+        const sql = 'SELECT * FROM t WHERE x ' + operator + ' NULL';
+        const start = sql.indexOf(operator);
+        const diagnostic = makeDiagnostic('NZL006', 'NULL comparison', start, sql.length);
+        const actionsFor = (document: vscode.TextDocument) => provider.provideCodeActions(
+            document, {} as vscode.Range, { diagnostics: [diagnostic] } as unknown as vscode.CodeActionContext,
+            {} as vscode.CancellationToken
+        ).find(action => action.title.includes('IS NOT NULL'));
+        const document = makeDocument(sql);
+        expect(applyMockWorkspaceEdit(document, actionsFor(document)?.edit as unknown as MockWorkspaceEdit))
+            .toBe('SELECT * FROM t WHERE x IS NOT NULL');
+        expect(actionsFor(makeDocument(sql.replace('NULL', '1234')))).toBeUndefined();
     });
 
     it('adds NZL006 quick fix that rewrites = NULL to IS NULL', () => {

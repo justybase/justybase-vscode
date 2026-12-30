@@ -27,6 +27,18 @@ describe("NetezzaSqlSemanticValidator", () => {
       schemaName === "PUBLIC",
   };
 
+  it("suggests an alias only for a unique source and avoids guessing with incomplete metadata", () => {
+    const validator = new NetezzaSqlSemanticValidator(schema);
+    const from = ' FROM DB."PUBLIC".ORDERS o';
+    const suggestion = (tail: string) => validator.validate("SELECT x.ORDER_ID" + from + tail)
+      .errors.find(error => error.code === "SQL003")?.suggestedFix;
+    expect(suggestion("")?.toUpperCase()).toBe("O");
+    expect(suggestion(' JOIN DB."PUBLIC".ORDERS b ON b.ORDER_ID = o.ORDER_ID')).toBeUndefined();
+    expect(suggestion(' JOIN DB."PUBLIC".OTHER b ON b.ID = o.ORDER_ID')).toBeUndefined();
+    const partial = validator.validate('SELECT OTHER_COL' + from + ' JOIN DB."PUBLIC".OTHER b ON b.ID = o.ORDER_ID');
+    expect(partial.errors.some(error => error.code === "SQL004" && error.message.includes("OTHER_COL"))).toBe(false);
+  });
+
   it("owns type-aware semantic diagnostics and scope construction", () => {
     const result = new NetezzaSqlSemanticValidator(schema).validate(
       "SELECT ORDER_ID FROM DB.\"PUBLIC\".ORDERS WHERE ORDER_ID = '1' AND DESCRIPTION > 10",

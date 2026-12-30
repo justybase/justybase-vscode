@@ -9,7 +9,7 @@ import type { CstNode, IToken } from 'chevrotain';
 import type { DatabaseKind } from '../contracts/database';
 import type { ConnectionManager } from '../core/connectionManager';
 import type { MetadataCache } from '../metadataCache';
-import { proposeTableQualification } from '../core/tableQualificationResolver';
+import { proposeTableQualification, suggestCachedTableNames } from '../core/tableQualificationResolver';
 import {
     collectQualificationActionProposals,
     resolveQualificationPreferredIndex,
@@ -180,7 +180,30 @@ export class NetezzaLinterCodeActionProvider implements vscode.CodeActionProvide
                 }
             }
 
-            if (code === 'SQL004') {
+            if (code === 'SQL006' && this.deps) {
+                const original = document.getText(diagnostic.range);
+                const parsed = this.parseTableReferenceFromDiagnostic(document, diagnostic);
+                // Replace only the final identifier. Do not rewrite comments or quoted paths containing dots.
+                if (parsed && !/\/\*|--|[;()]/.test(original) && original.split('.').length <= 3) {
+                    const prefix = original.slice(0, original.lastIndexOf('.') + 1);
+                    const candidates = suggestCachedTableNames(this.deps, {
+                        ...parsed,
+                        documentUri: document.uri.toString(),
+                        databaseKind: this.resolveDatabaseKind?.(document.uri.toString()),
+                    });
+                    for (const name of candidates) {
+                        if (prefix + name === original) continue;
+                        const action = new vscode.CodeAction(`Use table ${prefix}${name}`, vscode.CodeActionKind.QuickFix);
+                        action.diagnostics = [diagnostic];
+                        action.isPreferred = false;
+                        action.edit = new vscode.WorkspaceEdit();
+                        action.edit.replace(document.uri, diagnostic.range, prefix + name);
+                        actions.push(action);
+                    }
+                }
+            }
+
+            if (code === 'SQL003' || code === 'SQL004') {
                 const action = this.createSuggestedColumnFix(document, diagnostic);
                 if (action) {
                     actions.push(action);
@@ -1555,7 +1578,7 @@ export class NetezzaLinterCodeActionProvider implements vscode.CodeActionProvide
             vscode.CodeActionKind.QuickFix,
         );
         action.diagnostics = [diagnostic];
-        action.isPreferred = true;
+        action.isPreferred = diagnostic.code === 'SQL004';
         action.edit = new vscode.WorkspaceEdit();
         action.edit.replace(document.uri, diagnostic.range, suggestedFix);
         return action;
@@ -1741,7 +1764,8 @@ export class NetezzaLinterCodeActionProvider implements vscode.CodeActionProvide
         return action;
     }
 
-    private createEqualsNullFix(document: vscode.TextDocument, diagnostic: vscode.Diagnostic): vscode.CodeAction {
+    private createEqualsNullFix(document: vscode.TextDocument, diagnostic: vscode.Diagnostic): vscode.CodeAction | undefined {
+        if (!/^(?:<>|!=|=)[ \t]*NULL$/i.test(document.getText(diagnostic.range))) return undefined;
         const contract = buildNetezzaQuickFix('NZL006', diagnostic.range, document.getText());
         const action = new vscode.CodeAction(contract.title, vscode.CodeActionKind.QuickFix);
         action.diagnostics = [diagnostic];

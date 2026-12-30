@@ -532,6 +532,39 @@ describe('diagnosticsHandler', () => {
         expect(calls[1][0].diagnostics.length).toBeGreaterThan(calls[0][0].diagnostics.length);
     });
 
+    it('drops deferred parser errors after a metadata context change', async () => {
+        const { connection, handler, metadataBridge } = setup();
+        handler.scheduleDiagnostics(sqlDocument('file:///typing.sql', 'SELECT c. FROM CUSTOMERS c'));
+        await settle();
+        metadataBridge.getValidationMetadataEpoch.mockReturnValue(8);
+        await settle(900);
+        expect(connection.sendDiagnostics).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not warm metadata for an editor closed during context lookup', async () => {
+        let finish!: (value: typeof context) => void;
+        const getContext = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+        const { connection, handler, metadataBridge } = setup({ getContext });
+        const document = sqlDocument('file:///pending-context.sql', 'SELECT 1');
+        handler.scheduleDiagnostics(document);
+        await settle();
+        handler.onDocumentClosed(document.uri);
+        finish(context);
+        await drain();
+        expect(metadataBridge.warmValidationCache).not.toHaveBeenCalled();
+        expect(connection.sendDiagnostics).not.toHaveBeenCalled();
+    });
+
+    it('tags a spelling correction with the document version that produced it', async () => {
+        const { connection, handler } = setup();
+        const document = sqlDocument('file:///spelling.sql', 'SELECT c.CUSTOMER_NAM FROM CUSTOMERS c', 7);
+        handler.scheduleDiagnostics(document);
+        await settle();
+        expect(connection.sendDiagnostics.mock.calls[0][0].diagnostics).toContainEqual(
+            expect.objectContaining({ code: 'SQL004', data: { suggestedFix: 'CUSTOMER_NAME', documentVersion: 7 } }),
+        );
+    });
+
     it('supersedes an older publish that resolves after a newer document version', async () => {
         const deferreds: Array<{ resolve: (value: typeof context) => void }> = [];
         const warmValidationCache = jest.fn(() => new Promise(resolve => {

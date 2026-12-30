@@ -173,8 +173,10 @@ export function createDiagnosticsHandler(
       }
 
       documentValidationSession.syncMetadataEpoch(document.uri, metadataEpoch);
-      const stale = (): boolean => superseded()
-        || metadataBridge.getValidationMetadataEpoch(document.uri) !== metadataEpoch;
+      const stale = (): boolean => {
+        if (superseded()) return true;
+        return metadataBridge.getValidationMetadataEpoch(document.uri) !== metadataEpoch;
+      };
       const schemaProvider = new LspSchemaProvider(
         metadataBridge,
         document.uri,
@@ -214,7 +216,13 @@ export function createDiagnosticsHandler(
       const validationIssues = [...result.errors, ...result.warnings].filter(
         (issue) => isParserDiagnosticEnabled(issue.code, rulesConfig),
       );
-      const diagnostics = validationIssues.map((issue) => toDiagnostic(issue));
+      const diagnostics = validationIssues.map((issue) => {
+        const diagnostic = toDiagnostic(issue);
+        if (issue.suggestedFix) {
+          diagnostic.data = { suggestedFix: issue.suggestedFix, documentVersion: versionAtStart };
+        }
+        return diagnostic;
+      });
       const dirtyIndices =
         pipelineResult.dirtyIndices ??
         validationState.nextIndex.statements.map((statement) => statement.index);

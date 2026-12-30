@@ -28,6 +28,10 @@ export const ERROR_CODE_ACTIONS: Record<string, { title: string; fix: string }> 
         title: "Add VARCHAR length (e.g., VARCHAR(100))",
         fix: '(100)'
     },
+    'SQL003': {
+        title: 'Use matching source alias',
+        fix: ''
+    },
     'SQL004': {
         title: 'Use suggested column name',
         fix: ''
@@ -129,6 +133,13 @@ export const QUICK_FIX_MATRIX: Record<string, QuickFixMatrixEntry> = {
         safety: 'safe',
         fixAllEligible: true,
         rationale: 'Deterministic syntax normalization DB.TABLE -> DB..TABLE.'
+    },
+    SQL003: {
+        code: 'SQL003',
+        title: ERROR_CODE_ACTIONS.SQL003.title,
+        safety: 'review-required',
+        fixAllEligible: false,
+        rationale: 'Changing a qualifier requires confirmation of the intended source.'
     },
     SQL004: {
         code: 'SQL004',
@@ -371,6 +382,6 @@ export function isNetezzaFixAllEligible(code: string): boolean {
 
 /** Codes whose quick fixes are served by the language server, not the extension. */
 export const LSP_SERVED_CODES = new Set([
-    'SQL004', 'SQL007', 'SQL012', 'SQL019', 'SQL048', 'SQL051', 'SQL052', 'SQL053',
+    'SQL003', 'SQL004', 'SQL007', 'SQL012', 'SQL019', 'SQL048', 'SQL051', 'SQL052', 'SQL053',
     'PAR003'
 ]);
