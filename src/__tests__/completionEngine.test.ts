@@ -6425,6 +6425,17 @@ SELECT M.| FROM MIXED M`);
         "SELECT * FROM " + source + " o WHERE 1 = 1 OR @",
         "SELECT * FROM " + source + " o WHERE 1 = @",
       ];
+      const [id, amount] = dialect.columns;
+      it.each([
+        "WITH a AS (SELECT " + amount + " FROM " + source + "), b AS (SELECT * FROM a) SELECT b.to| FROM b",
+        "SELECT d.to| FROM (SELECT * FROM (SELECT " + amount + " FROM " + source + ") inner_q) d",
+        "SELECT * FROM " + source + " o WHERE EXISTS (SELECT 1 FROM " + source + " i WHERE i." + id + " = o.to|)",
+        "SELECT * FROM " + source + " o WHERE EXISTS (SELECT 1 FROM " + source + " i WHERE i." + id + " = o." + id + ") AND o.to|",
+      ])("resolves nested scope in %s", async sql => {
+        setupDialect(dialect);
+        expect(labels(await complete(sql))).toEqual([amount]);
+      });
+
       it.each(contexts)("ranks edits in %s", async (sql) => {
         setupDialect(dialect);
         const [, total, status] = dialect.columns;

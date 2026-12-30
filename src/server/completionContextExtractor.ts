@@ -678,7 +678,7 @@ export class CompletionContextExtractor {
     }
 
     return {
-      sql: this.createParserFriendlyText(normalizedSql, normalizedCursorOffset),
+      sql: this.createParserFriendlyText(normalizedSql, normalizedCursorOffset, databaseKind),
       cursorOffset: normalizedCursorOffset,
     };
   }
@@ -944,13 +944,26 @@ export class CompletionContextExtractor {
     return undefined;
   }
 
-  private createParserFriendlyText(text: string, cursorOffset: number): string {
+  private createParserFriendlyText(text: string, cursorOffset: number, databaseKind?: DatabaseKind): string {
     if (cursorOffset <= 0 || cursorOffset > text.length) {
       return text;
     }
 
     const prevChar = text[cursorOffset - 1];
     const nextChar = cursorOffset < text.length ? text[cursorOffset] : "";
+    // A column prefix can temporarily be a keyword (e.g. d.to). Keep the
+    // parser in the identifier branch without moving any source offsets.
+    if (!this.isIdentifierCharacter(nextChar) && /[a-zA-Z]/.test(prevChar)) {
+      let start = cursorOffset - 1;
+      while (start > 0 && /[A-Za-z0-9_$]/.test(text[start - 1])) start--;
+      if (text[start - 1] === "." && /[A-Za-z]/.test(text[start])) {
+        const prefix = text.slice(start, cursorOffset);
+        const token = resolveSqlParsingRuntime({ databaseKind }).SqlLexer.tokenize(prefix).tokens[0];
+        if (token && !isIdentifierToken(token)) {
+          return text.slice(0, start) + "_" + text.slice(start + 1);
+        }
+      }
+    }
     if (prevChar === "." && !this.isIdentifierCharacter(nextChar)) {
       return `${text.substring(0, cursorOffset)}${this.PARSER_PLACEHOLDER}${text.substring(cursorOffset)}`;
     }

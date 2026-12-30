@@ -112,7 +112,7 @@ describe("LSP hoverEngine — regression guard", () => {
       const resolveColumnIdentity = jest.fn(async () => identity);
       const getTableInfo = jest.fn(() => Promise.resolve({
         exists: true, table: "CUSTOMERS", database: "JUST_DATA", schema: "SALES",
-        columns: [{ name: "CUSTOMER_ID", type: "INTEGER", description: "Customer key" }],
+        columns: [{ name: "CUSTOMER_ID", type: "INTEGER", isNotNull: false, isPk: true, description: "Customer key" }],
       }));
       const hover = await provideHover(makeDocument(sql), { position: makePosition(0, 80) },
         makeDeps({ resolveColumnIdentity }), makeBridge({ getTableInfo }));
@@ -121,6 +121,8 @@ describe("LSP hoverEngine — regression guard", () => {
       expect(markdown).toContain("CTE: `X`");
       expect(markdown).toContain("origin: `JUST_DATA.SALES.CUSTOMERS.CUSTOMER_ID`");
       expect(markdown).toContain("type: `INTEGER`");
+      expect(markdown).toContain("Nullable");
+      expect(markdown).toContain("Primary key");
       expect(markdown).toContain("Description: Customer key");
       expect(getTableInfo).toHaveBeenCalledTimes(1);
     });

@@ -34,6 +34,7 @@ export interface Logger {
 }
 
 export class MetadataBridge {
+  private static readonly CACHE_ONLY_DIALECTS = new Set(["netezza", "postgresql", "db2", "mssql", "mysql", "oracle"]);
   private static readonly LIST_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
   private readonly tableInfoCache = new Map<
@@ -167,7 +168,7 @@ export class MetadataBridge {
     schema?: string,
     options?: MetadataColumnLookupOptions,
   ): Promise<MetadataColumnItem[]> {
-    if (options?.allowDatabaseFetch === false) {
+    if (options?.allowDatabaseFetch === false || this.usesCachedCompletion(documentUri)) {
       // `cachedTableInfo` is explicitly backed by the extension-host cache;
       // unlike `tableInfo`/`columns`, it never performs a live catalog fetch.
       // Keep this request so LSP completion can consume the initial per-
@@ -178,6 +179,10 @@ export class MetadataBridge {
         table,
         schema,
       );
+      if (!cachedTableInfo?.columns.length && options?.allowPublicSynonym && schema !== "PUBLIC") {
+        const synonym = await this.getCachedTableInfo(documentUri, database, table, "PUBLIC");
+        return synonym?.columns ?? [];
+      }
       return cachedTableInfo?.columns ?? [];
     }
 
@@ -863,14 +868,14 @@ export class MetadataBridge {
           return this.asObjectList(response);
         }
         const data = this.asObjectList(response);
-        // A Netezza list request is deliberately cache-only: it must never
+        // A cache-only list request must never
         // make completion issue a live catalog query.  During cold start that
         // cache can legitimately be empty while the background prefetch is
         // still running.  Do not turn that transient miss into a 12-hour
         // negative cache entry, otherwise completion stays empty after the
         // host cache is populated.
-        const isNetezzaCacheOnly = this.isNetezzaDocumentContext(docEpochKey);
-        if (data.length > 0 || !isNetezzaCacheOnly) {
+        const cacheOnly = this.usesCachedCompletion(docEpochKey);
+        if (data.length > 0 || !cacheOnly) {
           this.listCache.set(cacheKey, { data, timestamp: Date.now() });
         }
         return data;
@@ -885,25 +890,18 @@ export class MetadataBridge {
   }
 
   private requestList(params: MetadataRequestParams): Promise<MetadataResponse> {
-    if (this.isNetezzaDocumentContext(params.documentUri)) {
+    if (this.usesCachedCompletion(params.documentUri)) {
       return this.request({ ...params, cacheOnly: true });
     }
     return this.request(params);
   }
 
-  /**
-   * Netezza list requests are cache-only. The context request normally runs
-   * first, but a completion can race a brand-new tab before its context is
-   * registered; fall back to the connection kind so a transient empty cache
-   * is never stored as a 12-hour negative entry or sent as a live query.
-   */
-  private isNetezzaDocumentContext(documentUri: string): boolean {
-    if (this.documentDatabaseKinds.get(documentUri) === "netezza") {
-      return true;
-    }
-    const connectionName = this.documentConnectionNames.get(documentUri);
-    return connectionName !== undefined
-      && this.connectionDatabaseKinds.get(connectionName) === "netezza";
+  /** Completion uses prefetched metadata. Validation and hover can still warm the cache. */
+  private usesCachedCompletion(documentUri: string): boolean {
+    const connection = this.documentConnectionNames.get(documentUri);
+    const kind = this.documentDatabaseKinds.get(documentUri)
+      ?? (connection ? this.connectionDatabaseKinds.get(connection) : undefined);
+    return !!kind && MetadataBridge.CACHE_ONLY_DIALECTS.has(kind);
   }
 
   private extractDocUri(cacheKey: string): string {
@@ -1102,11 +1100,11 @@ export class MetadataBridge {
 function isColumnReference(value: unknown): value is NonNullable<MetadataColumnItem["joinReferences"]>[number] {
   if (!value || typeof value !== "object") return false;
   const ref = value as Record<string, unknown>;
-  return ["fromSchema", "fromTable", "fromColumn", "toSchema", "toTable", "toColumn"]
-    .every(key => typeof ref[key] === "string")
-    && ["fromDatabase", "toDatabase", "constraintName"]
-      .every(key => ref[key] === undefined || typeof ref[key] === "string")
-    && (ref.ordinalPosition === undefined || Number.isSafeInteger(ref.ordinalPosition));
+  if (ref.ordinalPosition !== undefined && !Number.isSafeInteger(ref.ordinalPosition)) return false;
+  const required = ["fromSchema", "fromTable", "fromColumn", "toSchema", "toTable", "toColumn"];
+  const optional = ["fromDatabase", "toDatabase", "constraintName"];
+  if (!required.every(key => typeof ref[key] === "string")) return false;
+  return optional.every(key => ref[key] === undefined || typeof ref[key] === "string");
 }
 
 function isFullyQualifiedReference(

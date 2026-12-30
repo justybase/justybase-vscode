@@ -272,6 +272,8 @@ function getBudgetLimits(stage, documentName) {
   }
 
   switch (stage) {
+    case "typing":
+      return { median: 100, p95: documentName.endsWith("-dot") ? 75 : 100, tier: "interactive" };
     case "completion":
       return { median: BUDGETS_MS.completionMedian, p95: BUDGETS_MS.completionP95, tier: "standard" };
     case "hover":
@@ -393,6 +395,7 @@ function writeResults(results) {
     "## Budgets",
     "",
     `- completion median \u2264 ${BUDGETS_MS.completionMedian}ms, p95 \u2264 ${BUDGETS_MS.completionP95}ms`,
+    `- cached column typing (six dialects) p95 ≤ 75ms after a dot and ≤ 100ms during editing or a database switch`,
     `- ordinary and JOIN completion for 200/1000 tables records cold/warm-cache latency and metadata-read concurrency under the same completion budgets`,
     `- hover median \u2264 ${BUDGETS_MS.hoverMedian}ms, p95 \u2264 ${BUDGETS_MS.hoverP95}ms`,
     `- definition median \u2264 ${BUDGETS_MS.definitionMedian}ms, p95 \u2264 ${BUDGETS_MS.definitionP95}ms`,
@@ -475,6 +478,36 @@ async function main() {
       failures.push(message);
     }
   };
+
+  for (const kind of ["netezza", "postgresql", "oracle", "db2", "mysql", "mssql"]) {
+    const cache = new BenchmarkMetadataProvider();
+    let database = "JUST_DATA";
+    cache.getContext = async () => ({ effectiveDatabase: database, databaseKind: kind });
+    const cachedColumns = await cache.getColumns();
+    cache.getColumns = async (_uri, db) => db === "ALT_DB"
+      ? [{ name: "COL_100", type: "INTEGER" }] : cachedColumns;
+    const engine = new LspCompletionEngine(cache, new DocumentParseSession());
+    let version = 0;
+    for (const mode of ["dot", "edit", "switch"]) {
+      const prefixes = mode === "dot" ? [""] : ["C", "CO", "COL", "COL_1", "COL", "CO"];
+      const name = kind + "-" + mode;
+      const timing = await benchmarkAsync(async () => {
+        database = mode === "switch" && version % 2 ? "ALT_DB" : "JUST_DATA";
+        const prefix = prefixes[version % prefixes.length];
+        const left = "SELECT t." + prefix;
+        const document = TextDocument.create("benchmark://typing-" + kind + ".sql",
+          "sql", ++version, left + " FROM TABLE_0 t");
+        const items = await engine.provideCompletionItems(document, document.positionAt(left.length),
+          mode === "dot" ? CompletionTriggerKind.TriggerCharacter : CompletionTriggerKind.Invoked);
+        const expected = database === "ALT_DB" ? "COL_100" : "COL_1";
+        const stale = database === "ALT_DB" ? "COL_1" : "COL_100";
+        check(items.some(item => item.label.toUpperCase() === expected), name + " missing " + expected);
+        check(!items.some(item => item.label.toUpperCase() === stale), name + " leaked " + stale);
+      });
+      results.push({ stage: "typing", doc: name, ...timing });
+      enforceBudget("typing", name, timing);
+    }
+  }
 
   for (const doc of docs) {
     const textDocument = TextDocument.create(

@@ -15,6 +15,13 @@ The roadmap is a living document. A completed item must link to its tests or CI
 evidence, update affected contracts and user documentation, and record the date
 on which its acceptance criteria were verified.
 
+## SQL editing and results follow-up (2026-12-30)
+
+- TQ09 covers 300 qualified-column editing states across Netezza, PostgreSQL, Oracle, Db2, MySQL and MSSQL, plus 24 nested scope cases. The fixture checks the first ranked name for each positive prefix, an empty result for a missing prefix, deduplication and inserted text. These checks measure the language server's sort keys. VS Code applies additional client-side filtering.
+- UX04 adds per-dialect typing and deletion samples to `benchmark:lsp` with synthetic cached columns. The proposed p95 limits are 75 ms after a dot and 100 ms while editing. Collect timings locally and keep generated reports out of Git.
+- UX01 and UX03 cover the result grid's accessible name, focus, arrow navigation and open-filter behavior in Playwright. Continue the broader accessibility audit separately.
+- TQ03 and FQ02 cover explicit grid focus, return to the editor and unique-source query selection. Ambiguous text and a closed source editor must leave selections unchanged.
+
 ## Status and priority model
 
 | Field | Values |

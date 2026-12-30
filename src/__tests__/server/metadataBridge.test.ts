@@ -111,6 +111,30 @@ describe("MetadataBridge list cache", () => {
       });
     });
 
+    it.each(["netezza", "postgresql", "oracle", "db2", "mysql", "mssql"] as const)(
+      "does not fetch a live catalog on a cold %s completion", async databaseKind => {
+        let warm = false;
+        sendRequest.mockImplementation(async params => {
+          if (params.kind === "context") return { connectionName: "C", databaseKind };
+          if (params.kind === "tables") return warm ? tablesList : [];
+          if (params.kind === "cachedTableInfo" && warm) {
+            return { table: "T", exists: true, columns: [{ name: "ID" }] };
+          }
+          return null;
+        });
+        await bridge.getContext(docUri);
+        expect(await bridge.getTables(docUri, db, schema)).toEqual([]);
+        expect(await bridge.getColumns(docUri, db, "T", "APP", { allowPublicSynonym: databaseKind === "oracle" })).toEqual([]);
+        warm = true;
+        expect(await bridge.getTables(docUri, db, schema)).toEqual(tablesList);
+        expect(await bridge.getColumns(docUri, db, "T", "APP")).toEqual([{ name: "ID" }]);
+        for (const [request] of sendRequest.mock.calls) {
+          expect(["context", "tables", "cachedTableInfo"]).toContain(request.kind);
+          if (request.kind === "tables") expect(request.cacheOnly).toBe(true);
+        }
+      },
+    );
+
     it("A3: getDatabases — cache hit", async () => {
       sendRequest.mockResolvedValue(databasesList);
 
@@ -182,7 +206,7 @@ describe("MetadataBridge list cache", () => {
           table: "Tabela1",
           database: db,
           schema,
-          columns: [{ name: "ID", type: "INTEGER", isNotNull: false, joinReferences: [null, {}, reference] }],
+          columns: [{ name: "ID", type: "INTEGER", isNotNull: false, joinReferences: [null, {}, { ...reference, ordinalPosition: "1" }, reference] }],
         };
       }
       return null;

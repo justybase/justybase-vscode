@@ -36,6 +36,10 @@ SELECT r.| FROM recent AS r;
 
 At `r.|`, suggestions are columns visible through `r`, not every function and column in the connection. At `r.order_`, the partial qualifier continues to filter columns. Without a qualifier, the resolver considers aliases and visible CTEs, then uses metadata to rank real columns.
 
+For a typed column prefix, an exact name ranks ahead of longer prefixes and word fragments. Usage preferences still order equally close matches. Hover over a column to see available key and nullability information, including for a CTE column with a known origin.
+
+On Netezza, PostgreSQL, Oracle, Db2, MySQL and SQL Server, completion reads cached lists and columns. A new connection can initially show fewer suggestions while metadata loads. Retry completion after refreshing the schema if the expected objects are missing.
+
 For the full completion inventory, JOIN relationship settings, cache behavior, and a step-by-step verification checklist, see [SQL completion: scope, settings, and verification](../sql-completion-manual-verification/).
 
 ## Diagnostics with examples
@@ -52,7 +56,9 @@ SELECT x.customer_id
 FROM SALES.ORDERS AS o;
 ```
 
-The parser and semantic scope see `x` as an unbound alias. Rename it to `o` or qualify the intended relation; completion and navigation use the corrected alias immediately.
+The parser and semantic scope see `x` as an unbound alias. When the metadata covers every source and only one alias supplies `customer_id`, Quick Fix offers that alias for review. A missing table can also produce spelling suggestions from the cached catalog. Choose the intended table explicitly.
+
+During typing, the language server briefly delays parser errors next to an unfinished qualifier such as `o.`. The complete diagnostics appear after a pause. **Validate SQL** still performs an explicit check.
 
 ### Unknown column
 

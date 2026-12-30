@@ -68,7 +68,7 @@ function catalogPath(column: { database: string | null; schema: string | null; r
 }
 
 /** Column hover from the same identity that drives Definition and References. */
-function formatColumnHover(info: SqlColumnHoverInfo, description?: string): string {
+function formatColumnHover(info: SqlColumnHoverInfo, metadata?: MetadataColumnItem): string {
   const lines = [`**column** \`${info.name}\``];
   if (info.status === "ambiguous") {
     lines.push(`ambiguous: ${info.candidates.map((candidate) => `\`${candidate}\``).join(", ")}`);
@@ -83,10 +83,9 @@ function formatColumnHover(info: SqlColumnHoverInfo, description?: string): stri
   if (info.origin) {
     lines.push(`origin: \`${catalogPath(info.origin)}\``);
   }
-  if (info.type) {
-    lines.push(`type: \`${info.type}\``);
-  }
-  appendColumnDescriptionLine(lines, description);
+  const type = info.type ?? metadata?.type;
+  if (type) lines.push(`type: \`${type}\``);
+  if (metadata) appendColumnMetadata(lines, metadata);
   return lines.join("\n");
 }
 
@@ -301,7 +300,7 @@ export async function provideHoverWithTarget(
   }
   if (column && column.status !== "unresolved") {
     const info = describeSqlColumnForHover(column);
-    let description: string | undefined;
+    let metadata: MetadataColumnItem | undefined;
     const originDatabase = info.origin?.database ?? effectiveDatabase;
     if (info.origin && originDatabase) {
       const tableInfo = await metadataBridge.getTableInfo(
@@ -314,12 +313,12 @@ export async function provideHoverWithTarget(
         return null;
       }
       const originColumn = info.origin.column.toUpperCase();
-      description = tableInfo?.columns.find((candidate) => candidate.name.toUpperCase() === originColumn)?.description;
+      metadata = tableInfo?.columns.find((candidate) => candidate.name.toUpperCase() === originColumn);
     }
     return {
       targetKind: "column",
       column: info,
-      contents: { kind: MarkupKind.Markdown, value: formatColumnHover(info, description) },
+      contents: { kind: MarkupKind.Markdown, value: formatColumnHover(info, metadata) },
     };
   }
 

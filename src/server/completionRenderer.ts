@@ -205,16 +205,14 @@ export function toScopedColumnItems(
 
   for (const scoped of scopedColumns) {
     const columnUpper = scoped.column.toUpperCase();
-    const matchRank = columnMatchRank(scoped.column, typedPrefix) ?? 9;
+    const matchRank = typedPrefix ? columnMatchRank(scoped.column, typedPrefix) : 0;
+    if (matchRank === undefined) continue;
     // The usage band follows the match rank: learned usage reorders columns
     // only among equally good prefix matches.
     const sortPrefix = `${typedPrefix ? `${matchRank}_` : ""}${columnBandSegment(scoped.usageBand, bandsActive)}`;
     const singleSource = scoped.qualifiers.length <= 1;
 
     if (singleSource) {
-      if (typedPrefix && !matchesPrefix(scoped.column, typedPrefix)) {
-        continue;
-      }
       const item = attachCompletionDescription(
         {
           label: scoped.column,
@@ -230,9 +228,6 @@ export function toScopedColumnItems(
     }
 
     for (const qualifier of scoped.qualifiers) {
-      if (typedPrefix && !matchesPrefix(scoped.column, typedPrefix)) {
-        continue;
-      }
       const label = `${qualifier}.${scoped.column}`;
       const item = attachCompletionDescription(
         {
@@ -240,7 +235,7 @@ export function toScopedColumnItems(
           kind: CompletionItemKind.Field,
           detail: "Qualified column (ambiguous name)",
           insertText: label,
-        sortText: `2_${sortPrefix}${label.toUpperCase()}`,
+          sortText: `2_${sortPrefix}${label.toUpperCase()}`,
         },
         scoped.description,
       );
