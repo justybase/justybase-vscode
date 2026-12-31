@@ -1,8 +1,60 @@
 import { Readable } from "node:stream";
+import type { DatabaseConnectionConfig } from "../contracts/database";
 import {
   MysqlStreamingDataReader,
+  buildMysqlConnectionOptions,
   mysqlColumnTypeName,
 } from "../../extensions/mysql/src/mysqlConnection";
+
+function connectionConfig(
+  options: Record<string, string | number | boolean> = {},
+): DatabaseConnectionConfig {
+  return {
+    host: "127.0.0.1",
+    database: "testdb",
+    user: "justybase",
+    password: "secret",
+    options,
+  };
+}
+
+describe("buildMysqlConnectionOptions", () => {
+  it("allows public key retrieval by default for plaintext MySQL 8 logins", () => {
+    expect(buildMysqlConnectionOptions(connectionConfig())).toEqual({
+      host: "127.0.0.1",
+      port: 3306,
+      database: "testdb",
+      user: "justybase",
+      password: "secret",
+      multipleStatements: false,
+      allowPublicKeyRetrieval: true,
+    });
+  });
+
+  it("honors an explicit allowPublicKeyRetrieval opt-out", () => {
+    expect(
+      buildMysqlConnectionOptions(
+        connectionConfig({ allowPublicKeyRetrieval: false }),
+      ).allowPublicKeyRetrieval,
+    ).toBe(false);
+    expect(
+      buildMysqlConnectionOptions(
+        connectionConfig({ allowPublicKeyRetrieval: "false" }),
+      ).allowPublicKeyRetrieval,
+    ).toBe(false);
+  });
+
+  it("forwards the connect timeout and custom port", () => {
+    const config = {
+      ...connectionConfig({ connectTimeout: 5000 }),
+      port: 3307,
+    };
+    expect(buildMysqlConnectionOptions(config)).toMatchObject({
+      port: 3307,
+      connectTimeout: 5000,
+    });
+  });
+});
 
 describe("MysqlStreamingDataReader", () => {
   it("maps FieldPacket types even when the result has no rows", () => {

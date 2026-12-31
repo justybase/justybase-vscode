@@ -41,6 +41,9 @@ async function main() {
     database: databaseName,
     user,
     password,
+    // The CI service uses MySQL 8.4 caching_sha2_password over plaintext
+    // loopback; mysql2 3.27 requires explicit opt-in for RSA key retrieval.
+    allowPublicKeyRetrieval: true,
   });
 
   try {

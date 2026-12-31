@@ -62,16 +62,19 @@ interface MysqlRuntimeConnection {
   ): void;
 }
 
+export interface MysqlConnectionOptions {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password?: string;
+  connectTimeout?: number;
+  multipleStatements?: boolean;
+  allowPublicKeyRetrieval?: boolean;
+}
+
 interface MysqlModule {
-  createConnection(config: {
-    host: string;
-    port: number;
-    database: string;
-    user: string;
-    password?: string;
-    connectTimeout?: number;
-    multipleStatements?: boolean;
-  }): MysqlRuntimeConnection;
+  createConnection(config: MysqlConnectionOptions): MysqlRuntimeConnection;
 }
 
 interface MysqlExecutionResult {
@@ -421,6 +424,50 @@ function endMysql(connection: MysqlRuntimeConnection): Promise<void> {
   });
 }
 
+function getBooleanOption(
+  config: DatabaseConnectionConfig,
+  key: string,
+): boolean | undefined {
+  const value = config.options?.[key];
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true") {
+      return true;
+    }
+    if (normalized === "false") {
+      return false;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * mysql2 3.27 disables RSA public key retrieval over a non-TLS connection by
+ * default for caching_sha2_password authentication. Keep the pre-3.27
+ * behavior (the key was retrieved automatically) unless the connection
+ * options explicitly opt out.
+ */
+export function buildMysqlConnectionOptions(
+  config: DatabaseConnectionConfig,
+): MysqlConnectionOptions {
+  const connectTimeout = getOptionNumber(config, "connectTimeout");
+  const database = config.database?.trim() || "";
+  return {
+    host: config.host,
+    port: config.port ?? 3306,
+    database,
+    user: config.user,
+    password: config.password,
+    ...(connectTimeout !== undefined ? { connectTimeout } : {}),
+    multipleStatements: false,
+    allowPublicKeyRetrieval:
+      getBooleanOption(config, "allowPublicKeyRetrieval") ?? true,
+  };
+}
+
 export class MysqlConnection extends EventEmitter implements DatabaseConnection {
   public _connected = false;
   private connection?: MysqlRuntimeConnection;
@@ -439,17 +486,10 @@ export class MysqlConnection extends EventEmitter implements DatabaseConnection 
     }
 
     const mysql = await loadMysql();
-    const connectTimeout = getOptionNumber(this.config, "connectTimeout");
     const database = this.config.database?.trim() || "";
-    const connection = mysql.createConnection({
-      host: this.config.host,
-      port: this.config.port ?? 3306,
-      database,
-      user: this.config.user,
-      password: this.config.password,
-      ...(connectTimeout !== undefined ? { connectTimeout } : {}),
-      multipleStatements: false,
-    });
+    const connection = mysql.createConnection(
+      buildMysqlConnectionOptions(this.config),
+    );
 
     connection.on("error", (error) => this.emit("error", error));
     connection.on("end", () => this.emit("end"));
