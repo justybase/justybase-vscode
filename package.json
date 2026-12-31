@@ -5399,7 +5399,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/snowflake-sdk": "^1.11.0",
-    "@types/vscode": "^1.150.0",
+    "@types/vscode": "1.109.0",
     "@typescript-eslint/eslint-plugin": "^8.79.0",
     "@typescript-eslint/parser": "^8.79.0",
     "@typescript/native": "npm:typescript@^7.1.2",
