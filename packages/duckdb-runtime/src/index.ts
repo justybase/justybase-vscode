@@ -96,19 +96,31 @@ async function isInExplicitTransaction(session: DuckDbSession): Promise<boolean>
 
 async function finishStreamingReader(session: DuckDbSession, reader: DuckDbResultReader, inExplicitTransaction: boolean): Promise<void> {
   if (reader.done) return;
-  // Inside an explicit transaction an interrupt aborts it, and the following
-  // COMMIT silently rolls back earlier writes (verified on DuckDB 1.5.0).
-  // Leave the partial stream; the next statement on this session replaces it.
+  // DuckDB 2.0 blocks a connection with an open streaming result from starting
+  // another statement, even inside an explicit transaction. Destroying the
+  // partial result unblocks the connection without interrupting the session
+  // or rolling back the transaction (verified on DuckDB 2.0.1).
+  if (typeof reader.closeSync === 'function') {
+    reader.closeSync();
+    return;
+  }
+  // Older node-api builds have no reader close method. Inside an explicit
+  // transaction an interrupt aborts it, and the following COMMIT silently
+  // rolls back earlier writes (verified on DuckDB 1.5.0). Leave the partial
+  // stream; the next statement on this session replaces it.
   if (inExplicitTransaction) return;
   // A partial stream retains the database even after disconnect, and only an
-  // interrupt before the next statement releases it. Node API has no reader
-  // close method: interrupt and fetch its terminal state while we still own
-  // the connection lock, before another query can start.
+  // interrupt before the next statement releases it: interrupt and fetch its
+  // terminal state while we still own the connection lock, before another
+  // query can start.
   session.interrupt();
   try {
     await reader.readAll();
   } catch (error: unknown) {
-    if (!(error instanceof Error) || !/\binterrupted\b/i.test(error.message)) throw error;
+    const message = error instanceof Error
+      ? error.message
+      : String((error as { message?: unknown } | null)?.message ?? error);
+    if (!/\binterrupted\b/i.test(message)) throw error;
   }
 }
 

@@ -86,6 +86,61 @@ describe('DuckDbRuntime', () => {
     await runtime.closeAll();
   });
 
+  it('closes an incomplete native stream through the DuckDB 2 result closer', async () => {
+    const moduleResolver = resolver();
+    const module = await moduleResolver.load();
+    const instance = await module.DuckDBInstance.create();
+    const native = await instance.connect();
+    const interrupt = jest.spyOn(native, 'interrupt');
+    const readAll = jest.fn(async () => undefined);
+    const closeSync = jest.fn();
+    const reader = await native.streamAndReadUntil('SELECT 1', 2);
+    let transactionId = 0;
+    jest.spyOn(native, 'runAndReadAll').mockImplementation(async () => ({ ...reader, getRowsJS: () => [[++transactionId]] }));
+    jest.spyOn(native, 'streamAndReadUntil').mockResolvedValue({ ...reader, done: false, readAll, closeSync });
+    const runtime = new DuckDbRuntime({ resolver: moduleResolver, isReadOnlySql: () => true });
+    await expect(runtime.execute(target, 'SELECT 1', options, callbacks([]))).resolves.toMatchObject({ limitReached: true });
+    expect(closeSync).toHaveBeenCalledTimes(1);
+    expect(interrupt).not.toHaveBeenCalled();
+    expect(readAll).not.toHaveBeenCalled();
+    await runtime.closeAll();
+  });
+
+  it('closes a truncated stream inside an explicit transaction without interrupting', async () => {
+    const moduleResolver = resolver();
+    const module = await moduleResolver.load();
+    const instance = await module.DuckDBInstance.create();
+    const native = await instance.connect();
+    const interrupt = jest.spyOn(native, 'interrupt');
+    const readAll = jest.fn(async () => undefined);
+    const closeSync = jest.fn();
+    const reader = await native.streamAndReadUntil('SELECT 1', 2);
+    // The default mock returns the same transaction id for every probe.
+    jest.spyOn(native, 'streamAndReadUntil').mockResolvedValue({ ...reader, done: false, readAll, closeSync });
+    const runtime = new DuckDbRuntime({ resolver: moduleResolver, isReadOnlySql: () => true });
+    await expect(runtime.execute(target, 'SELECT 1', options, callbacks([]))).resolves.toMatchObject({ limitReached: true });
+    expect(closeSync).toHaveBeenCalledTimes(1);
+    expect(interrupt).not.toHaveBeenCalled();
+    expect(readAll).not.toHaveBeenCalled();
+    await runtime.closeAll();
+  });
+
+  it('ignores a legacy interrupted stream rejection that is not an Error instance', async () => {
+    const moduleResolver = resolver();
+    const module = await moduleResolver.load();
+    const instance = await module.DuckDBInstance.create();
+    const native = await instance.connect();
+    const readAll = jest.fn(async () => { throw { message: 'INTERRUPT Error: Interrupted!' }; });
+    const reader = await native.streamAndReadUntil('SELECT 1', 2);
+    let transactionId = 0;
+    jest.spyOn(native, 'runAndReadAll').mockImplementation(async () => ({ ...reader, getRowsJS: () => [[++transactionId]] }));
+    jest.spyOn(native, 'streamAndReadUntil').mockResolvedValue({ ...reader, done: false, readAll });
+    const runtime = new DuckDbRuntime({ resolver: moduleResolver, isReadOnlySql: () => true });
+    await expect(runtime.execute(target, 'SELECT 1', options, callbacks([]))).resolves.toMatchObject({ limitReached: true });
+    expect(readAll).toHaveBeenCalledTimes(1);
+    await runtime.closeAll();
+  });
+
   it('cleans up after a throwing command callback', async () => {
     const runtime = new DuckDbRuntime({ resolver: resolver(), isReadOnlySql: () => true });
     await expect(runtime.execute(target, 'SELECT 1', options, {
