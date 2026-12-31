@@ -5,7 +5,7 @@ audience: user
 category: Product guides
 status: Supported
 last_verified: 2026-10-21
-product_version: 3.24.2
+product_version: 3.24.3
 ---
 
 # Query History and Favorites
