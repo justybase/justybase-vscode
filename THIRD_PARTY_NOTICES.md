@@ -7,15 +7,16 @@ It is generated from the locked runtime dependency graph and packaged bundle sou
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |
-| @chevrotain/cst-dts-gen | 13.2.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
-| @chevrotain/gast | 13.2.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
-| @chevrotain/regexp-to-ast | 13.2.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
-| @chevrotain/utils | 13.2.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
-| @hono/node-server | 2.1.11 | MIT | [upstream](https://github.com/honojs/node-server) |
+| @chevrotain/cst-dts-gen | 13.7.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
+| @chevrotain/gast | 13.7.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
+| @chevrotain/regexp-to-ast | 13.7.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
+| @chevrotain/utils | 13.7.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
+| @hono/node-server | 2.2.0 | MIT | [upstream](https://github.com/honojs/node-server) |
+| @isaacs/nonrecursive-glob-match | 1.1.14 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/nonrecursive-glob-match) |
 | @justybase/database-runtime | 3.16.8 | Apache-2.0 | See npm package metadata |
 | @justybase/duckdb-runtime | 3.16.8 | Apache-2.0 | See npm package metadata |
 | @justybase/metadata-core | 3.17.14 | Apache-2.0 | See npm package metadata |
-| @justybase/netezza-driver | 4.0.1 | Apache-2.0 | [upstream](https://github.com/justybase/justybase_netezza_node_driver) |
+| @justybase/netezza-driver | 5.0.1 | Apache-2.0 | [upstream](https://github.com/justybase/justybase_netezza_node_driver) |
 | @justybase/netezza-runtime | 3.16.8 | Apache-2.0 | See npm package metadata |
 | @justybase/result-core | 3.17.14 | Apache-2.0 | See npm package metadata |
 | @justybase/spreadsheet-tasks | 3.3.0 | MIT | [upstream](https://github.com/justybase/justybase_spreadsheet_tasks) |
@@ -23,32 +24,32 @@ It is generated from the locked runtime dependency graph and packaged bundle sou
 | @justybase/sqlite-runtime | 3.16.8 | Apache-2.0 | See npm package metadata |
 | @justybase/ui-core | 3.17.14 | Apache-2.0 | See npm package metadata |
 | @justybase/ui-react | 3.17.14 | Apache-2.0 | See npm package metadata |
-| @modelcontextprotocol/sdk | 1.32.2 | MIT | [upstream](https://github.com/modelcontextprotocol/typescript-sdk) |
+| @modelcontextprotocol/sdk | 1.32.3 | MIT | [upstream](https://github.com/modelcontextprotocol/typescript-sdk) |
 | @msgpack/msgpack | 3.1.3 | ISC | [upstream](https://github.com/msgpack/msgpack-javascript) |
-| @tanstack/react-virtual | 3.14.26 | MIT | [upstream](https://github.com/TanStack/virtual) |
+| @tanstack/react-virtual | 3.15.6 | MIT | [upstream](https://github.com/TanStack/virtual) |
 | @tanstack/store | 0.11.3 | MIT | [upstream](https://github.com/TanStack/store) |
-| @tanstack/table-core | 9.3.1 | MIT | [upstream](https://github.com/TanStack/table) |
-| @tanstack/virtual-core | 3.19.16 | MIT | [upstream](https://github.com/TanStack/virtual) |
-| @xyflow/react | 12.12.1 | MIT | [upstream](https://github.com/xyflow/xyflow) |
-| @xyflow/system | 0.0.84 | MIT | [upstream](https://github.com/xyflow/xyflow) |
+| @tanstack/table-core | 9.3.8 | MIT | [upstream](https://github.com/TanStack/table) |
+| @tanstack/virtual-core | 3.22.4 | MIT | [upstream](https://github.com/TanStack/virtual) |
+| @xyflow/react | 13.1.0 | MIT | [upstream](https://github.com/xyflow/xyflow) |
+| @xyflow/system | 1.0.2 | MIT | [upstream](https://github.com/xyflow/xyflow) |
 | abort-controller | 3.0.0 | MIT | [upstream](https://github.com/mysticatea/abort-controller) |
-| adm-zip | 0.6.1 | MIT | [upstream](https://github.com/cthackers/adm-zip) |
-| ajv | 8.20.0 | MIT | [upstream](ajv-validator/ajv) |
+| adm-zip | 0.7.2 | MIT | [upstream](https://github.com/cthackers/adm-zip) |
+| ajv | 8.21.0 | MIT | [upstream](https://github.com/ajv-validator/ajv) |
 | ajv-formats | 3.0.1 | MIT | [upstream](https://github.com/ajv-validator/ajv-formats) |
-| archiver | 7.0.1 | MIT | [upstream](https://github.com/archiverjs/node-archiver) |
+| archiver | 8.0.0 | MIT | [upstream](https://github.com/archiverjs/node-archiver) |
 | archiver-utils | 5.0.2 | MIT | [upstream](https://github.com/archiverjs/archiver-utils) |
 | async | 3.2.6 | MIT | [upstream](https://github.com/caolan/async) |
-| b4a | 1.9.0 | Apache-2.0 | [upstream](https://github.com/holepunchto/b4a) |
+| b4a | 1.9.1 | Apache-2.0 | [upstream](https://github.com/holepunchto/b4a) |
 | balanced-match | 4.0.4 | MIT | [upstream](https://github.com/juliangruber/balanced-match) |
-| brace-expansion | 5.1.2 | MIT | [upstream](https://github.com/juliangruber/brace-expansion) |
+| brace-expansion | 5.1.6 | MIT | [upstream](https://github.com/juliangruber/brace-expansion) |
 | buffer-crc32 | 1.0.0 | MIT | [upstream](https://github.com/brianloveswords/buffer-crc32) |
-| chevrotain | 13.2.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
+| chevrotain | 13.7.0 | Apache-2.0 | [upstream](https://github.com/Chevrotain/chevrotain) |
 | classcat | 5.0.5 | MIT | [upstream](jorgebucaran/classcat) |
-| compress-commons | 6.0.2 | MIT | [upstream](https://github.com/archiverjs/node-compress-commons) |
+| compress-commons | 7.0.1 | MIT | [upstream](https://github.com/archiverjs/node-compress-commons) |
 | content-type | 1.0.5 | MIT | [upstream](jshttp/content-type) |
 | core-util-is | 1.0.3 | MIT | [upstream](https://github.com/isaacs/core-util-is) |
 | crc-32 | 1.2.2 | Apache-2.0 | [upstream](https://github.com/SheetJS/js-crc32) |
-| crc32-stream | 6.0.0 | MIT | [upstream](https://github.com/archiverjs/node-crc32-stream) |
+| crc32-stream | 7.0.1 | MIT | [upstream](https://github.com/archiverjs/node-crc32-stream) |
 | d3-color | 3.1.1 | ISC | [upstream](https://github.com/d3/d3-color) |
 | d3-dispatch | 3.0.2 | ISC | [upstream](https://github.com/d3/d3-dispatch) |
 | d3-drag | 3.0.1 | ISC | [upstream](https://github.com/d3/d3-drag) |
@@ -63,63 +64,63 @@ It is generated from the locked runtime dependency graph and packaged bundle sou
 | elkjs | 0.12.2 | EPL-2.0 OR GPL-3.0-or-later | [upstream](https://github.com/kieler/elkjs) |
 | event-target-shim | 5.0.1 | MIT | [upstream](https://github.com/mysticatea/event-target-shim) |
 | events-universal | 1.0.1 | Apache-2.0 | [upstream](https://github.com/holepunchto/events-universal) |
-| fast-deep-equal | 3.1.3 | MIT | [upstream](https://github.com/epoberezkin/fast-deep-equal) |
+| fast-deep-equal | 3.1.5 | MIT | [upstream](https://github.com/epoberezkin/fast-deep-equal) |
 | fast-fifo | 1.3.2 | MIT | [upstream](https://github.com/mafintosh/fast-fifo) |
 | fast-uri | 3.1.9 | BSD-3-Clause | [upstream](https://github.com/fastify/fast-uri) |
 | fzstd | 0.1.1 | MIT | [upstream](https://github.com/101arrowz/fzstd) |
-| glob | 10.5.0 | ISC | [upstream](https://github.com/isaacs/node-glob) |
+| glob | 13.0.7 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/node-glob) |
 | graceful-fs | 4.2.12 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/node-graceful-fs) |
 | has-flag | 4.0.0 | MIT | [upstream](sindresorhus/has-flag) |
-| hono | 4.13.23 | MIT | [upstream](https://github.com/honojs/hono) |
-| hyparquet | 1.34.0 | MIT | [upstream](https://github.com/hyparam/hyparquet) |
-| hyparquet-compressors | 1.1.3 | MIT | [upstream](https://github.com/hyparam/hyparquet-compressors) |
-| hyparquet-writer | 0.16.13 | MIT | [upstream](https://github.com/hyparam/hyparquet-writer) |
+| hono | 4.13.28 | MIT | [upstream](https://github.com/honojs/hono) |
+| hyparquet | 1.35.3 | MIT | [upstream](https://github.com/hyparam/hyparquet) |
+| hyparquet-compressors | 1.1.5 | MIT | [upstream](https://github.com/hyparam/hyparquet-compressors) |
+| hyparquet-writer | 0.18.12 | MIT | [upstream](https://github.com/hyparam/hyparquet-writer) |
 | hysnappy | 1.1.1 | MIT | [upstream](https://github.com/hyparam/hysnappy) |
-| ignore | 7.0.17 | MIT | [upstream](https://github.com/kaelzhang/node-ignore) |
+| ignore | 7.0.18 | MIT | [upstream](https://github.com/kaelzhang/node-ignore) |
 | inherits | 2.0.4 | ISC | [upstream](https://github.com/isaacs/inherits) |
-| is-stream | 2.0.1 | MIT | [upstream](sindresorhus/is-stream) |
-| isarray | 2.0.5 | MIT | [upstream](https://github.com/juliangruber/isarray) |
-| json-schema-traverse | 1.0.0 | MIT | [upstream](https://github.com/epoberezkin/json-schema-traverse) |
+| is-stream | 4.0.1 | MIT | [upstream](sindresorhus/is-stream) |
+| isarray | 1.0.0 | MIT | [upstream](https://github.com/juliangruber/isarray) |
+| json-schema-traverse | 1.1.0 | MIT | [upstream](https://github.com/epoberezkin/json-schema-traverse) |
 | lazystream | 1.0.1 | MIT | [upstream](https://github.com/jpommerening/node-lazystream) |
 | lodash | 4.18.1 | MIT | [upstream](lodash/lodash) |
-| lru-cache | 5.1.1 | ISC | [upstream](https://github.com/isaacs/node-lru-cache) |
-| minimatch | 10.2.6 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/minimatch) |
+| lru-cache | 6.0.0 | ISC | [upstream](https://github.com/isaacs/node-lru-cache) |
+| minimatch | 11.0.31 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/minimatch) |
 | minipass | 7.1.3 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/minipass) |
 | ms | 2.1.3 | MIT | [upstream](vercel/ms) |
-| mssql | 12.8.4 | MIT | [upstream](https://github.com/tediousjs/node-mssql) |
+| mssql | 12.8.9 | MIT | [upstream](https://github.com/tediousjs/node-mssql) |
 | normalize-path | 3.0.0 | MIT | [upstream](jonschlinkert/normalize-path) |
-| path-scurry | 1.11.1 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/path-scurry) |
+| path-scurry | 2.0.2 | BlueOak-1.0.0 | [upstream](https://github.com/isaacs/path-scurry) |
 | pend | 1.2.0 | MIT | [upstream](https://github.com/andrewrk/node-pend) |
 | process | 0.11.10 | MIT | [upstream](https://github.com/shtylman/node-process) |
 | process-nextick-args | 2.0.1 | MIT | [upstream](https://github.com/calvinmetcalf/process-nextick-args) |
 | react | 19.3.1 | MIT | [upstream](https://github.com/react/react) |
+| react-compiler-runtime | 1.0.0 | MIT | [upstream](https://github.com/facebook/react) |
 | react-dom | 19.3.1 | MIT | [upstream](https://github.com/react/react) |
 | readable-stream | 4.8.0 | MIT | [upstream](https://github.com/nodejs/readable-stream) |
-| readdir-glob | 1.1.3 | Apache-2.0 | [upstream](https://github.com/Yqnn/node-readdir-glob) |
+| readdir-glob | 3.0.1 | Apache-2.0 | [upstream](https://github.com/Yqnn/node-readdir-glob) |
 | safe-buffer | 5.1.2 | MIT | [upstream](https://github.com/feross/safe-buffer) |
 | scheduler | 0.28.0 | MIT | [upstream](https://github.com/react/react) |
-| semver | 6.3.2 | ISC | [upstream](https://github.com/npm/node-semver) |
+| semver | 7.8.6 | ISC | [upstream](https://github.com/npm/node-semver) |
 | streamx | 2.28.1 | MIT | [upstream](https://github.com/mafintosh/streamx) |
 | string_decoder | 1.4.0 | MIT | [upstream](https://github.com/nodejs/string_decoder) |
 | supports-color | 7.2.0 | MIT | [upstream](chalk/supports-color) |
 | tar-stream | 3.3.0 | MIT | [upstream](https://github.com/mafintosh/tar-stream) |
 | text-decoder | 1.2.7 | Apache-2.0 | [upstream](https://github.com/holepunchto/text-decoder) |
 | tslib | 2.9.1 | 0BSD | [upstream](https://github.com/Microsoft/tslib) |
-| use-sync-external-store | 1.7.0 | MIT | [upstream](https://github.com/react/react) |
 | util-deprecate | 1.0.2 | MIT | [upstream](https://github.com/TooTallNate/util-deprecate) |
-| vscode-jsonrpc | 9.0.3 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
-| vscode-languageclient | 10.1.2 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
-| vscode-languageserver | 10.1.2 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
-| vscode-languageserver-protocol | 3.18.4 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
+| vscode-jsonrpc | 10.0.2 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
+| vscode-languageclient | 12.0.0 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
+| vscode-languageserver | 11.0.2 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
+| vscode-languageserver-protocol | 3.18.7 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
 | vscode-languageserver-textdocument | 1.0.16 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
-| vscode-languageserver-types | 3.18.4 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
-| ws | 8.23.1 | MIT | [upstream](https://github.com/websockets/ws) |
+| vscode-languageserver-types | 3.18.6 | MIT | [upstream](https://github.com/Microsoft/vscode-languageserver-node) |
+| ws | 8.23.4 | MIT | [upstream](https://github.com/websockets/ws) |
 | yauzl | 3.4.0 | MIT | [upstream](https://github.com/thejoshwolfe/yauzl) |
-| zip-stream | 6.0.1 | MIT | [upstream](https://github.com/archiverjs/node-zip-stream) |
+| zip-stream | 7.0.5 | MIT | [upstream](https://github.com/archiverjs/node-zip-stream) |
 | zod | 4.6.7 | MIT | [upstream](https://github.com/colinhacks/zod) |
 | zod-to-json-schema | 3.25.2 | ISC | [upstream](https://github.com/StefanTerdell/zod-to-json-schema) |
 | zrender | 6.1.0 | BSD-3-Clause | [upstream](https://github.com/ecomfe/zrender) |
-| zustand | 4.5.7 | MIT | [upstream](https://github.com/pmndrs/zustand) |
+| zustand | 5.1.1 | MIT | [upstream](https://github.com/pmndrs/zustand) |
 
 ## Components without a separate license file
 
@@ -134,11 +135,13 @@ The following published packages declare the listed SPDX license in their packag
 - @justybase/sqlite-runtime@3.16.8 — Apache-2.0
 - @justybase/ui-core@3.17.14 — Apache-2.0
 - @justybase/ui-react@3.17.14 — Apache-2.0
-- ignore@7.0.17 — MIT
+- ignore@7.0.18 — MIT
+- isarray@1.0.0 — MIT
+- react-compiler-runtime@1.0.0 — MIT
 
 ## Included license texts
 
-### @chevrotain/cst-dts-gen@13.2.0, @chevrotain/gast@13.2.0, @chevrotain/regexp-to-ast@13.2.0, @chevrotain/utils@13.2.0, b4a@1.9.0, chevrotain@13.2.0, events-universal@1.0.1, text-decoder@1.2.7
+### @chevrotain/cst-dts-gen@13.7.0, @chevrotain/gast@13.7.0, @chevrotain/regexp-to-ast@13.7.0, @chevrotain/utils@13.7.0, b4a@1.9.1, chevrotain@13.7.0, events-universal@1.0.1, text-decoder@1.2.7
 
 ```text
 Apache License
@@ -344,7 +347,7 @@ Apache License
    limitations under the License.
 ```
 
-### @hono/node-server@2.1.11
+### @hono/node-server@2.2.0
 
 ```text
 MIT License
@@ -370,7 +373,67 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @justybase/netezza-driver@4.0.1
+### @isaacs/nonrecursive-glob-match@1.1.14, graceful-fs@4.2.12, minipass@7.1.3, path-scurry@2.0.2
+
+```text
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules.  The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice.  If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+***As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim.***
+```
+
+### @justybase/netezza-driver@5.0.1
 
 ```text
 Copyright (c) 2025, Krzysztof Duśko
@@ -606,7 +669,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @modelcontextprotocol/sdk@1.32.2
+### @modelcontextprotocol/sdk@1.32.3
 
 ```text
 MIT License
@@ -642,7 +705,7 @@ Permission to use, copy, modify, and/or distribute this software for any purpose
 THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### @tanstack/react-virtual@3.14.26, @tanstack/virtual-core@3.19.16
+### @tanstack/react-virtual@3.15.6, @tanstack/virtual-core@3.22.4
 
 ```text
 MIT License
@@ -694,7 +757,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/table-core@9.3.1
+### @tanstack/table-core@9.3.8
 
 ```text
 MIT License
@@ -720,7 +783,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @xyflow/react@12.12.1, @xyflow/system@0.0.84
+### @xyflow/react@13.1.0, @xyflow/system@1.0.2
 
 ```text
 MIT License
@@ -772,7 +835,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### adm-zip@0.6.1
+### adm-zip@0.7.2
 
 ```text
 MIT License
@@ -824,7 +887,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### ajv@8.20.0
+### ajv@8.21.0
 
 ```text
 The MIT License (MIT)
@@ -877,7 +940,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### archiver@7.0.1
+### archiver@8.0.0
 
 ```text
 Copyright (c) 2012-2014 Chris Talkington, contributors.
@@ -956,7 +1019,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### brace-expansion@5.1.2
+### brace-expansion@5.1.6
 
 ```text
 MIT License
@@ -1020,7 +1083,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### compress-commons@6.0.2, crc32-stream@6.0.0, zip-stream@6.0.1
+### compress-commons@7.0.1, crc32-stream@7.0.1, zip-stream@7.0.5
 
 ```text
 Copyright (c) 2014 Chris Talkington, contributors.
@@ -1899,7 +1962,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### fast-deep-equal@3.1.3, json-schema-traverse@1.0.0
+### fast-deep-equal@3.1.5, json-schema-traverse@1.1.0
 
 ```text
 MIT License
@@ -2012,29 +2075,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### glob@10.5.0
+### glob@13.0.7
 
 ```text
-The ISC License
+All packages under `src/` are licensed according to the terms in
+their respective `LICENSE` or `LICENSE.md` files.
 
-Copyright (c) 2009-2023 Isaac Z. Schlueter and Contributors
+The remainder of this project is licensed under the Blue Oak
+Model License, as follows:
 
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
+-----
 
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
-IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-```
-
-### graceful-fs@4.2.12, minipass@7.1.3, path-scurry@1.11.1
-
-```text
 # Blue Oak Model License
 
 Version 1.0.0
@@ -2106,7 +2157,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### hono@4.13.23
+### hono@4.13.28
 
 ```text
 MIT License
@@ -2132,7 +2183,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### hyparquet@1.34.0, hyparquet-compressors@1.1.3, hyparquet-writer@0.16.13, hysnappy@1.1.1
+### hyparquet@1.35.3, hyparquet-compressors@1.1.5, hyparquet-writer@0.18.12, hysnappy@1.1.1
 
 ```text
 The MIT License (MIT)
@@ -2164,7 +2215,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### is-stream@2.0.1
+### is-stream@4.0.1
 
 ```text
 MIT License
@@ -2176,32 +2227,6 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### isarray@2.0.5
-
-```text
-MIT License
-
-Copyright (c) 2013 Julian Gruber <julian@juliangruber.com>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ### lazystream@1.0.1
@@ -2283,7 +2308,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### lru-cache@5.1.1, semver@6.3.2
+### lru-cache@6.0.0, semver@7.8.6
 
 ```text
 The ISC License
@@ -2303,7 +2328,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### minimatch@10.2.6
+### minimatch@11.0.31
 
 ```text
 # Blue Oak Model License
@@ -2389,7 +2414,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### mssql@12.8.4
+### mssql@12.8.9
 
 ```text
 MIT License
@@ -2520,7 +2545,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### react@19.3.1, react-dom@19.3.1, scheduler@0.28.0, use-sync-external-store@1.7.0
+### react@19.3.1, react-dom@19.3.1, scheduler@0.28.0
 
 ```text
 MIT License
@@ -2598,7 +2623,7 @@ IN THE SOFTWARE.
 """
 ```
 
-### readdir-glob@1.1.3
+### readdir-glob@3.0.1
 
 ```text
 Apache License
@@ -2902,7 +2927,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### vscode-jsonrpc@9.0.3, vscode-languageclient@10.1.2, vscode-languageserver@10.1.2, vscode-languageserver-protocol@3.18.4, vscode-languageserver-textdocument@1.0.16, vscode-languageserver-types@3.18.4
+### vscode-jsonrpc@10.0.2, vscode-languageclient@12.0.0, vscode-languageserver@11.0.2, vscode-languageserver-protocol@3.18.7, vscode-languageserver-textdocument@1.0.16, vscode-languageserver-types@3.18.6
 
 ```text
 Copyright (c) Microsoft Corporation
@@ -2918,7 +2943,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### ws@8.23.1
+### ws@8.23.4
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
@@ -3049,7 +3074,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### zustand@4.5.7
+### zustand@5.1.1
 
 ```text
 MIT License
